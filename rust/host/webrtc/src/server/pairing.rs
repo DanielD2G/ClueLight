@@ -274,17 +274,14 @@ impl Connection {
                         // the pairing fails instead of falling back to plain.
                         let sealed_to = pairing.sealed_to.clone();
                         let nonce = self.challenge.nonce().unwrap_or_default().to_owned();
-                        let sealed = sealed_to
-                            .as_deref()
-                            .map(|key| {
-                                butterpollo_crypto::pairing_seal::seal_paired_credentials(
-                                    key,
-                                    &credentials.client_id,
-                                    &nonce,
-                                    &credentials.secret,
-                                )
-                            })
-                            .flatten();
+                        let sealed = sealed_to.as_deref().and_then(|key| {
+                            butterpollo_crypto::pairing_seal::seal_paired_credentials(
+                                key,
+                                &credentials.client_id,
+                                &nonce,
+                                &credentials.secret,
+                            )
+                        });
                         if sealed_to.is_some() && sealed.is_none() {
                             tracing::warn!(device = %name, peer = %self.peer.address, "WebRTC pairing failed: the reply could not be sealed to the client's ephemeral key");
                             out.push(failure(

@@ -323,9 +323,10 @@ async fn pairing_with_a_garbage_ephemeral_key_is_refused_before_a_pin_is_asked()
     let clients = crate::WebRtcRuntime::for_host(&h).clients;
     // Well-shaped hex, but 0x04 followed by zeroes is not a curve point, so
     // no reply could ever be sealed to it.
+    let garbage_key = format!("04{}", "00".repeat(64));
     let request = format!(
         r#"{{"version":2,"type":"request-pairing","pin":"4321","clientName":"TV","pairingPublicKey":"{}"}}"#,
-        format!("04{}", "00".repeat(64))
+        garbage_key
     );
     let peer = Peer {
         address: ([192, 168, 1, 9], 5000).into(),
