@@ -62,6 +62,7 @@ impl<V> OpenedCache<V> {
         self.entries.len()
     }
 
+    #[cfg(test)]
     pub(super) fn contains_key(&self, key: &usize) -> bool {
         self.entries.contains_key(key)
     }

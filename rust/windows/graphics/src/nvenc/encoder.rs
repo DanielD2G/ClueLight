@@ -569,7 +569,7 @@ impl Encoder {
         self.focus_feedback();
         if let Some(error) = self.session.reencode_failure.take() {
             tracing::warn!(error = %error, "NVENC could not encode an oversize scene cut again as a keyframe");
-            self.warnings.event("encoder_reencode", &format!("NVENC could not encode an oversize scene cut again as a keyframe; the frame goes without full FEC and may freeze the picture briefly. Report this with the host log."), butterpollo_media_policy::EVENT_PERIOD);
+            self.warnings.event("encoder_reencode", "NVENC could not encode an oversize scene cut again as a keyframe; the frame goes without full FEC and may freeze the picture briefly. Report this with the host log.", butterpollo_media_policy::EVENT_PERIOD);
         }
         for frame in &mut frames {
             splice(self.dynamic.as_deref_mut(), frame);

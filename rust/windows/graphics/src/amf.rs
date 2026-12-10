@@ -81,9 +81,15 @@ fn timed_with<T>(call: &'static str, slow_threshold: Duration, run: impl FnOnce(
 /// # Safety
 /// `component` is a live AMF component interface, or null.
 pub(crate) unsafe fn validate_component(component: *mut AMFComponent, what: &str) -> Result<()> {
-    if component.is_null() || unsafe { (*component).pVtbl }.is_null() {
+    if component.is_null()
+        // SAFETY: Per this function's contract `component` is a live AMF component
+        // or null; `||` short-circuits, so this reads `pVtbl` only when non-null.
+        || unsafe { (*component).pVtbl }.is_null()
+    {
         bail!("{what}: the AMD driver returned no component; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `component` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live component interface there.
     let vtable = unsafe { &*(*component).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
@@ -114,9 +120,15 @@ pub(crate) unsafe fn validate_component(component: *mut AMFComponent, what: &str
 /// # Safety
 /// `factory` is a live AMF factory interface, or null.
 pub(crate) unsafe fn validate_factory(factory: *mut AMFFactory) -> Result<()> {
-    if factory.is_null() || unsafe { (*factory).pVtbl }.is_null() {
+    if factory.is_null()
+        // SAFETY: Per this function's contract `factory` is a live AMF factory
+        // or null; `||` short-circuits, so this reads `pVtbl` only when non-null.
+        || unsafe { (*factory).pVtbl }.is_null()
+    {
         bail!("the AMD driver returned no AMF factory; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `factory` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live factory interface there.
     let vtable = unsafe { &*(*factory).pVtbl };
     if vtable.CreateContext.is_none() || vtable.CreateComponent.is_none() {
         bail!("the AMD driver lacks AMF factory calls this host needs; update the Radeon driver");
@@ -130,9 +142,15 @@ pub(crate) unsafe fn validate_factory(factory: *mut AMFFactory) -> Result<()> {
 /// # Safety
 /// `context` is a live AMF context interface, or null.
 pub(crate) unsafe fn validate_context(context: *mut AMFContext) -> Result<()> {
-    if context.is_null() || unsafe { (*context).pVtbl }.is_null() {
+    if context.is_null()
+        // SAFETY: Per this function's contract `context` is a live AMF context
+        // or null; `||` short-circuits, so this reads `pVtbl` only when non-null.
+        || unsafe { (*context).pVtbl }.is_null()
+    {
         bail!("the AMD driver returned no AMF context; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `context` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live context interface there.
     let vtable = unsafe { &*(*context).pVtbl };
     if vtable.InitDX11.is_none()
         || vtable.Terminate.is_none()
@@ -162,9 +180,15 @@ pub(crate) fn slot<T: Copy>(slot: Option<T>, what: &str) -> Result<T> {
 /// # Safety
 /// `surface` is a live AMF surface interface, or null.
 pub(crate) unsafe fn validate_surface(surface: *mut AMFSurface, what: &str) -> Result<()> {
-    if surface.is_null() || unsafe { (*surface).pVtbl }.is_null() {
+    if surface.is_null()
+        // SAFETY: Per this function's contract `surface` is a live AMF surface
+        // or null; `||` short-circuits, so this reads `pVtbl` only when non-null.
+        || unsafe { (*surface).pVtbl }.is_null()
+    {
         bail!("{what}: the AMD driver returned no surface; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `surface` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live surface interface there.
     let vtable = unsafe { &*(*surface).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
@@ -192,9 +216,15 @@ pub(crate) unsafe fn validate_surface(surface: *mut AMFSurface, what: &str) -> R
 /// # Safety
 /// `plane` is a live AMF plane interface, or null.
 pub(crate) unsafe fn validate_plane(plane: *mut AMFPlane, what: &str) -> Result<()> {
-    if plane.is_null() || unsafe { (*plane).pVtbl }.is_null() {
+    if plane.is_null()
+        // SAFETY: Per this function's contract `plane` is a live AMF plane
+        // or null; `||` short-circuits, so this reads `pVtbl` only when non-null.
+        || unsafe { (*plane).pVtbl }.is_null()
+    {
         bail!("{what}: the AMD driver returned no plane; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `plane` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live plane interface there.
     let vtable = unsafe { &*(*plane).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
@@ -214,9 +244,15 @@ pub(crate) unsafe fn validate_plane(plane: *mut AMFPlane, what: &str) -> Result<
 /// # Safety
 /// `buffer` is a live AMF buffer interface, or null.
 pub(crate) unsafe fn validate_buffer(buffer: *mut AMFBuffer, what: &str) -> Result<()> {
-    if buffer.is_null() || unsafe { (*buffer).pVtbl }.is_null() {
+    if buffer.is_null()
+        // SAFETY: Per this function's contract `buffer` is a live AMF buffer
+        // or null; `||` short-circuits, so this reads `pVtbl` only when non-null.
+        || unsafe { (*buffer).pVtbl }.is_null()
+    {
         bail!("{what}: the AMD driver returned no buffer; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `buffer` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live buffer interface there.
     let vtable = unsafe { &*(*buffer).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
@@ -236,9 +272,16 @@ pub(crate) unsafe fn validate_buffer(buffer: *mut AMFBuffer, what: &str) -> Resu
 /// # Safety
 /// `data` is a live AMF data interface, or null.
 pub(crate) unsafe fn validate_data(data: *mut AMFData, what: &str) -> Result<()> {
-    if data.is_null() || unsafe { (*data).pVtbl }.is_null() {
+    if data.is_null()
+        // SAFETY: Per this function's contract `data` is a live AMF data
+        // interface or null; `||` short-circuits, so this reads `pVtbl` only
+        // when non-null.
+        || unsafe { (*data).pVtbl }.is_null()
+    {
         bail!("{what}: the AMD driver returned no output data; update the Radeon driver");
     }
+    // SAFETY: The guard above bailed unless `data` and its `pVtbl` are both
+    // non-null, and the contract guarantees a live data interface there.
     let vtable = unsafe { &*(*data).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {

@@ -366,7 +366,7 @@ impl Encoder {
                     Err(error) => {
                         self.reencode_failures += 1;
                         tracing::error!(error = %format!("{error:#}"), pts, bytes = size, failures = self.reencode_failures, "AMF could not encode an oversize scene cut again as a keyframe; sending the inter frame, which loses its FEC. Report this with the host log.");
-                        self.warnings.event("encoder_reencode", &format!("AMF could not encode an oversize scene cut again as a keyframe; the frame goes without full FEC and may freeze the picture briefly. Report this with the host log."), butterpollo_media_policy::EVENT_PERIOD);
+                        self.warnings.event("encoder_reencode", "AMF could not encode an oversize scene cut again as a keyframe; the frame goes without full FEC and may freeze the picture briefly. Report this with the host log.", butterpollo_media_policy::EVENT_PERIOD);
                     }
                 }
             }
