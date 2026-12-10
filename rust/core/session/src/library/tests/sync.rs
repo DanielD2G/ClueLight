@@ -509,7 +509,7 @@ fn a_synced_launchers_app_gets_its_launch_fields_refreshed_until_it_is_edited() 
     // Edited outside the console: handed over instead of rewritten, and kept even
     // when the game later leaves.
     apps[0]["cmd"] = json!("my command");
-    let change = reconcile(&mut apps, &[renamed], &settings, &Source::ALL, &[]);
+    let change = reconcile(&mut apps, &[renamed.clone()], &settings, &Source::ALL, &[]);
     assert_eq!(change.handed_over, 1);
     assert_eq!(apps[0]["cmd"], "my command");
     assert_eq!(apps[0]["name"], "Mirage Reborn");

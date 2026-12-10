@@ -193,7 +193,11 @@ fn sealed_pairing_messages_round_trip_and_stay_additive() {
         reply.to_json()
     );
     // A malformed key is an invalid message, before any PIN is asked for.
-    for bad in ["04ab", "zz".repeat(65), "04".to_owned() + &"ab".repeat(63)] {
+    for bad in [
+        "04ab".to_owned(),
+        "zz".repeat(65),
+        "04".to_owned() + &"ab".repeat(63),
+    ] {
         let text = json!({"version": 2, "type": "request-pairing", "pin": "0421",
                            "pairingPublicKey": bad})
         .to_string();

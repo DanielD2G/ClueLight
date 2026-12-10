@@ -7,12 +7,18 @@ use super::theme_70::{
     STAGE, TRACK,
 };
 
+/// Size and corner-radius bits a cached shell is valid for.
+type ShellKey = (u32, u32, u32);
+/// A cached shell: its key and premultiplied RGBA pixels.
+type ShellCacheEntry = (ShellKey, Vec<u8>);
+/// The last panel shell computed on this thread.
+type ShellCache = std::cell::RefCell<Option<ShellCacheEntry>>;
+
 // The last panel shell computed on this thread, keyed by size and radius:
 // the shell is the same for every page at one layout, and computing it is
 // a hypot per pixel.
 thread_local! {
-    static SHELL_CACHE: std::cell::RefCell<Option<(u32, u32, u32, Vec<u8>)>> =
-        const { std::cell::RefCell::new(None) };
+    static SHELL_CACHE: ShellCache = const { std::cell::RefCell::new(None) };
 }
 
 /// An RGBA8 image, drawn back to front.
@@ -61,8 +67,8 @@ impl Canvas {
             cache
                 .borrow()
                 .as_ref()
-                .filter(|(width, height, bits, _)| (*width, *height, *bits) == key)
-                .map(|(_, _, _, rgba)| rgba.clone())
+                .filter(|(cached_key, _)| *cached_key == key)
+                .map(|(_, rgba)| rgba.clone())
         });
         if let Some(rgba) = cached.filter(|rgba| rgba.len() == self.rgba.len()) {
             self.rgba.copy_from_slice(&rgba);
@@ -95,7 +101,7 @@ impl Canvas {
             }
         }
         SHELL_CACHE.with(|cache| {
-            *cache.borrow_mut() = Some((key.0, key.1, key.2, self.rgba.clone()));
+            *cache.borrow_mut() = Some((key, self.rgba.clone()));
         });
     }
     /// Mixes `colour` over pixel (`x`, `y`) by `coverage` (0 to 1).

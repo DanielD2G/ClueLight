@@ -326,7 +326,7 @@ fn a_monitor_or_input_session_without_an_app_shows_the_streaming_icon() {
         streaming: false,
         active: true,
     };
-    assert_eq!(tray.update(live), Some(None));
+    assert_eq!(tray.update(live.clone()), Some(None));
     assert_eq!(tray.icon(), Icon::Streaming);
     assert_eq!(tray.summary(), None, "there is no app to name");
     assert_eq!(tray.update(live), None, "unchanged");

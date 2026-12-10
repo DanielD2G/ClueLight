@@ -131,7 +131,7 @@ fn check_display_and_mode_values(next: &Config, changed: &dyn Fn(&str) -> bool) 
     }
     if changed("dd_manual_resolution") {
         let value = unquote(next.values["dd_manual_resolution"].trim()).trim();
-        let Some(at) = value.find(|c| c == 'x' || c == 'X') else {
+        let Some(at) = value.find(|c| matches!(c, 'x' | 'X')) else {
             bail!("dd_manual_resolution must be WIDTHxHEIGHT (for example 2560x1440)");
         };
         let (width, height) = (value[..at].trim(), value[at + 1..].trim());

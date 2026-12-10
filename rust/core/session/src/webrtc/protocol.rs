@@ -354,14 +354,13 @@ impl ClientMessage {
                 }
                 // Shape only here; whether the point is on the curve is the
                 // host's check before it asks for a PIN.
-                if let Some(key) = pairing_public_key {
-                    if key.len() != MAX_PAIRING_PUBLIC_KEY_LENGTH
-                        || !key.bytes().all(|b| b.is_ascii_hexdigit())
-                    {
-                        return Err(invalid(
-                            "pairingPublicKey must be a 65-byte P-256 public key in hex",
-                        ));
-                    }
+                if let Some(key) = pairing_public_key
+                    && (key.len() != MAX_PAIRING_PUBLIC_KEY_LENGTH
+                        || !key.bytes().all(|b| b.is_ascii_hexdigit()))
+                {
+                    return Err(invalid(
+                        "pairingPublicKey must be a 65-byte P-256 public key in hex",
+                    ));
                 }
             }
             Self::GetAppArtwork { app_id }
