@@ -7,9 +7,9 @@ use super::theme_70::{
     STAGE, TRACK,
 };
 
-/// The last panel shell computed on this thread, keyed by size and radius:
-/// the shell is the same for every page at one layout, and computing it is
-/// a hypot per pixel.
+// The last panel shell computed on this thread, keyed by size and radius:
+// the shell is the same for every page at one layout, and computing it is
+// a hypot per pixel.
 thread_local! {
     static SHELL_CACHE: std::cell::RefCell<Option<(u32, u32, u32, Vec<u8>)>> =
         const { std::cell::RefCell::new(None) };

@@ -205,7 +205,8 @@ pub fn microsoft(
                     .join(", ")
             )
         })
-    })?;
+    });
+    let launch = launch.transpose()?;
     let mut game = Game::new(Source::Microsoft, id, name, folder, launch);
     if package.is_none() {
         game.unavailable_reason = Some(

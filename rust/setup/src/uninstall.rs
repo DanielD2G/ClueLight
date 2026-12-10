@@ -70,7 +70,7 @@ const SHARED_DRIVERS_KEPT: &str = "The earlier virtual gamepad driver and libvir
 /// alone, a service left registered to another folder would survive as a
 /// zombie pointing at a deleted folder and block the next installation.
 fn service_steps(program: Option<&Path>, _install: &Path) -> (bool, bool) {
-    let ours = program.is_some_and(|program| detect::our_service(program));
+    let ours = program.is_some_and(detect::our_service);
     (ours, ours)
 }
 /// Whether `path` is in `folder`, as Windows compares names: the service and

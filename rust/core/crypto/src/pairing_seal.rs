@@ -232,7 +232,7 @@ mod tests {
         let sealed = sealed_for(&client);
         let other = PairingEphemeralKey::generate().unwrap();
         assert!(other.unseal_paired(CLIENT_ID, NONCE, &sealed).is_none());
-        drop(client);
+        // The first client is unused from here on; it has no Drop impl to run early.
         // The same key against a different clientId (the AAD names it).
         let client = PairingEphemeralKey::generate().unwrap();
         let sealed = sealed_for(&client);

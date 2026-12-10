@@ -451,7 +451,10 @@ impl Menu {
         layout.target.hash(&mut hasher);
         format!("{:?}", layout.font).hash(&mut hasher);
         layout.scale.hash(&mut hasher);
-        self.state.hover.hash(&mut hasher);
+        self.state
+            .hover
+            .map(|(x, y)| (x.to_bits(), y.to_bits()))
+            .hash(&mut hasher);
         for line in self.lines(snap) {
             line.text.hash(&mut hasher);
             format!("{:?}", line.style).hash(&mut hasher);

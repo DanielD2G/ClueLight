@@ -311,13 +311,19 @@ pub fn reconcile_at(
         let Some(baseline) = app[LAUNCHER_COMMAND]
             .as_str()
             .filter(|command| !command.is_empty())
+            .map(str::to_owned)
         else {
             continue;
         };
-        let name_baseline = app[LAUNCHER_NAME].as_str().filter(|name| !name.is_empty());
-        let name = app["name"].as_str().unwrap_or("");
-        if app["cmd"].as_str().unwrap_or("") != baseline
-            || name_baseline.is_some_and(|base| base != name)
+        let name_baseline = app[LAUNCHER_NAME]
+            .as_str()
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned);
+        let name = app["name"].as_str().unwrap_or("").to_owned();
+        if app["cmd"].as_str().unwrap_or("") != baseline.as_str()
+            || name_baseline
+                .as_deref()
+                .is_some_and(|base| base != name.as_str())
         {
             let before = app.clone();
             hand_over(app, "launcher");
@@ -339,7 +345,10 @@ pub fn reconcile_at(
                 app[field] = value.clone();
             }
         }
-        if name_baseline.is_some_and(|base| base == name) {
+        if name_baseline
+            .as_deref()
+            .is_some_and(|base| base == name.as_str())
+        {
             app["name"] = fresh["name"].clone();
             app[LAUNCHER_NAME] = fresh["name"].clone();
         }
