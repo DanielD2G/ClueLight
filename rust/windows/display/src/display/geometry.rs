@@ -4,7 +4,7 @@
 use super::*;
 
 /// A display's place and mode on the desktop, in Windows' desktop pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 pub struct Geometry {
     pub x: i32,
     pub y: i32,

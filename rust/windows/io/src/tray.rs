@@ -40,6 +40,12 @@ use status::{Item, Status};
 const RETRY_TIMER: usize = 1;
 /// The running app changed; see [`show_app`].
 const APP_CHANGED: u32 = WM_APP + 2;
+/// Keyboard activation of the tray icon (Enter/Space): the `NIN_SELECT`
+/// value with the `NINF_KEY` bit set. The `windows` crate (0.62) exports
+/// `NIN_SELECT` and `NINF_KEY` but not this combination (ShellAPI.h:
+/// `NIN_KEYSELECT (NIN_SELECT | NINF_KEY)`), so spell it from them; as a
+/// named constant it is a value pattern in the callback match below.
+const NIN_KEYSELECT: u32 = NIN_SELECT | NINF_KEY;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Open,

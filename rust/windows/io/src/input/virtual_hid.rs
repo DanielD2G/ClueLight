@@ -481,26 +481,50 @@ const MOUSE_KEYS_JOURNAL: &str = "mouse-keys-recovery.json";
 /// The Mouse Keys settings in force before the fallback turned them on,
 /// journalled so a crash (which never reaches the in-process restore) still
 /// leaves a way back at the next startup.
+///
+/// The fields map onto `windows` 0.62's `MOUSEKEYS` (`dwFlags`, `iMaxSpeed`,
+/// `iTimeToMaxSpeed`, `iCtrlSpeed`): there is no `iTime2MaxSpeed` in that
+/// SDK struct, so the earlier guessed field is dropped in favour of the real
+/// `iCtrlSpeed`, and `dwReserved1`/`dwReserved2` (reserved, unused) restore
+/// as zero via `Default`. No shipped build ever wrote the guessed key (that
+/// code never compiled), so the rename needs no migration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct MouseKeysJournal {
     version: u32,
     flags: u32,
     max_speed: u32,
     time_to_max_speed: u32,
-    time_2_max_speed: u32,
+    ctrl_speed: u32,
+}
+
+impl MouseKeysJournal {
+    fn from_mouse_keys(saved: &MOUSEKEYS) -> Self {
+        Self {
+            version: 1,
+            flags: saved.dwFlags,
+            max_speed: saved.iMaxSpeed,
+            time_to_max_speed: saved.iTimeToMaxSpeed,
+            ctrl_speed: saved.iCtrlSpeed,
+        }
+    }
+
+    fn to_mouse_keys(&self) -> MOUSEKEYS {
+        MOUSEKEYS {
+            cbSize: size_of::<MOUSEKEYS>() as u32,
+            dwFlags: self.flags,
+            iMaxSpeed: self.max_speed,
+            iTimeToMaxSpeed: self.time_to_max_speed,
+            iCtrlSpeed: self.ctrl_speed,
+            ..Default::default()
+        }
+    }
 }
 
 fn persist_mouse_keys(saved: &MOUSEKEYS) {
     let Some(directory) = MOUSE_KEYS_DIRECTORY.get() else {
         return;
     };
-    let journal = MouseKeysJournal {
-        version: 1,
-        flags: saved.dwFlags,
-        max_speed: saved.iMaxSpeed,
-        time_to_max_speed: saved.iTimeToMaxSpeed,
-        time_2_max_speed: saved.iTime2MaxSpeed,
-    };
+    let journal = MouseKeysJournal::from_mouse_keys(saved);
     if let Err(error) =
         butterpollo_session::state::write_json(&directory.join(MOUSE_KEYS_JOURNAL), &journal)
     {
@@ -524,7 +548,7 @@ pub(crate) fn recover_mouse_keys(directory: &Path) -> Result<bool> {
         return Ok(false);
     }
     let bytes = std::fs::read(&path)?;
-    let journal: MouseKeysJournal = match serde_json::from_slice(&bytes) {
+    let journal: MouseKeysJournal = match serde_json::from_slice::<MouseKeysJournal>(&bytes) {
         Ok(journal) if journal.version == 1 => journal,
         Ok(_) => {
             tracing::warn!("ignoring unsupported Mouse Keys recovery journal");
@@ -537,14 +561,7 @@ pub(crate) fn recover_mouse_keys(directory: &Path) -> Result<bool> {
             return Ok(false);
         }
     };
-    let mut saved = MOUSEKEYS {
-        cbSize: size_of::<MOUSEKEYS>() as u32,
-        iMaxSpeed: journal.max_speed,
-        iTimeToMaxSpeed: journal.time_to_max_speed,
-        iTime2MaxSpeed: journal.time_2_max_speed,
-        dwFlags: journal.flags,
-        ..Default::default()
-    };
+    let mut saved = journal.to_mouse_keys();
     // SAFETY: `saved` is a valid initialized `MOUSEKEYS` struct with `cbSize` set.
     // No `SPIF_SENDCHANGE`, as in `restore_mouse_keys_if_saved`.
     let applied = unsafe {
@@ -1449,5 +1466,33 @@ mod tests {
         assert_ne!(applied.dwFlags & MKF_AVAILABLE, 0);
         assert!(applied.iMaxSpeed >= 10);
         assert!(applied.iTimeToMaxSpeed >= 1000);
+    }
+
+    #[test]
+    fn mouse_keys_journal_round_trips_every_field_windows_reports() {
+        // `windows` 0.62's MOUSEKEYS has iCtrlSpeed and no iTime2MaxSpeed;
+        // the journal must carry the real fields so crash recovery restores
+        // exactly what was replaced, Ctrl speed included.
+        let saved = MOUSEKEYS {
+            cbSize: size_of::<MOUSEKEYS>() as u32,
+            dwFlags: 0x01,
+            iMaxSpeed: 20,
+            iTimeToMaxSpeed: 2000,
+            iCtrlSpeed: 30,
+            dwReserved1: 0,
+            dwReserved2: 0,
+        };
+        let journal = MouseKeysJournal::from_mouse_keys(&saved);
+        assert_eq!(journal.ctrl_speed, 30);
+        let json = serde_json::to_string(&journal).unwrap();
+        assert!(json.contains("\"ctrl_speed\":30"), "{json}");
+        let restored: MouseKeysJournal = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, journal);
+        let keys = restored.to_mouse_keys();
+        assert_eq!(keys.cbSize, size_of::<MOUSEKEYS>() as u32);
+        assert_eq!(keys.dwFlags, saved.dwFlags);
+        assert_eq!(keys.iMaxSpeed, saved.iMaxSpeed);
+        assert_eq!(keys.iTimeToMaxSpeed, saved.iTimeToMaxSpeed);
+        assert_eq!(keys.iCtrlSpeed, saved.iCtrlSpeed);
     }
 }
