@@ -144,9 +144,17 @@ fn a_full_installation_gates_each_removal_on_the_plan() {
     ] {
         assert!(!code.contains(ungated), "{ungated}");
     }
-    assert!(code.contains(
-        "let previous = if side_by_side {\n        None\n    } else {\n        migration_source("
-    ));
+    let at = |text: &str| code.find(text).unwrap_or_else(|| panic!("{text}"));
+    // Side-by-side yields no previous host; the else branch reaches the
+    // migration source, with any journal recovery interleaved before it.
+    assert!(code.contains("let previous = if side_by_side {\n        None\n    } else {"));
+    let previous_at = at("let previous = if side_by_side {");
+    let migration_at = at("migration_source(&found, &profile, &install)?");
+    assert!(previous_at < migration_at);
+    assert!(
+        !code[previous_at..migration_at].contains("};"),
+        "migration_source must stay inside the else branch"
+    );
     // Recorded before the service in both: an update heals a lost record,
     // and a new installation's driver steps read it.
     assert_eq!(
@@ -156,7 +164,6 @@ fn a_full_installation_gates_each_removal_on_the_plan() {
     );
     // Before anything is stopped or written, on every path but an update
     // in place: a move returns early, and took the folder unchecked.
-    let at = |text: &str| code.find(text).unwrap_or_else(|| panic!("{text}"));
     let guard = at("outside_other_hosts(&found, &install)?;");
     assert!(guard < at("if let Target::Move(old) = &target {"));
     assert!(guard > at("let updating = target == Target::InPlace;"));
