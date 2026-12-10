@@ -748,6 +748,8 @@ impl Media {
                     dvr_passthrough_warned = false;
                     s.launch.warnings.clear("dvr_audio_passthrough");
                 }
+                // Counted before the mutable pass below borrows the samples.
+                let packet_count = packets.samples.len();
                 for (index, (samples, &at)) in packets
                     .samples
                     .iter_mut()
@@ -759,7 +761,7 @@ impl Media {
                     // ENOBUFS wait then stalls the drain); their positions
                     // already carry where each packet belongs.
                     if let Some(until) =
-                        audio_sink::burst_send_at(now, interval, index, packets.samples.len())
+                        audio_sink::burst_send_at(now, interval, index, packet_count)
                     {
                         let wait = until.saturating_duration_since(Instant::now());
                         if !wait.is_zero() {

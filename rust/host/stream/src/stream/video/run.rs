@@ -531,11 +531,28 @@ impl SessionThread<'_> {
                                             // was ready to collect: do not
                                             // spin on it until the deadline;
                                             // admission's own waits re-arm it.
+                                            // The event borrowed the encoder
+                                            // immutably, so it could not be
+                                            // held across the collect above:
+                                            // take it again if the encoder is
+                                            // still there (none, if the
+                                            // collect dropped it).
+                                            let event = match encoder.as_ref() {
+                                                Some(active) if recovery.pending(active) => {
+                                                    output_wait(
+                                                        Some(active),
+                                                        Instant::now(),
+                                                        capture_deadline,
+                                                    )
+                                                    .1
+                                                }
+                                                _ => None,
+                                            };
                                             break latest.wait_for_frame_or(
                                                 &timer,
                                                 &capture_wake,
                                                 capture_deadline,
-                                                Some(event),
+                                                event,
                                             );
                                         }
                                     }

@@ -1,6 +1,7 @@
 //! Stream DVR's names and texts stay in step with the wire, and a replay clip written from the
 //! replay buffer is a complete file.
 use super::*;
+use rubylight_native_api::dvr::ClipKind;
 
 const REASONS: [Reason; 12] = [
     Reason::None,

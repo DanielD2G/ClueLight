@@ -526,11 +526,7 @@ mod tests {
         let mut other = SendBuffer::default();
         other.fit(&socket, 500_000_000);
         let kernel = socket2::SockRef::from(&socket).send_buffer_size().unwrap();
-        assert!(
-            kernel >= 5 << 20,
-            "{kernel}",
-            "the lower pace shrank nothing"
-        );
+        assert!(kernel >= 5 << 20, "{kernel}: the lower pace shrank nothing");
         // A pace wanting the size already there adopts the kernel size
         // instead of setting it again.
         other.fit(&socket, 3_600_000_000);

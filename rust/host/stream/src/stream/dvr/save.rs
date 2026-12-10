@@ -524,9 +524,26 @@ impl Recording {
             };
             let sent = match deadline {
                 None => tx.send(message).is_ok(),
-                Some(at) => tx
-                    .send_timeout(message, at.saturating_duration_since(Instant::now()))
-                    .is_ok(),
+                Some(at) => {
+                    // `SyncSender` has no stable timed send: poll `try_send`
+                    // (as `video` above does) until the deadline, so a writer
+                    // stuck on disk still cannot hold the finish forever.
+                    let mut pending = message;
+                    loop {
+                        match tx.try_send(pending) {
+                            Ok(()) => break true,
+                            Err(TrySendError::Disconnected(_)) => break false,
+                            Err(TrySendError::Full(returned)) => {
+                                pending = returned;
+                                let remaining = at.saturating_duration_since(Instant::now());
+                                if remaining.is_zero() {
+                                    break false;
+                                }
+                                std::thread::sleep(remaining.min(Duration::from_millis(5)));
+                            }
+                        }
+                    }
+                }
             };
             drop(tx);
             if !sent {

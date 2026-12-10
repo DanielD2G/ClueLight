@@ -69,11 +69,18 @@ impl InlineSender {
     /// within [`PACING_SLICE`] instead of at the deadline: true when the
     /// session is stopping (the signal is set for any later wait, as the
     /// sender thread's slot does on stop). The final slice lands on
-    /// `due`, so the paced rate is unchanged.
-    pub(super) fn wait_paced(&self, ctx: &SendContext<'_>, due: Instant) -> Result<bool> {
+    /// `due`, so the paced rate is unchanged. Takes the stop signal field
+    /// instead of `&self`, so callers holding disjoint field borrows (the
+    /// packetizer borrowed by a block builder, a streamed frame) can wait
+    /// without borrowing the whole sender.
+    pub(super) fn wait_paced(
+        ctx: &SendContext<'_>,
+        stop_signal: &Option<butterpollo_win_graphics::timing::Signal>,
+        due: Instant,
+    ) -> Result<bool> {
         loop {
             if ctx.s.stopping() || ctx.h.stop.load(Ordering::Acquire) {
-                if let Some(signal) = &self.stop_signal {
+                if let Some(signal) = stop_signal {
                     let _ = signal.set();
                 }
                 return Ok(true);
@@ -83,7 +90,7 @@ impl InlineSender {
                 return Ok(false);
             }
             let wake = due.min(now + PACING_SLICE);
-            match &self.stop_signal {
+            match stop_signal {
                 Some(signal) => {
                     ctx.timer.until_paced_or_signal(wake, signal)?;
                 }

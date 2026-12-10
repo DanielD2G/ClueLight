@@ -249,11 +249,12 @@ impl InlineSender {
                 if ctx.s.stopping() || ctx.h.stop.load(Ordering::Acquire) {
                     return Ok(());
                 }
-                if self.network_pacer.due() > Instant::now() {
+                let pacer_due = self.network_pacer.due();
+                if pacer_due > Instant::now() {
                     // Sliced waits, so a stop is honoured promptly instead
                     // of at the pacer's deadline.
                     let wait_started = Instant::now();
-                    if self.wait_paced(ctx, self.network_pacer.due())? {
+                    if Self::wait_paced(ctx, &self.stop_signal, pacer_due)? {
                         return Ok(());
                     }
                     pacing_wait += wait_started.elapsed();

@@ -171,10 +171,11 @@ impl InlineSender {
                             stopped = true;
                             return Ok(());
                         }
-                        if self.network_pacer.due() > Instant::now() {
+                        let pacer_due = self.network_pacer.due();
+                        if pacer_due > Instant::now() {
                             // Sliced waits, so a stop is honoured promptly
                             // instead of at the pacer's deadline.
-                            match self.wait_paced(ctx, self.network_pacer.due()) {
+                            match InlineSender::wait_paced(ctx, &self.stop_signal, pacer_due) {
                                 Ok(true) => {
                                     stopped = true;
                                     return Ok(());
