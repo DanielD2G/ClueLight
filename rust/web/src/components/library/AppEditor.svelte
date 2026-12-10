@@ -32,7 +32,7 @@
   import { guardNavigation, link } from '../../lib/router.svelte';
   import { commandFor, coverKey } from '../../lib/paths';
   import { closeApp, confirmClose, coverPath, coverStyle, isRunningApp, launchApp, runningName } from './app';
-  import { AppDraft, CONFIG_KEY, FLAGS, type FlagKey } from './draft.svelte';
+  import { AppDraft, CONFIG_KEY, FLAGS, type FlagKey, type NumberKey } from './draft.svelte';
   import { LAUNCHER_NAMES, deleteMessage, launcherOf } from './selection.svelte';
 
   let {
@@ -202,7 +202,7 @@
   let settingsFilesOpen = $state(false);
   let devicesOpen = $state(false);
   let formEl = $state<HTMLFormElement>();
-  const numberProblems = (...keys: Parameters<typeof draft.numberError>[]) => keys.filter((key) => draft.numberError(key) !== '').length;
+  const numberProblems = (...keys: NumberKey[]) => keys.filter((key) => draft.numberError(key) !== '').length;
   const behaviorProblems = $derived(numberProblems('exit-timeout'));
   const couchProblems = $derived(numberProblems('couch-menu-hold-ms', 'couch-menu-corner-hold-ms'));
   const displayProblems = $derived(numberProblems('scale-factor'));

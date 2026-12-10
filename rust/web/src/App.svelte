@@ -89,6 +89,7 @@
     const load = loaders[pageName];
     let stale = false;
     LoadedPage = null;
+    if (!load) return;
     void load().then((module) => {
       if (!stale) LoadedPage = module.default;
     });

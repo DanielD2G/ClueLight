@@ -61,7 +61,6 @@
     resolveCoverStyle,
     type CoverOrientation,
     type CoverStyle,
-    type CoverTheme,
   } from './cover-generator';
 
   let {
