@@ -510,6 +510,9 @@ test('ConsoleStream answers host-initiated ICE restart offers on the existing pe
   const remoteOffers = [];
   const fakePc = {
     localDescription: null,
+    onicecandidate: null,
+    ontrack: null,
+    ondatachannel: null,
     async setRemoteDescription(desc) {
       remoteOffers.push(desc);
     },
@@ -537,6 +540,9 @@ test('a failed ICE restart renegotiation is logged to the host and ends the stre
   const ended = new Promise((resolve) => (stream.onended = (...args) => resolve(args)));
   const fakePc = {
     localDescription: null,
+    onicecandidate: null,
+    ontrack: null,
+    ondatachannel: null,
     async setRemoteDescription() {
       throw new Error('Failed to set remote offer: bad ufrag');
     },

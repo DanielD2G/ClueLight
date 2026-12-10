@@ -1019,7 +1019,7 @@ test('the generated web schema matches the declarative TOML catalog in rust/core
     restartKeys.sort(),
     'restart flags must match settings.toml',
   );
-  assert.equal(parts.length, 230);
+  assert.equal(parts.length, 231);
 });
 
 test('D3D12 copy-queue virtual display defaults off, is advanced, overridable, and warns when enabled', () => {

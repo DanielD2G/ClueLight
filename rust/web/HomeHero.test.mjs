@@ -68,7 +68,7 @@ test('a device that pairs while the panel is open is the new one, never one alre
   assert.equal(newlyPaired(known, []), null);
   const panel = source('components/devices/PairPanel.svelte');
   // Home has no device poll of its own: the panel polls as often as Devices does, which hands it its list.
-  assert.match(panel, /if \(clients !== undefined\) return; return poll\(async \(\) => \{ own = \(await api\.clients\.list\(\)\)\.clients; \}, 5000\);/);
+  assert.match(panel, /if \(clients !== undefined\) return; return poll\( async \(\) => \{ own = \(await api\.clients\.list\(\)\)\.clients; clientsError = ''; \}, 5000, \(error\) => \{ clientsError = error instanceof Error \? error\.message : String\(error\); \}, \);/);
   assert.match(source('pages/Devices.svelte'), /<PairPanel \{clients\} \/>/);
   assert.match(source('pages/Devices.svelte'), /poll\(\(\) => Promise\.all\(\[load\(\), loadUsb\(\)\]\), 5000\)/);
   // The QR tile becomes the device's card, and the way back to the code.
@@ -115,7 +115,7 @@ const metadata = {
   audio_enabled: false,
 };
 
-test('a settings fix saves exactly its keys on the click and says so', async () => {
+test('a settings fix saves exactly its keys on the click, silently', async () => {
   const [check] = problems(metadata);
   assert.equal(check.fix.label, 'Use a virtual display');
   const { sent, restore } = serve([
@@ -123,6 +123,7 @@ test('a settings fix saves exactly its keys on the click and says so', async () 
     ['/api/metadata', { ...metadata, capture_status: { ...metadata.capture_status, virtual_display_configured: true } }],
   ]);
   let after = 'not called';
+  const toastCount = toasts.length;
   try {
     await applyFix(check, (power) => (after = power));
   } finally {
@@ -132,7 +133,8 @@ test('a settings fix saves exactly its keys on the click and says so', async () 
   assert.equal(session.metadata.capture_status.virtual_display_configured, true);
   assert.equal(after, null);
   assert.equal(fixes.running, '');
-  assert.equal(toasts.at(-1).message, 'Streams use a virtual display.');
+  // Success toasts were dropped: the fix is silent, and only a failure is told.
+  assert.equal(toasts.length, toastCount);
 });
 
 test('the wake fix applies the listed changes, waits for the host’s result and hands back the new status', async () => {
@@ -152,6 +154,7 @@ test('the wake fix applies the listed changes, waits for the host’s result and
     ['/api/power', status(false, { at: 9, errors: [] }, 'ready')],
   ]);
   let after = null;
+  const toastCount = toasts.length;
   try {
     await applyFix(check, (power) => (after = power));
   } finally {
@@ -160,7 +163,8 @@ test('the wake fix applies the listed changes, waits for the host’s result and
   // Fast Startup stays a choice of its own, in Wake settings.
   assert.deepEqual(sent[0], ['POST', '/api/power/wake/fix', { changes: ['Realtek: allow this device to wake the computer'], fast_startup_off: false }]);
   assert.equal(after.wake.targets[0].state, 'ready');
-  assert.equal(toasts.at(-1).message, 'Devices can wake this PC now.');
+  // A wake fix that lands is silent now; only a still-running or failed one is told.
+  assert.equal(toasts.length, toastCount);
   // Nothing runs a fix but a click.
   for (const name of ['pages/Overview.svelte', 'components/overview/HostReadiness.svelte']) {
     for (const call of source(name).matchAll(/applyFix\(/g)) {

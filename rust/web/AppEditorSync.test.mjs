@@ -38,12 +38,14 @@ test('a launcher\u2019s game says which launcher starts it, where the command is
   }
 });
 
-test('saving a synced app is told in the toast, with no banner on the page', () => {
+test('saving a synced app has no banner and no success toast; a failed save is told', () => {
   for (const app of [{ 'synced-by': 'steam', 'steam-managed': 'auto' }, { 'synced-by': 'launcher', 'launcher-source': 'ubisoft', 'launcher-id': '1' }]) {
     assert.doesNotMatch(editor(app), /Saving keeps this game|will no longer rename or remove it/);
   }
-  assert.match(source, /`Saved \$\{record\.name\.trim\(\)\}\. The \$\{handedOver\} sync keeps it as you saved it\.`/);
-  assert.match(source, /if \(sync === 'launcher'\) return launcher === 'local' \? 'game folder' : launcherName/);
+  // Success toasts were dropped: saving a synced game is silent here, and only a failure is told.
+  assert.doesNotMatch(source, /sync keeps it as you saved it|Saved \$\{record/);
+  assert.match(source, /failed\('Saving the app failed', error\);/);
+  assert.match(source, /const startedBy = \$derived\(launcher && launcher !== 'local' && launcher !== 'rom' \? launcherName : ''\);/);
 });
 
 test('the editor links to All settings \u203a Games for the global defaults', () => {

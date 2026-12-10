@@ -269,7 +269,7 @@ test('a guest’s page says why too, and offers to join again', async () => {
   stream.onended = (why) => endings.push(why);
   socket.protocol = guest.GUEST_PROTOCOL;
   socket.onopen();
-  socket.onmessage({ data: JSON.stringify({ type: 'offer', sdp: SDP('192.168.4.69', 8002), name: 'Sam', permission: 'view' }) });
+  socket.onmessage({ data: JSON.stringify({ type: 'offer', sdp: SDP('192.168.4.69', 8002), name: 'Sam', permission: 'view', codec: 'H.264' }) });
   await settle();
   assert.deepEqual(endings, []);
   assert.ok(socket.sent.some((message) => message.type === 'answer'));

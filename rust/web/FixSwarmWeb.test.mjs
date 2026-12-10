@@ -9,7 +9,9 @@ const readRoot = (path) => readFileSync(new URL(`./${path}`, import.meta.url), '
 
 test('danger toasts persist until dismissed and pause while read; others announce politely', () => {
   const feedback = read('lib/feedback.svelte.ts');
-  assert.match(feedback, /tone !== 'danger' && ms > 0/);
+  assert.match(feedback, /tone !== 'danger' && existing\.ms > 0/);
+  assert.match(feedback, /const stays = tone === 'danger' \? 0 : ms;/);
+  assert.match(feedback, /existing\.count \+= 1;/);
   assert.match(feedback, /export function pauseToast/);
   assert.match(feedback, /export function resumeToast/);
   const toaster = read('components/Toaster.svelte');
@@ -46,7 +48,8 @@ test('every entry page explains itself without JavaScript, and the play page has
 test('the path browser drops stale entries on error, offers Retry, and is a labelled disclosure', () => {
   const picker = read('components/PathPicker.svelte');
   assert.match(picker, /listing = null;/);
-  assert.match(picker, /\{!error && listing && listing\.entries\.length > 0\}/);
+  assert.match(picker, /\{#if !error && listing && listing\.entries\.length > 0\}/);
+  assert.match(picker, /aria-label="Choose a \{what\} on the host"/);
   assert.match(picker, />Retry<\/Button>/);
   assert.match(picker, /expanded=\{open\} controls=/);
 });
@@ -74,7 +77,7 @@ test('the play dock is a native dialog, so Tab cannot leave it', () => {
 test('the stream surfaces show their focus and name the way back to the page', () => {
   for (const page of ['play/Play.svelte', 'guest/Guest.svelte']) {
     const source = read(page);
-    assert.match(source, /\.surface:focus-visible \{[^}]*box-shadow: inset 0 0 0 3px var\(--media-focus\)/, page);
+    assert.match(source, /\.surface:focus-visible \{[^}]*box-shadow: var\(--ring-media-focus\);/, page);
     assert.match(source, /escape-hint/, page);
     assert.match(source, /Ctrl\+Alt\+Shift\+Z gives the keyboard back/, page);
   }

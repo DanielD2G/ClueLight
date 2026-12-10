@@ -565,6 +565,9 @@ test('GuestStream answers host-initiated ICE restart offers without replacing th
   const remoteOffers = [];
   const fakePc = {
     localDescription: null,
+    onicecandidate: null,
+    ontrack: null,
+    ondatachannel: null,
     async setRemoteDescription(desc) {
       remoteOffers.push(desc);
     },
@@ -596,6 +599,9 @@ test('a failed guest ICE restart ends as a lost connection the page rejoins', as
   socket.open();
   const fakePc = {
     localDescription: null,
+    onicecandidate: null,
+    ontrack: null,
+    ondatachannel: null,
     async setRemoteDescription() {
       throw new Error('Failed to set remote offer');
     },

@@ -521,7 +521,7 @@
   /* The picture swallows the keyboard, so its focus ring sits inside the picture where it is seen. */
   .surface:focus-visible {
     outline: none;
-    box-shadow: inset 0 0 0 3px var(--media-focus);
+    box-shadow: var(--ring-media-focus);
   }
   .escape-hint {
     position: absolute;

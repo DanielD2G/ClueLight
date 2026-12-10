@@ -93,8 +93,8 @@ test('values read in words, and a control stores what the host reads', () => {
   assert.equal(lib.storedValue(bitrate, ' 40000 '), 40000);
   assert.equal(lib.storedValue(hdr, 'force_on'), 'force_on');
   assert.equal(lib.storedValue(hdr, ''), undefined, 'empty clears the layer');
-  assert.equal(lib.rangeError(fec, '250'), 'Enter a number from 0 to 100.');
-  assert.equal(lib.rangeError(fec, '-1'), 'Enter a number from 0 to 100.');
+  assert.equal(lib.rangeError(fec, '250'), 'Enter a number from 0 to 80.');
+  assert.equal(lib.rangeError(fec, '-1'), 'Enter a number from 0 to 80.');
   assert.equal(lib.rangeError(fec, '15.5'), 'Enter a whole number.');
   assert.equal(lib.rangeError(fec, 'abc'), 'Enter a valid number.');
   assert.equal(lib.rangeError(fec, ''), '');

@@ -180,8 +180,8 @@ test('All settings has no second Advanced fold; the home owns updates and wake, 
   assert.match(home, /computeChanges\(defaults, edits, stored, new Set\(covered\)\)/);
   assert.match(home, /api\.config\.patch\(body\)/);
   const app = await source('App.svelte');
-  assert.match(app, /route\.path === '\/settings'\) return SettingsHome/);
-  assert.match(app, /match\('\/settings\/:section'\)\) return Settings/);
+  assert.match(app, /route\.path === '\/settings'\) return 'SettingsHome';/);
+  assert.match(app, /match\('\/settings\/:section'\)\) return 'Settings';/);
   for (const name of ['pages/Settings.svelte', 'pages/Help.svelte', 'pages/Troubleshoot.svelte', 'components/devices/PairPanel.svelte']) {
     assert.doesNotMatch(await source(name), /maintenance#account/, name);
   }
@@ -209,7 +209,7 @@ test('restart notice follows the host answer and stays latched across later live
   for (const name of ['pages/Settings.svelte', 'pages/SettingsHome.svelte']) {
     assert.match(
       await source(name),
-      /const needsRestart = result\.restart_required !== false;\r?\n\s*if \(needsRestart\) saved = true;\r?\n\s*else notify\(saved \? 'Settings saved\. Restart Rubylight for earlier changes to apply\.' : 'Settings saved\.', 'ok'\);/,
+      /const needsRestart = result\.restart_required !== false;\r?\n\s*const restartNote = needsRestart \|\| saved \? ' Restart Rubylight for earlier changes to apply\.' : '';\r?\n\s*if \(needsRestart\) saved = true;[\s\S]*?else if \(!needsRestart\) notify\(saved \? 'Settings saved\. Restart Rubylight for earlier changes to apply\.' : 'Settings saved\.', 'ok'\);/,
       name,
     );
   }
