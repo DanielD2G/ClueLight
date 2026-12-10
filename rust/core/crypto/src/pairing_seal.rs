@@ -185,7 +185,9 @@ fn seal_aad(client_id: &str, nonce_hex: &str) -> Vec<u8> {
 }
 
 fn seal_key(key: &[u8; 32]) -> Option<ring::aead::LessSafeKey> {
-    ring::aead::LessSafeKey::new(ring::aead::UnboundKey::new(&ring::aead::AES_256_GCM, key)).ok()
+    Some(ring::aead::LessSafeKey::new(
+        ring::aead::UnboundKey::new(&ring::aead::AES_256_GCM, key).ok()?,
+    ))
 }
 
 #[cfg(test)]
