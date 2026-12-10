@@ -193,12 +193,19 @@ fn load_paired_document(path: &Path, default: Value) -> Result<Value> {
             if serde_json::from_slice::<Value>(json).is_ok() {
                 return Err(error);
             }
-            let seconds = std::time::SystemTime::now()
+            let millis = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs())
+                .map(|d| d.as_millis())
                 .unwrap_or(0);
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let backup = path.with_file_name(format!("{name}.bad.{seconds}"));
+            // Millisecond stamp plus a counter suffix: two corruptions inside one second
+            // must never overwrite the earlier backup.
+            let mut backup = path.with_file_name(format!("{name}.bad.{millis}"));
+            let mut suffix = 0;
+            while backup.exists() {
+                suffix += 1;
+                backup = path.with_file_name(format!("{name}.bad.{millis}.{suffix}"));
+            }
             if std::fs::rename(path, &backup).is_err() {
                 std::fs::copy(path, &backup).with_context(|| {
                     format!(

@@ -454,11 +454,70 @@ fn malformed_devices_are_preserved_without_blocking_usable_pairings() {
 
 #[test]
 fn bad_existing_state_is_not_replaced() {
+    // A file that is not JSON at all is never silently replaced: its bytes
+    // survive verbatim in a `<file>.bad.<unix-seconds>` sibling, and the
+    // host starts with an empty paired state instead of not starting.
     let d = tempfile::tempdir().unwrap();
     let p = d.path().join("state.json");
     std::fs::write(&p, b"broken").unwrap();
-    assert!(PairedState::load(&p).is_err());
-    assert_eq!(std::fs::read(&p).unwrap(), b"broken");
+    let state = PairedState::load(&p).unwrap();
+    assert!(state.clients.is_empty());
+    assert!(!state.unique_id.is_empty());
+    assert_eq!(
+        state.document["root"]["uniqueid"].as_str(),
+        Some(state.unique_id.as_str())
+    );
+    assert_eq!(state.document["root"]["named_devices"], json!([]));
+    assert!(!p.exists());
+    let backups: Vec<_> = std::fs::read_dir(d.path())
+        .unwrap()
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with("state.json.bad."))
+        })
+        .collect();
+    assert_eq!(backups.len(), 1, "{backups:?}");
+    assert_eq!(std::fs::read(&backups[0]).unwrap(), b"broken");
+    let name = backups[0]
+        .file_name()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let seconds = name.strip_prefix("state.json.bad.").unwrap();
+    assert!(
+        !seconds.is_empty() && seconds.bytes().all(|b| b.is_ascii_digit()),
+        "{name}"
+    );
+    // The fresh state persists as a sane default on the next save.
+    state.save(&p).unwrap();
+    let reloaded = PairedState::load(&p).unwrap();
+    assert!(reloaded.clients.is_empty());
+    assert_eq!(reloaded.unique_id, state.unique_id);
+    // Parseable-but-wrong-shaped JSON stays strict: it errors and the file
+    // is left untouched, with no backup made.
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("state.json");
+    for wrong in [
+        &b"[]"[..],
+        &b"{\"root\":123}"[..],
+        &b"{\"root\":{\"uniqueid\":123,\"named_devices\":[]}}"[..],
+        &b"{\"root\":{\"uniqueid\":\"x\",\"named_devices\":{}}}"[..],
+    ] {
+        std::fs::write(&p, wrong).unwrap();
+        assert!(
+            PairedState::load(&p).is_err(),
+            "{}",
+            String::from_utf8_lossy(wrong)
+        );
+        assert_eq!(std::fs::read(&p).unwrap(), wrong);
+    }
+    assert!(
+        std::fs::read_dir(d.path())
+            .unwrap()
+            .filter_map(|entry| entry.ok())
+            .all(|entry| !entry.file_name().to_string_lossy().contains(".bad."))
+    );
 }
 #[test]
 fn a_byte_order_mark_is_skipped_and_a_blank_file_reads_as_missing() {
