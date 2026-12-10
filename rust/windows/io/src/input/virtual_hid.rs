@@ -508,7 +508,7 @@ impl MouseKeysJournal {
         }
     }
 
-    fn to_mouse_keys(&self) -> MOUSEKEYS {
+    fn to_mouse_keys(self) -> MOUSEKEYS {
         MOUSEKEYS {
             cbSize: size_of::<MOUSEKEYS>() as u32,
             dwFlags: self.flags,

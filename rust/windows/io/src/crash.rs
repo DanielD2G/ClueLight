@@ -211,7 +211,7 @@ fn prune_dumps(directory: &Path) {
         }
     }
     if removed > 0 {
-        eprintln!(
+        tracing::warn!(
             "butterpollo: removed {removed} old crash dump(s) from {}",
             directory.display()
         );
