@@ -562,7 +562,10 @@ impl Filter {
         let Some(pad) = self.nav_pads.get_mut(usize::from(id)) else {
             return;
         };
-        let pressed = buttons & !pad.buttons;
+        // Chord buttons are held to close the menu, never menu presses:
+        // paging on L1/R1 must not fire while their holder forms the chord
+        // (the tray wave's Page keys keep working when L1/R1 are not in it).
+        let pressed = buttons & !pad.buttons & !self.open_with.pad_chord.buttons();
         pad.buttons = buttons;
         if pressed & BUTTON_A != 0 {
             out.nav.push(Nav::Accept);
