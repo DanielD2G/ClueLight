@@ -168,8 +168,7 @@ pub fn validate_arrangement(current: &[Node], proposed: &[ProposedPosition]) -> 
     // position and size today. Windows reports each clone target as its own
     // node on the source rectangle, so a kept clone group legitimately
     // overlaps itself and must be validated once, as one rectangle.
-    let mut clone_groups: Vec<Vec<String>> = Vec::new();
-    {
+    let clone_groups: Vec<Vec<String>> = {
         let mut by_rect: BTreeMap<(i32, i32, u32, u32), Vec<String>> = BTreeMap::new();
         for node in &active {
             by_rect
@@ -182,11 +181,11 @@ pub fn validate_arrangement(current: &[Node], proposed: &[ProposedPosition]) -> 
                 .or_default()
                 .push(node.device_id.clone());
         }
-        clone_groups = by_rect
+        by_rect
             .into_values()
             .filter(|group| group.len() > 1)
-            .collect();
-    }
+            .collect()
+    };
     let same_clone_group = |a: &str, b: &str| {
         clone_groups
             .iter()
