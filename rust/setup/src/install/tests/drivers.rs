@@ -451,8 +451,25 @@ fn a_person_is_told_which_drivers_were_set_up_again() {
         skipped: vec![Display],
     }
     .text();
-    assert!(skipped.contains("skipped"), "{skipped}");
-    assert!(!skipped.contains("set up again."), "{skipped}");
+    assert_eq!(
+        skipped,
+        "No driver was set up again. The virtual display driver was skipped: Windows does not support it, so streams use a physical display."
+    );
+    assert!(
+        !skipped.contains("The virtual display driver was set up again"),
+        "{skipped}"
+    );
+    assert!(!skipped.contains("drivers were set up again"), "{skipped}");
+    // One driver repaired and the other skipped as unsupported: both are told.
+    assert_eq!(
+        DriverRepair {
+            restart: false,
+            repaired: vec![Gamepad],
+            skipped: vec![Display],
+        }
+        .text(),
+        "The virtual gamepad driver was set up again. The virtual display driver was skipped: Windows does not support it, so streams use a physical display."
+    );
     assert_eq!(
         told(vec![Display], false),
         "The virtual display driver was set up again."
@@ -730,8 +747,14 @@ fn an_unsupported_display_driver_is_a_reported_skip_not_a_repair() -> Result<()>
     assert!(repair.repaired.is_empty(), "{repair:?}");
     assert_eq!(repair.skipped, vec![Driver::Display]);
     let text = repair.text();
-    assert!(text.contains("skipped"), "{text}");
-    assert!(!text.contains("was set up again"), "{text}");
+    assert_eq!(
+        text,
+        "No driver was set up again. The virtual display driver was skipped: Windows does not support it, so streams use a physical display."
+    );
+    assert!(
+        !text.contains("The virtual display driver was set up again"),
+        "{text}"
+    );
     assert!(!record_path.exists(), "a skip writes no repair record");
     Ok(())
 }
