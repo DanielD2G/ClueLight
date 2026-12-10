@@ -7,10 +7,25 @@ Checks tracked non-foreign, non-generated source files for:
    - rubylight-family-gating: Family::Rubylight / Family.RUBYLIGHT feature gating in client/.
    - unannotated-cfg-unix: cfg(...unix...) in client/protocol/desktop{,-*}/ without OS-intent // comment.
 
+The three rule-lint baselines are pinned, not counted: each entry is the
+sorted list of SHA-256 prefixes (16 hex) of the whitespace-normalized text
+of the violating line. A pin excuses only that exact hit, as a multiset, so
+deleting one violation and adding a different one at the same count still
+fails (no rotation). Pins are shrink-only: fixing a violation leaves its
+pin harmless until `--write-baselines` drops it. A legacy integer entry is
+still read as a plain count limit. Regenerate only after reviewing the
+diff: never to admit a violation that is not already in the tree.
+
+`missing_headers` stays a plain path allowlist. It has no expiry date in
+the file: an entry is debt to remove when the file gains its header, and
+the list must only shrink toward zero; never add an entry for a new file.
+
 Usage:
     python tools/arch_check.py [--root PATH] [--write-baselines]
 """
 import argparse
+import collections
+import hashlib
 import json
 import os
 import pathlib
@@ -883,6 +898,34 @@ def find_unannotated_cfg_unix(text):
     return unannotated
 
 
+def _hit_hashes(text, hits):
+    """SHA-256 prefix per hit line: hash of its whitespace-normalized text."""
+    lines = text.splitlines()
+    hashes = []
+    for line_no in hits:
+        raw = lines[line_no - 1] if 1 <= line_no <= len(lines) else ''
+        hashes.append(hashlib.sha256(' '.join(raw.split()).encode('utf-8', errors='replace')).hexdigest()[:16])
+    return hashes
+
+
+def _unpinned_lines(hits, hashes, allowed):
+    """Hit line numbers not covered by a baseline entry (shrink-only).
+
+    `allowed` is a list of `_hit_hashes` pins matched as a multiset, or a
+    legacy integer count limit.
+    """
+    if isinstance(allowed, int):
+        return hits[allowed:] if len(hits) > allowed else []
+    remaining = collections.Counter(allowed or [])
+    excess = []
+    for line_no, digest in zip(hits, hashes):
+        if remaining[digest] > 0:
+            remaining[digest] -= 1
+        else:
+            excess.append(line_no)
+    return excess
+
+
 def compute_baselines(root):
     """Compute exact arch_baselines payload from the current tree."""
     files = discover_files(root)
@@ -915,20 +958,20 @@ def compute_baselines(root):
                 and not is_rust_test_file(rel):
             hits = find_raw_config_reads(text)
             if hits:
-                raw_config[rel] = len(hits)
+                raw_config[rel] = sorted(_hit_hashes(text, hits))
 
         if rel.startswith('client/') and rel.endswith(('.rs', '.java', '.kt')) and not is_client_test_file(rel):
             hits = find_rubylight_family_gating(rel, text)
             if hits:
                 if rel in allowed_family_files:
-                    family_allowed[rel] = len(hits)
+                    family_allowed[rel] = sorted(_hit_hashes(text, hits))
                 else:
-                    family_legacy[rel] = len(hits)
+                    family_legacy[rel] = sorted(_hit_hashes(text, hits))
 
         if rel.startswith(('client/protocol/desktop/', 'client/protocol/desktop-config/', 'client/protocol/desktop-ui/', 'client/protocol/desktop-media/')) and rel.endswith('.rs'):
             hits = find_unannotated_cfg_unix(text)
             if hits:
-                cfg_unix[rel] = len(hits)
+                cfg_unix[rel] = sorted(_hit_hashes(text, hits))
 
     arch_baselines = {
         'missing_headers': {
@@ -985,41 +1028,38 @@ def check_repo(root):
                 and rel != 'rust/host/stream/src/stream/config.rs' and rel.endswith('.rs') \
                 and not is_rust_test_file(rel):
             hits = find_raw_config_reads(text)
-            limit = int(raw_config_allow.get(rel, 0))
-            if len(hits) > limit:
-                for line_no in hits[limit:]:
-                    violations.append((
-                        rel,
-                        line_no,
-                        'raw-config-read',
-                        f'raw Config read outside stream/config.rs ({len(hits)} > baseline {limit})',
-                    ))
+            excess = _unpinned_lines(hits, _hit_hashes(text, hits), raw_config_allow.get(rel))
+            for line_no in excess:
+                violations.append((
+                    rel,
+                    line_no,
+                    'raw-config-read',
+                    f'raw Config read outside stream/config.rs ({len(hits)} hit(s), {len(excess)} not in pinned baseline)',
+                ))
 
         # 3. Rule 2: rubylight-family-gating
         if rel.startswith('client/') and rel.endswith(('.rs', '.java', '.kt')) and not is_client_test_file(rel):
             hits = find_rubylight_family_gating(rel, text)
-            limit = int(family_allow.get(rel, 0))
-            if len(hits) > limit:
-                for line_no in hits[limit:]:
-                    violations.append((
-                        rel,
-                        line_no,
-                        'rubylight-family-gating',
-                        f'gate on HostCapabilities instead of Family::Rubylight ({len(hits)} > baseline {limit})',
-                    ))
+            excess = _unpinned_lines(hits, _hit_hashes(text, hits), family_allow.get(rel))
+            for line_no in excess:
+                violations.append((
+                    rel,
+                    line_no,
+                    'rubylight-family-gating',
+                    f'gate on HostCapabilities instead of Family::Rubylight ({len(hits)} hit(s), {len(excess)} not in pinned baseline)',
+                ))
 
         # 4. Rule 3: unannotated-cfg-unix
         if rel.startswith(('client/protocol/desktop/', 'client/protocol/desktop-config/', 'client/protocol/desktop-ui/', 'client/protocol/desktop-media/')) and rel.endswith('.rs'):
             hits = find_unannotated_cfg_unix(text)
-            limit = int(cfg_unix_allow.get(rel, 0))
-            if len(hits) > limit:
-                for line_no in hits[limit:]:
-                    violations.append((
-                        rel,
-                        line_no,
-                        'unannotated-cfg-unix',
-                        f'cfg(unix) requires a preceding // comment with OS intent ({len(hits)} > baseline {limit})',
-                    ))
+            excess = _unpinned_lines(hits, _hit_hashes(text, hits), cfg_unix_allow.get(rel))
+            for line_no in excess:
+                violations.append((
+                    rel,
+                    line_no,
+                    'unannotated-cfg-unix',
+                    f'cfg(unix) requires a preceding // comment with OS intent ({len(hits)} hit(s), {len(excess)} not in pinned baseline)',
+                ))
 
     return sorted(violations, key=lambda item: (item[0], item[1], item[2], item[3]))
 

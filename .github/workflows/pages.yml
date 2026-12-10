@@ -3,7 +3,7 @@ permissions: {}
 on:
   push:
     branches: [main]
-    paths: ['site/**', 'docs/**', 'rust/*.md', 'README.md', '.github/workflows/pages.yml']
+    paths: ['site/**', 'docs/**', 'rust/*.md', 'README.md', '.github/workflows/pages.yml', 'rust/web/src/styles/tokens.css']
   workflow_dispatch:
 concurrency:
   # A running deployment finishes; the next push deploys after it.

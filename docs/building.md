@@ -78,7 +78,7 @@ RTX HDR and RTX Video enhancement call NVIDIA's proprietary NGX library, so no s
 .\rust\build.ps1 -FetchDependencies -Nvidia
 ```
 
-With `-Nvidia` the script builds the component and no host: it fetches the pinned NVIDIA RTX Video SDK 1.1.0 (SHA-256 `abf4f34e2b5a618e355b0d5a0365d8ecc3db4396e756e4c850a867e1ae2ed69e`) from NVIDIA's NGC, checks formatting, lints, tests and builds the adapter `rust/truehdr-runtime` (`butterpollo_truehdr.dll`, MSVC target, outside the workspace), checks that NVIDIA's `nvngx_truehdr.dll`, `nvngx_vsr.dll` and the SDK licence are exactly the files `rust/core/src/nvidia_component.rs` pins, and writes `rubylight-nvidia-component-<version>.zip` with the four files at its top level, then reads every file back from it. NVIDIA's files go out only beside the adapter, never on their own. CI's `nvidia` job builds it in a developer shell and `nvidia-assets` attaches it to the already published release with its own `SHA256SUMS-nvidia`. The release never waits on it: if it fails, or NVIDIA's download is down, only the component comes later, by running that job again. It is attached only while the repository variable `PUBLISH_NVIDIA_BUILD` is `true` (Settings, Secrets and variables, Actions, Variables); otherwise the `nvidia` job's archive stays a workflow artifact (`butterpollo-rust-windows-x64-nvidia`, kept 30 days).
+With `-Nvidia` the script builds the component and no host: it fetches the pinned NVIDIA RTX Video SDK 1.1.0 (SHA-256 `abf4f34e2b5a618e355b0d5a0365d8ecc3db4396e756e4c850a867e1ae2ed69e`) from NVIDIA's NGC, checks formatting, lints, tests and builds the adapter `rust/truehdr-runtime` (`butterpollo_truehdr.dll`, MSVC target, outside the workspace), checks that NVIDIA's `nvngx_truehdr.dll`, `nvngx_vsr.dll` and the SDK licence are exactly the files `rust/core/media-policy/src/nvidia_component.rs` pins, and writes `rubylight-nvidia-component-<version>.zip` with the four files at its top level, then reads every file back from it. NVIDIA's files go out only beside the adapter, never on their own. CI's `nvidia` job builds it in a developer shell and `nvidia-assets` attaches it to the already published release with its own `SHA256SUMS-nvidia`. The release never waits on it: if it fails, or NVIDIA's download is down, only the component comes later, by running that job again. It is attached only while the repository variable `PUBLISH_NVIDIA_BUILD` is `true` (Settings, Secrets and variables, Actions, Variables); otherwise the `nvidia` job's archive stays a workflow artifact (`butterpollo-rust-windows-x64-nvidia`, kept 30 days).
 
 To try an archive before a release, `BUTTERPOLLO_TEST_NVIDIA_COMPONENT=<zip> cargo test -p butterpollo -- --ignored the_built_archive` installs it through the host's own download code with the real pins.
 
@@ -98,7 +98,7 @@ Cargo alone cannot build the Windows crates: `butterpollo-win-abi`'s build scrip
 | `BUTTERPOLLO_MSVC_ROOT` | `rust/build.ps1` | Default for `-MsvcSdk`. |
 | `BUTTERPOLLO_TEST_FFMPEG_ROOT` | the ignored FFmpeg tests | The FFmpeg build's `bin` folder; `rust/build.ps1` sets it and runs them. |
 
-`butterpollo-core` needs none of them and builds and tests on any OS with plain `cargo test -p butterpollo-core`.
+The core crates under `rust/core` (`butterpollo-config`, `butterpollo-session`, `butterpollo-media-policy`, `butterpollo-input-policy`, `butterpollo-crypto`) need none of them and build and test on any OS, for example with plain `cargo test -p butterpollo-media-policy`.
 
 ## Development checks
 
@@ -133,10 +133,10 @@ selected paths, results and each stage's lock wait (`wait`). The Cargo stages bu
 target pool `C:\src\rl-target-pool` (`-Pool` chooses another; `-TargetDir` one folder instead). These are
 development results, not release approval; uncommitted changes may be included.
 
-For the workflow's own Python tests, install the small pinned test dependency
+For the workflow's own Python tests, install the test dependencies
 once with `python -m pip install -r tools/requirements-test.txt`. The
-`Developer workflow checks` CI runs these suites on Windows without an SDK,
-host installation or GPU work.
+`Developer workflow checks` CI and the `lint` job in `rust-windows.yml` run
+these suites on Windows without an SDK, host installation or GPU work.
 
 Local web checks reuse an npm install only after a successful `npm ci` with
 matching manifests, Node/npm versions, npm configuration and installed lock

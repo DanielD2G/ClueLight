@@ -15,9 +15,10 @@ with   the files that changed in the same commits as FILE, most often first,
 hot    the files with the most `fix` commits, as fixes/commits: where bugs
        have been found, and so where to read the tests first.
 
-check  what the hand-written maps (docs/code-map.md, client/docs/code-map.md)
-       name that is gone: a file, or a `name` in a link's text that its file no
-       longer contains (the rules are on stale()). Exits 1 if anything is.
+check  what the hand-written maps (docs/code-map.md, client/docs/code-map.md,
+       docs/status.md) name that is gone: a file, or a `name` in a link's text
+       that its file no longer contains (the rules are on stale()). Exits 1 if
+       anything is.
 
 `with` and `hot` read `git log` since --since (default: 6 months ago). The
 translations of one text count as one file. The maps hold what this tool
@@ -41,7 +42,7 @@ SENTENCE = re.compile(r'(?<=[.!?])\s')
 TYPE = re.compile(r'^\s*(?:public |final |abstract |sealed |data |internal |private |open )*'
                   r'(?:class|interface|enum|object|@interface)\b', re.M)
 LINE_COMMENT = {'.rs': '//!', '.py': '#', '.ps1': '#'}
-MAPS = ('docs/code-map.md', 'client/docs/code-map.md')
+MAPS = ('docs/code-map.md', 'client/docs/code-map.md', 'docs/status.md')
 # Files that are not indexed, and whose names a map may still cite.
 NAMED = ('.gradle', '.xml', '.toml', '.yml', '.json')
 LINK = re.compile(r'\[([^\]]+)\]\(([^)\s]+)\)')

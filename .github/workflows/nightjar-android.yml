@@ -8,6 +8,10 @@ on:
     branches: [main, 'wip/**']
     # Docs, store listing and artwork sources don't change the APK.
     paths: ['client/**', '!client/**/*.md', '!client/docs/**', '!client/fastlane/**', '!client/store-assets/**', '!client/LICENSE.txt', '!client/.github/**', '.config/nextest.toml', '.github/workflows/nightjar-android.yml']
+  # Same paths as push, so a pull request is gated before it lands. Nothing here
+  # publishes: pre-releases are workflow_dispatch-only in the client original.
+  pull_request:
+    paths: ['client/**', '!client/**/*.md', '!client/docs/**', '!client/fastlane/**', '!client/store-assets/**', '!client/LICENSE.txt', '!client/.github/**', '.config/nextest.toml', '.github/workflows/nightjar-android.yml']
   workflow_dispatch:
 
 # A newer push to the same wip/ branch replaces its run; every run of main keeps its own group.
@@ -19,9 +23,9 @@ permissions:
   contents: read
 
 env:
-  # The root rust-toolchain.toml pins the host's compiler; Nightjar builds with
-  # stable, as in the mirror.
-  RUSTUP_TOOLCHAIN: stable
+  # Pinned to the host's compiler (rust-toolchain.toml) so a release builds with
+  # the toolchain it was tested with, in the mirror too.
+  RUSTUP_TOOLCHAIN: '1.98.1'
   CARGO_PROFILE_DEV_DEBUG: '0'
   CARGO_PROFILE_TEST_DEBUG: '0'
 
@@ -39,6 +43,7 @@ jobs:
       - name: Check generated settings and documentation links
         run: |
           python3 scripts/generate-settings.py --check
+          python3 scripts/gen_design_tokens.py --check
           python3 scripts/test_generate_settings.py
           python3 scripts/test_gen_design_tokens.py
           python3 scripts/test_play_upload.py
@@ -116,6 +121,26 @@ jobs:
         with:
           submodules: recursive
           persist-credentials: false
+      # Rebuild both SPIR-V headers with glslc and diff: a shader edit that forgot
+      # to regenerate fails here instead of shipping stale code. Runner images
+      # without glslc (PATH or the NDK's shader-tools) warn and skip: a known
+      # hole, preferred over failing every run on a missing tool.
+      - name: Check SPIR-V headers are regenerated
+        run: |
+          glslc_bin=$(command -v glslc || true)
+          if [ -z "$glslc_bin" ]; then
+            for candidate in "${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"/shader-tools/*/glslc; do
+              [ -x "$candidate" ] && glslc_bin="$candidate" && break
+            done
+          fi
+          if [ -z "$glslc_bin" ]; then
+            echo "::warning::glslc not found (PATH or NDK shader-tools); skipping SPIR-V header regeneration check"
+            exit 0
+          fi
+          export GLSLC="$glslc_bin"
+          bash app/src/main/jni/vulkan/shaders/compile_shaders.sh
+          bash app/src/main/jni/pyrowave-renderer/shaders/compile_shaders.sh
+          git -C "$GITHUB_WORKSPACE" diff --exit-code -- client/app/src/main/jni/vulkan/shaders_spv.h client/app/src/main/jni/pyrowave-renderer/shaders_spv.h
       - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6
         with:
           distribution: temurin

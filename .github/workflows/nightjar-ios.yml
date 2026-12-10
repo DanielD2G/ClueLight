@@ -14,6 +14,15 @@ on:
       - 'client/app/src/main/assets/**'
       - 'client/app/src/main/res/**'
       - '.github/workflows/nightjar-ios.yml'
+  # Same paths as push, so a pull request is gated before it lands.
+  pull_request:
+    paths:
+      - 'client/protocol/**'
+      - 'client/scripts/**'
+      - 'client/app/build.gradle'
+      - 'client/app/src/main/assets/**'
+      - 'client/app/src/main/res/**'
+      - '.github/workflows/nightjar-ios.yml'
   workflow_dispatch:
 
 # A newer push to the same wip/ branch replaces its run; every run of main keeps its own group.
@@ -31,8 +40,8 @@ jobs:
     timeout-minutes: 75
     env:
       IPHONEOS_DEPLOYMENT_TARGET: '16.0'
-      # The root rust-toolchain.toml pins the host's compiler; Nightjar builds with stable.
-      RUSTUP_TOOLCHAIN: stable
+      # Pinned to the host's compiler (rust-toolchain.toml), as in the mirror.
+      RUSTUP_TOOLCHAIN: '1.98.1'
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
     defaults:
@@ -45,7 +54,7 @@ jobs:
       - name: Install build tools
         run: |
           brew install cmake meson ninja pkg-config
-          rustup toolchain install stable --profile minimal --no-self-update
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
           if [ "${{ runner.arch }}" = "ARM64" ]; then
             sim_arch=arm64
             sim_triple=aarch64-apple-ios-sim

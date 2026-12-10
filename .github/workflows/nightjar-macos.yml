@@ -16,6 +16,17 @@ on:
       - 'client/app/src/main/res/**'
       - '.config/nextest.toml'
       - '.github/workflows/nightjar-macos.yml'
+  # Same paths as push, so a pull request is gated before it lands.
+  pull_request:
+    paths:
+      - 'client/protocol/**'
+      - 'client/scripts/**'
+      - 'client/packaging/homebrew/**'
+      - 'client/app/build.gradle'
+      - 'client/app/src/main/assets/**'
+      - 'client/app/src/main/res/**'
+      - '.config/nextest.toml'
+      - '.github/workflows/nightjar-macos.yml'
   workflow_dispatch:
 
 # A newer push to the same wip/ branch replaces its run; every run of main keeps its own group.
@@ -37,8 +48,8 @@ jobs:
         runner: [macos-15, macos-15-intel]
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      # The root rust-toolchain.toml pins the host's compiler; Nightjar builds with stable.
-      RUSTUP_TOOLCHAIN: stable
+      # Pinned to the host's compiler (rust-toolchain.toml), as in the mirror.
+      RUSTUP_TOOLCHAIN: '1.98.1'
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -52,7 +63,7 @@ jobs:
       - name: Install build tools
         run: |
           brew install cmake meson ninja pkg-config nasm
-          rustup toolchain install stable --profile minimal --component clippy --no-self-update
+          rustup toolchain install 1.98.1 --profile minimal --component clippy --no-self-update
       - uses: taiki-e/install-action@2b545d4fd42fdd72ed2a44eab8fedd1850e8f731 # nextest
       # Compiled dependencies, after the toolchain (the key names its rustc). Before the media
       # cache below: post steps run in reverse, so the media prefix is saved before rust-cache's
@@ -82,6 +93,18 @@ jobs:
           # macOS runners' scheduling misses its 3 ms (p90 5.9 ms, 2026-11-10); run it on a Mac by hand.
           cargo nextest run --config-file ../../.config/nextest.toml --profile ci --locked --no-fail-fast -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-core -p nightjar-policy -p rubylight-protocol -E 'not test(unbatched_mouse_motion_reaches_the_host_at_the_mouse_pace)'
           cargo test --doc --locked -p nightjar-desktop -p nightjar-desktop-config -p nightjar-desktop-ui -p nightjar-desktop-media -p nightjar-core -p nightjar-policy -p rubylight-protocol
+      # The ignored screenshot tests render every screen; writing PNGs to the
+      # runner temp (NIGHTJAR_SHOTS) keeps the repo clean. They used to run in
+      # CI never; this catches render panics/crashes only — no pixel baseline
+      # exists to diff against yet.
+      - name: Run desktop screenshot tests
+        env:
+          NIGHTJAR_SHOTS: ${{ runner.temp }}/nightjar-shots
+        run: |
+          native_prefix=$(desktop-media/macos-deps.sh "$PWD/target/macos-native")
+          export NIGHTJAR_FFMPEG_DIR="$native_prefix" PKG_CONFIG_PATH="$native_prefix/lib/pkgconfig"
+          mkdir -p "$NIGHTJAR_SHOTS"
+          cargo test -p nightjar-desktop -p nightjar-desktop-ui --locked screenshot -- --ignored
       - name: Cross-package Intel and build/verify the Universal .dmg on Apple Silicon
         if: runner.arch == 'ARM64'
         run: |
@@ -115,7 +138,7 @@ jobs:
     timeout-minutes: 150
     env:
       MACOSX_DEPLOYMENT_TARGET: '13.0'
-      RUSTUP_TOOLCHAIN: stable
+      RUSTUP_TOOLCHAIN: '1.98.1'
       CARGO_INCREMENTAL: '0'
       CARGO_PROFILE_DEV_DEBUG: '0'
     defaults:
@@ -131,7 +154,7 @@ jobs:
           # LLVM 23, the major KosmicKrisp is built and tested with: Homebrew keeps it as llvm@23
           # once its llvm moves on, and has no llvm@23 while llvm itself is 23.
           brew install llvm@23 2>/dev/null || brew install llvm
-          rustup toolchain install stable --profile minimal --no-self-update
+          rustup toolchain install 1.98.1 --profile minimal --no-self-update
       # Compiled release dependencies for the packaged Nightjar.app; before explicit target/ caches.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:

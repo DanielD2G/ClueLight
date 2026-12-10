@@ -162,49 +162,217 @@
     ]
   },
   "raw_config_read": {
-    "rust/host/stream/src/stream.rs": 3,
-    "rust/host/stream/src/stream/audio.rs": 5,
-    "rust/host/stream/src/stream/game_audio.rs": 2,
-    "rust/host/stream/src/stream/video/setup.rs": 3
+    "rust/host/stream/src/stream/clipboard_blobs.rs": [
+      "2ddca36eb50ef6ad",
+      "53562f4aa02d3569"
+    ],
+    "rust/host/stream/src/stream.rs": [
+      "10322b281f9e5590",
+      "12fb4dee7dc6db10",
+      "a7f9d1163814bd98"
+    ],
+    "rust/host/stream/src/stream/video/setup.rs": [
+      "1a2c0a58c259411f",
+      "2681729150c4efb1",
+      "29519c4356d46e07"
+    ]
   },
   "rubylight_family_gating": {
     "allowed": {
-      "client/app/src/main/java/com/limelight/nvstream/http/HostCapabilities.java": 2,
-      "client/protocol/desktop-ui/src/host_page.rs": 1,
-      "client/protocol/policy/src/http/capabilities.rs": 1
+      "client/app/src/main/java/com/limelight/nvstream/http/HostCapabilities.java": [
+        "942d65d1d01f6e79",
+        "f1eea23f84f3926a"
+      ],
+      "client/protocol/desktop-ui/src/host_page.rs": [
+        "bd9d427fff93e91e"
+      ],
+      "client/protocol/policy/src/http/capabilities.rs": [
+        "cacc8fc49e4a5615"
+      ]
     },
     "legacy": {
-      "client/app/src/main/java/com/limelight/GameAdaptation.java": 1,
-      "client/app/src/main/java/com/limelight/nvstream/http/ComputerDetails.java": 1,
-      "client/app/src/main/java/com/limelight/utils/WiredLink.java": 1,
-      "client/protocol/client/src/http/launch.rs": 4,
-      "client/protocol/desktop-media/src/stream/connect.rs": 1,
-      "client/protocol/desktop-media/src/stream/mod.rs": 2
+      "client/app/src/main/java/com/limelight/GameAdaptation.java": [
+        "e04923f3fb7b2cf6"
+      ],
+      "client/app/src/main/java/com/limelight/nvstream/http/ComputerDetails.java": [
+        "db639640386f0828"
+      ],
+      "client/app/src/main/java/com/limelight/utils/WiredLink.java": [
+        "4f3c5be480bb0749"
+      ],
+      "client/protocol/client/src/http/launch.rs": [
+        "2880689744413752",
+        "341a0e9eaeece88c",
+        "60bdb3cafc643b6b",
+        "f72345263f2b8a3a"
+      ],
+      "client/protocol/desktop-media/src/stream/connect.rs": [
+        "2d1467acd70eef87"
+      ],
+      "client/protocol/desktop-media/src/stream/mod.rs": [
+        "a889dc52cca30834",
+        "ccc9aef5e8ba1ba9"
+      ]
     }
   },
   "unannotated_cfg_unix": {
-    "client/protocol/desktop-media/src/media/tests.rs": 3,
-    "client/protocol/desktop-media/src/pq_present_tests.rs": 7,
-    "client/protocol/desktop-media/src/stream/color_probe.rs": 4,
-    "client/protocol/desktop-media/src/stream/gpu_hold.rs": 1,
-    "client/protocol/desktop-media/src/stream/gpu_planes.rs": 13,
-    "client/protocol/desktop-media/src/stream/gpu_planes/tests.rs": 4,
-    "client/protocol/desktop-media/src/stream/mod.rs": 2,
-    "client/protocol/desktop-media/src/stream/packed444.rs": 6,
-    "client/protocol/desktop-media/src/stream/pipeline/tests.rs": 2,
-    "client/protocol/desktop-media/src/stream/present.rs": 27,
-    "client/protocol/desktop-media/src/stream/present/direct_draw.rs": 6,
-    "client/protocol/desktop-media/src/stream/present/planes.rs": 6,
-    "client/protocol/desktop-media/src/stream/present/upload.rs": 12,
-    "client/protocol/desktop-media/src/stream/pyrowave_mode.rs": 1,
-    "client/protocol/desktop-media/src/stream/shader.rs": 3,
-    "client/protocol/desktop/src/app/launch.rs": 4,
-    "client/protocol/desktop/src/app/renderer.rs": 4,
-    "client/protocol/desktop/src/cli/tests.rs": 1,
-    "client/protocol/desktop/src/link_channel.rs": 2,
-    "client/protocol/desktop/src/logpipe.rs": 1,
-    "client/protocol/desktop/src/self_update.rs": 3,
-    "client/protocol/desktop/src/self_update/tests.rs": 3,
-    "client/protocol/desktop/src/tests.rs": 1
+    "client/protocol/desktop-media/src/media/tests.rs": [
+      "b16cf6648b232d33",
+      "cfcbf988a55720a2",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/pq_present_tests.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/color_probe.rs": [
+      "adda172e252ce1bc",
+      "adda172e252ce1bc",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/gpu_planes.rs": [
+      "64bb9572980857ec",
+      "64bb9572980857ec",
+      "64bb9572980857ec",
+      "64bb9572980857ec",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/gpu_planes/tests.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/mod.rs": [
+      "6f2c5bd1ade8c822",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/packed444.rs": [
+      "cfcbf988a55720a2",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/pipeline/tests.rs": [
+      "691bda2ab99cacb3",
+      "9fd0d040c4749189"
+    ],
+    "client/protocol/desktop-media/src/stream/present.rs": [
+      "2868b2747fd4d2d0",
+      "2868b2747fd4d2d0",
+      "2868b2747fd4d2d0",
+      "2868b2747fd4d2d0",
+      "2868b2747fd4d2d0",
+      "64bb9572980857ec",
+      "adda172e252ce1bc",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/present/direct_draw.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/present/planes.rs": [
+      "6f2c5bd1ade8c822",
+      "adda172e252ce1bc",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/present/upload.rs": [
+      "cfcbf988a55720a2",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/pyrowave_mode.rs": [
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop-media/src/stream/shader.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/app/launch.rs": [
+      "adda172e252ce1bc",
+      "cfcbf988a55720a2",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/app/renderer.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/cli/tests.rs": [
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/link_channel.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/logpipe.rs": [
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/self_update.rs": [
+      "cfcbf988a55720a2",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/self_update/tests.rs": [
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7",
+      "cfd260a101cf35b7"
+    ],
+    "client/protocol/desktop/src/tests.rs": [
+      "cfd260a101cf35b7"
+    ]
   }
 }

@@ -201,6 +201,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node --test "*.test.mjs"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      # The release suites import numpy/Pillow/requests/cryptography through the
+      # modules under test; without these they used to skip silently at import.
+      - name: Install Python test dependencies
+        run: |
+          python -m pip install -r tools/requirements-test.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Check release notes tooling
         run: python tools/dev.py test-suite rust/release
       # Nothing from these jobs ships, so a signed release's tests and
