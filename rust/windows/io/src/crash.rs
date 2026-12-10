@@ -229,7 +229,10 @@ fn select_dumps_to_delete(
         .iter()
         .enumerate()
         .filter(|(index, (_, modified))| {
-            *index >= MAX_DUMPS || now.duration_since(*modified).is_ok_and(|age| age > MAX_DUMP_AGE)
+            *index >= MAX_DUMPS
+                || now
+                    .duration_since(*modified)
+                    .is_ok_and(|age| age > MAX_DUMP_AGE)
         })
         .map(|(_, (path, _))| path.clone())
         .collect()
@@ -484,16 +487,10 @@ mod tests {
         gone.sort();
         assert_eq!(
             gone,
-            vec![
-                PathBuf::from("fresh5.dmp"),
-                PathBuf::from("fresh6.dmp")
-            ]
+            vec![PathBuf::from("fresh5.dmp"), PathBuf::from("fresh6.dmp")]
         );
         // Within the count, anything past the age cap still goes.
-        let aged = vec![
-            dump("today.dmp", day),
-            dump("old.dmp", MAX_DUMP_AGE + day),
-        ];
+        let aged = vec![dump("today.dmp", day), dump("old.dmp", MAX_DUMP_AGE + day)];
         assert_eq!(
             select_dumps_to_delete(aged, now),
             vec![PathBuf::from("old.dmp")]

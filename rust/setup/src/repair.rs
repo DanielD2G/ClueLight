@@ -66,7 +66,12 @@ pub fn plan(service: Service) -> Vec<Step> {
         Service::Silent => vec![Step::RestartService],
         Service::Stopped => vec![Step::StartService],
     };
-    steps.extend([Step::Drivers, Step::Entries, Step::TrustConsole, Step::Register]);
+    steps.extend([
+        Step::Drivers,
+        Step::Entries,
+        Step::TrustConsole,
+        Step::Register,
+    ]);
     steps
 }
 
@@ -230,9 +235,8 @@ fn repair(progress: &Progress) -> Result<Outcome> {
             }
             Step::TrustConsole => {
                 progress.set("Trusting the console certificate…");
-                install::trust_console(&profile).map(|()| {
-                    Some("The console's certificate root is trusted.".to_owned())
-                })
+                install::trust_console(&profile)
+                    .map(|()| Some("The console's certificate root is trusted.".to_owned()))
             }
             Step::Register => {
                 progress.set("Listing Rubylight in Apps…");
@@ -268,7 +272,12 @@ mod tests {
     fn a_repair_starts_a_stuck_service_before_it_repairs_the_drivers() {
         assert_eq!(
             plan(Service::Answers),
-            [Step::Drivers, Step::Entries, Step::TrustConsole, Step::Register],
+            [
+                Step::Drivers,
+                Step::Entries,
+                Step::TrustConsole,
+                Step::Register
+            ],
             "a service whose host answers is left running"
         );
         assert_eq!(

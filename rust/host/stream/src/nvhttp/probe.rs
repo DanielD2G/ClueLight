@@ -11,7 +11,8 @@ fn pyrowave_probe_payload() -> Bytes {
         .get_or_init(|| {
             Bytes::from(vec![
                 0xa5;
-                butterpollo_media_policy::bandwidth_probe::PYROWAVE_BYTES as usize
+                butterpollo_media_policy::bandwidth_probe::PYROWAVE_BYTES
+                    as usize
             ])
         })
         .clone()

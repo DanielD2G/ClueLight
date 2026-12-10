@@ -206,8 +206,7 @@ impl Found {
         // serverinfo answer says its version; a non-Rust host behind our
         // service name answers with no RustHostVersion and is untouched.
         if self.service_install.is_some()
-            && let Some(running) =
-                crate::install::rust_host_version(&crate::install::profile())
+            && let Some(running) = crate::install::rust_host_version(&crate::install::profile())
         {
             check_version(&running, env!("CARGO_PKG_VERSION"))?;
         }
@@ -702,13 +701,26 @@ mod system_changes_gate_tests {
 
     #[test]
     fn the_virtual_display_driver_is_only_promised_where_iddcx_1_10_ships() {
-        assert_eq!(system_changes(Some(system::IDDCX_1_10_BUILD)), SYSTEM_CHANGES);
+        assert_eq!(
+            system_changes(Some(system::IDDCX_1_10_BUILD)),
+            SYSTEM_CHANGES
+        );
         assert_eq!(system_changes(Some(26100)), SYSTEM_CHANGES);
-        assert_eq!(system_changes(None), SYSTEM_CHANGES, "an unknown build fails open, like the driver gate");
+        assert_eq!(
+            system_changes(None),
+            SYSTEM_CHANGES,
+            "an unknown build fails open, like the driver gate"
+        );
         let old = system_changes(Some(22621));
-        assert!(!old.contains("virtual display and virtual gamepad drivers"), "{old}");
+        assert!(
+            !old.contains("virtual display and virtual gamepad drivers"),
+            "{old}"
+        );
         assert!(old.contains("virtual gamepad driver"), "{old}");
-        assert!(old.contains(&format!("IddCx 1.10, build {}", system::IDDCX_1_10_BUILD)), "{old}");
+        assert!(
+            old.contains(&format!("IddCx 1.10, build {}", system::IDDCX_1_10_BUILD)),
+            "{old}"
+        );
         assert!(old.contains("build 22621"), "{old}");
         assert!(old.contains("physical display"), "{old}");
     }

@@ -80,7 +80,10 @@ pub(super) fn wrap2(text: &str, width: usize) -> Vec<String> {
         while rest.chars().count() > width {
             let cut: String = rest.chars().take(width).collect();
             let used = cut.chars().count();
-            let at = rest.char_indices().nth(used).map_or(rest.len(), |(at, _)| at);
+            let at = rest
+                .char_indices()
+                .nth(used)
+                .map_or(rest.len(), |(at, _)| at);
             pieces.push(cut);
             rest = &rest[at..];
         }

@@ -712,9 +712,11 @@ async fn run_logged(
         // a thread and wait only within the shutdown budget, as the other
         // shutdown steps do. A tray worker still running then ends with
         // the host process.
-        if !within(left(Duration::from_secs(2)), "tray at shutdown", move || {
-            drop(tray)
-        })
+        if !within(
+            left(Duration::from_secs(2)),
+            "tray at shutdown",
+            move || drop(tray),
+        )
         .await
         {
             tracing::warn!("the tray had not ended when the host's shutdown wait ran out");

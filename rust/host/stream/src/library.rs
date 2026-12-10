@@ -197,7 +197,9 @@ struct DiscoveryCache {
 static DISCOVERY_CACHES: LazyLock<Mutex<HashMap<PathBuf, DiscoveryCache>>> =
     LazyLock::new(Default::default);
 fn lock_discovery_caches() -> MutexGuard<'static, HashMap<PathBuf, DiscoveryCache>> {
-    DISCOVERY_CACHES.lock().unwrap_or_else(PoisonError::into_inner)
+    DISCOVERY_CACHES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
 }
 /// The launcher discovery, cached like [`installed`]: a fresh scan (at most five
 /// minutes old, under the same settings) is reused, a stale one is served while a
@@ -211,9 +213,7 @@ fn discovery_games(h: &Shared) -> (Vec<library::Game>, Value) {
     let fresh = !cache.stale
         && cache.settings == key
         && cache.games.is_some()
-        && cache
-            .at
-            .is_some_and(|at| at.elapsed() < SCAN_EVERY);
+        && cache.at.is_some_and(|at| at.elapsed() < SCAN_EVERY);
     if fresh {
         return (
             cache.games.clone().unwrap_or_default(),
@@ -465,7 +465,9 @@ fn launcher_cover(h: &Shared, game: &mut library::Game, budget: &crate::steam::C
     let stamp = launcher_source_stamp(&source, user_sourced);
     match (&stamp, destination.is_file()) {
         // Converted from this very source already.
-        (Some(stamp), true) if std::fs::read_to_string(&meta).is_ok_and(|saved| saved == *stamp) => {
+        (Some(stamp), true)
+            if std::fs::read_to_string(&meta).is_ok_and(|saved| saved == *stamp) =>
+        {
             game.cover = Some(destination);
             return;
         }
@@ -841,9 +843,18 @@ const COVER_PREFIXES: [&str; 4] = ["sgdb_", "launcher_", "steam_", "playnite_"];
 fn cover_core(name: &str) -> String {
     let mut core = name.to_ascii_lowercase();
     loop {
-        let stripped = [".download.failed", ".png.meta", ".png.src", ".download", ".failed", ".part", ".meta", ".src"]
-            .iter()
-            .find_map(|suffix| core.strip_suffix(suffix));
+        let stripped = [
+            ".download.failed",
+            ".png.meta",
+            ".png.src",
+            ".download",
+            ".failed",
+            ".part",
+            ".meta",
+            ".src",
+        ]
+        .iter()
+        .find_map(|suffix| core.strip_suffix(suffix));
         match stripped {
             Some(stripped) => core = stripped.to_owned(),
             None => break,
@@ -889,7 +900,10 @@ fn referenced_cover_cores(apps: &[Value]) -> HashSet<String> {
             cores.insert(format!("steam_{appid}"));
             cores.insert(format!("steam_{appid}_600x900_2x"));
         }
-        if let Some(id) = app["playnite-id"].as_str().filter(|id| !id.trim().is_empty()) {
+        if let Some(id) = app["playnite-id"]
+            .as_str()
+            .filter(|id| !id.trim().is_empty())
+        {
             let id = id.to_ascii_lowercase();
             cores.insert(format!("playnite_{id}"));
             cores.insert(format!("playnite_icon_{id}"));
@@ -900,7 +914,12 @@ fn referenced_cover_cores(apps: &[Value]) -> HashSet<String> {
 /// Removes the covers folder's own regular files whose core is not in `cores`
 /// (`delete` false) or is in it (`delete` true: a deleted app's covers), skipping
 /// any younger than `grace`. Returns how many files went.
-fn sweep_cover_files(folder: &Path, cores: &HashSet<String>, delete: bool, grace: Duration) -> usize {
+fn sweep_cover_files(
+    folder: &Path,
+    cores: &HashSet<String>,
+    delete: bool,
+    grace: Duration,
+) -> usize {
     let Ok(entries) = std::fs::read_dir(folder) else {
         return 0;
     };
@@ -1000,8 +1019,10 @@ pub(crate) fn import_games(
     // Each game looks up its few candidate apps in the index ([`library::AppIndex`])
     // and the selection once in a set, instead of trying every app per game.
     let index = library::AppIndex::new(&existing);
-    let chosen: HashSet<(library::Source, String)> =
-        selected.iter().map(|entry| (entry.source, entry.id.clone())).collect();
+    let chosen: HashSet<(library::Source, String)> = selected
+        .iter()
+        .map(|entry| (entry.source, entry.id.clone()))
+        .collect();
     let budget = crate::steam::CoverBudget::new(
         crate::steam::COVER_DOWNLOADS_PER_PASS,
         crate::steam::COVER_PASS_BUDGET,

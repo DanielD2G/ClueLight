@@ -410,7 +410,10 @@ fn an_interrupted_import_is_wiped_only_when_no_rubylight_exists_yet() -> Result<
         ..Default::default()
     };
     recover_interrupted_import(&found, &profile)?;
-    assert!(!profile.join("partial.json").exists(), "partial profile kept");
+    assert!(
+        !profile.join("partial.json").exists(),
+        "partial profile kept"
+    );
     assert!(!import_marker_path(&profile).exists(), "journal kept");
     // The conservative half: once a Rubylight service exists, the same
     // journal must never wipe what may be Rubylight's own settings.

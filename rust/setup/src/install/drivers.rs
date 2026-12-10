@@ -241,7 +241,9 @@ pub(super) fn unsupported_display_step(
     if build == system::windows_build() {
         record_display_problem(&text);
     }
-    notes.push(format!("The virtual display driver was not installed: {text}"));
+    notes.push(format!(
+        "The virtual display driver was not installed: {text}"
+    ));
     DriverStepOutcome {
         restart: false,
         own_notes: 1,

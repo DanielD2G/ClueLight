@@ -212,7 +212,12 @@ pub fn restart() -> Result<()> {
 /// launcher covers' download budget): a first sync of a large library must not
 /// convert every game's artwork before the sync can finish; what the budget
 /// deferred is converted on the next pass.
-fn png(h: &Shared, source: &str, name: &str, budget: &crate::steam::CoverBudget) -> Option<PathBuf> {
+fn png(
+    h: &Shared,
+    source: &str,
+    name: &str,
+    budget: &crate::steam::CoverBudget,
+) -> Option<PathBuf> {
     let source = Path::new(source);
     let metadata = std::fs::metadata(source).ok()?;
     let folder = h.directory.join("covers");

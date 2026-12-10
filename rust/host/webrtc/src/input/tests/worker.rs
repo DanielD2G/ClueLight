@@ -52,9 +52,14 @@ fn silence_past_a_second_releases_held_keys_and_neutralizes_pads_without_unplugg
     let events = r.events();
     assert!(events.contains(&key_up(0x57)), "key released: {events:?}");
     assert!(
-        events
-            .iter()
-            .any(|e| matches!(e, Input::Controller { active: 1, buttons: 0, .. })),
+        events.iter().any(|e| matches!(
+            e,
+            Input::Controller {
+                active: 1,
+                buttons: 0,
+                ..
+            }
+        )),
         "pad neutralized with its bit still set: {events:?}"
     );
     assert!(r.core.channel.held().is_empty());

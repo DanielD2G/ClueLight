@@ -269,21 +269,28 @@ fn a_synced_app_whose_cover_was_replaced_outside_the_console_is_handed_over() {
     let covers = HashMap::from([(570, PathBuf::from("C:\\covers\\steam_570.png"))]);
     // The user's cover replaced the sync's (`steam-artwork-client-path`): handing
     // over keeps the sync from overwriting it with Steam's own.
-    let mut apps = vec![json!({"name":"Mine Dota","uuid":canonical_uuid(570),"steam-id":"570",
+    let mut apps = vec![
+        json!({"name":"Mine Dota","uuid":canonical_uuid(570),"steam-id":"570",
         "steam-managed":"auto","synced-by":"steam","cmd":launch_command(570),
-        "steam-artwork-client-path":"C:/covers/steam_570.png","image-path":"D:/mine.png"})];
+        "steam-artwork-client-path":"C:/covers/steam_570.png","image-path":"D:/mine.png"}),
+    ];
     assert!(reconcile(&mut apps, &[&dota], &settings, &covers, &[]));
     assert_eq!(apps[0]["image-path"], "D:/mine.png");
-    assert_eq!(apps[0]["name"], "Mine Dota", "handed over: no rewrite at all");
+    assert_eq!(
+        apps[0]["name"], "Mine Dota",
+        "handed over: no rewrite at all"
+    );
     assert_eq!(apps[0].get("synced-by"), None);
     assert_eq!(apps[0]["steam-managed"], "manual");
     assert!(!reconcile(&mut apps, &[&dota], &settings, &covers, &[]));
     // A SteamGridDB cover still gives way to Steam's own, as before.
     let ours = "C:/covers/sgdb_x.png";
-    let mut apps = vec![json!({"name":"Dota 2","uuid":canonical_uuid(570),"steam-id":"570",
+    let mut apps = vec![
+        json!({"name":"Dota 2","uuid":canonical_uuid(570),"steam-id":"570",
         "steam-managed":"auto","synced-by":"steam","cmd":launch_command(570),
         "steam-artwork-client-path":"C:/covers/old.png","image-path":ours,
-        crate::steamgriddb::COVER_FIELD: ours})];
+        crate::steamgriddb::COVER_FIELD: ours}),
+    ];
     assert!(reconcile(&mut apps, &[&dota], &settings, &covers, &[]));
     assert_eq!(apps[0]["image-path"], "C:/covers/steam_570.png");
     assert_eq!(apps[0]["synced-by"], "steam");

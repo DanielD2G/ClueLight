@@ -662,7 +662,10 @@ fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
     watch
         .write(Item::Files(offer), Some(outbox), Some(wake))
         .unwrap();
-    assert!(started.elapsed() < Duration::from_secs(5), "the offer went to its own thread");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "the offer went to its own thread"
+    );
     assert!(watch.pending_files.is_some());
     // A text copy behind it is written without waiting for the files.
     watch.write(Item::Text("after".into()), None, None).unwrap();
@@ -675,6 +678,9 @@ fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
         watch.apply_materialized();
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert!(watch.pending_files.is_none(), "the cancelled download finished");
+    assert!(
+        watch.pending_files.is_none(),
+        "the cancelled download finished"
+    );
     assert_eq!(fake.read().unwrap(), "after", "the newer copy stands");
 }

@@ -313,7 +313,11 @@ fn a_library_folder_that_appears_later_moves_the_fingerprint_with_the_vdf_unchan
     let before = fingerprint(&settings, &roots);
     // The drive appears, with a game in it; the file is not rewritten.
     std::fs::create_dir_all(missing.join("steamapps")).unwrap();
-    std::fs::write(missing.join("steamapps").join("appmanifest_570.acf"), "game").unwrap();
+    std::fs::write(
+        missing.join("steamapps").join("appmanifest_570.acf"),
+        "game",
+    )
+    .unwrap();
     assert_ne!(fingerprint(&settings, &roots), before);
 }
 

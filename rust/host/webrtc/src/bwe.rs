@@ -447,7 +447,9 @@ pub fn egress_capped_kbps(encode_kbps: u32, uplink_kbps: u64, streams: u32) -> u
     }
     let per_stream = uplink_kbps / u64::from(streams);
     let capped = u64::from(encode_kbps).min(per_stream);
-    let floored = capped.max(u64::from(MIN_BITRATE_KBPS)).min(u64::from(encode_kbps));
+    let floored = capped
+        .max(u64::from(MIN_BITRATE_KBPS))
+        .min(u64::from(encode_kbps));
     floored.min(u64::from(u32::MAX)) as u32
 }
 

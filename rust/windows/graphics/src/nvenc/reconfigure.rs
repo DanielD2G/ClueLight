@@ -251,7 +251,9 @@ impl Session {
             if capped_vbv.is_some_and(|vbv| vbv != scaled_vbv) {
                 if let Err(err) = self.reconfigure(after, scaled_vbv, false, "change bitrate") {
                     tracing::warn!(error = %format!("{err:#}"), bitrate, "NVENC refused a bitrate change in place; resetting the encoder with a keyframe");
-                    if let Err(error) = self.reconfigure(after, scaled_vbv, true, "change bitrate with a reset") {
+                    if let Err(error) =
+                        self.reconfigure(after, scaled_vbv, true, "change bitrate with a reset")
+                    {
                         tracing::warn!(error = %format!("{error:#}"), bitrate, applied = self.stream.bitrate_kbps, "NVENC refused a bitrate change; continuing at the previous bitrate");
                         return Ok(Err(error));
                     }
@@ -259,7 +261,9 @@ impl Session {
                 cap_result = Err(error);
             } else {
                 tracing::warn!(error = %format!("{error:#}"), bitrate, "NVENC refused a bitrate change in place; resetting the encoder with a keyframe");
-                if let Err(error) = self.reconfigure(after, scaled_vbv, true, "change bitrate with a reset") {
+                if let Err(error) =
+                    self.reconfigure(after, scaled_vbv, true, "change bitrate with a reset")
+                {
                     tracing::warn!(error = %format!("{error:#}"), bitrate, applied = self.stream.bitrate_kbps, "NVENC refused a bitrate change; continuing at the previous bitrate");
                     return Ok(Err(error));
                 }

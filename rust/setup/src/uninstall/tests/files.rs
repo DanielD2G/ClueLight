@@ -396,12 +396,24 @@ fn pending_rename_pruning_drops_stale_install_deletions_and_keeps_unrelated_and_
 }
 #[test]
 fn only_a_settings_folders_own_untrusted_copies_are_swept_with_it() {
-    assert!(is_untrusted_sibling("Butterpollo", "Butterpollo.untrusted-123"));
-    assert!(is_untrusted_sibling("Butterpollo", "Butterpollo.untrusted-123-1"));
+    assert!(is_untrusted_sibling(
+        "Butterpollo",
+        "Butterpollo.untrusted-123"
+    ));
+    assert!(is_untrusted_sibling(
+        "Butterpollo",
+        "Butterpollo.untrusted-123-1"
+    ));
     assert!(!is_untrusted_sibling("Butterpollo", "Butterpollo"));
-    assert!(!is_untrusted_sibling("Butterpollo", "Butterpollo2.untrusted-123"));
+    assert!(!is_untrusted_sibling(
+        "Butterpollo",
+        "Butterpollo2.untrusted-123"
+    ));
     assert!(!is_untrusted_sibling("Butterpollo", "Other.untrusted-123"));
-    assert!(!is_untrusted_sibling("Butterpollo", "Butterpollo.untrusted"));
+    assert!(!is_untrusted_sibling(
+        "Butterpollo",
+        "Butterpollo.untrusted"
+    ));
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("Butterpollo");
     write(&root.join("config\\sunshine.conf"), "ours");

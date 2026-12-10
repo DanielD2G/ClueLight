@@ -253,10 +253,7 @@ pub(super) fn migration_source(
 /// crash in between is told apart from settings Rubylight itself owns.
 pub(super) const IMPORT_MARKER: &str = "import-in-progress.json";
 pub(super) fn import_marker_path(profile: &Path) -> PathBuf {
-    profile
-        .parent()
-        .unwrap_or(profile)
-        .join(IMPORT_MARKER)
+    profile.parent().unwrap_or(profile).join(IMPORT_MARKER)
 }
 /// Record that importing `source` into `profile` is about to start.
 pub(super) fn begin_import(profile: &Path, source: &Path) -> Result<()> {
@@ -369,7 +366,7 @@ pub(super) fn recover_interrupted_import(found: &detect::Found, profile: &Path) 
                     "removing the partial settings in {} an interrupted import left",
                     profile.display()
                 )
-            })
+            });
         }
     }
     clear_import_marker(profile);

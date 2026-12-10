@@ -124,7 +124,9 @@ pub fn composite(pixels: &mut [u8], width: usize, height: usize, status: Status)
                     let (d1, d2, d3) = (sign(apex, left), sign(left, right), sign(right, apex));
                     (d1 >= 0.0) == (d2 >= 0.0) && (d2 >= 0.0) == (d3 >= 0.0)
                 };
-                let nearest = edge(apex, left).min(edge(left, right)).min(edge(right, apex));
+                let nearest = edge(apex, left)
+                    .min(edge(left, right))
+                    .min(edge(right, apex));
                 if inside { -nearest } else { nearest }
             }
         }

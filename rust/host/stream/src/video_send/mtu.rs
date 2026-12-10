@@ -36,8 +36,8 @@ pub(crate) fn tunnel_capped_packet_size(
         return packet_size;
     }
     let envelope = if encrypted { 32 } else { 0 };
-    let room = TUNNEL_MTU_BUDGET
-        .saturating_sub(TUNNEL_OUTER_OVERHEAD + TUNNEL_OVERHEAD + 16 + envelope);
+    let room =
+        TUNNEL_MTU_BUDGET.saturating_sub(TUNNEL_OUTER_OVERHEAD + TUNNEL_OVERHEAD + 16 + envelope);
     packet_size.min(room & !15)
 }
 

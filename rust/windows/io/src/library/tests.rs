@@ -968,7 +968,11 @@ fn epic_v2_scan_deduplicates_a_legacy_game_whose_app_name_differs_from_the_artif
     );
     assert!(found);
     assert!(errors.is_empty(), "{errors:?}");
-    assert_eq!(games.len(), 1, "the v2 reading of the legacy game is a duplicate");
+    assert_eq!(
+        games.len(),
+        1,
+        "the v2 reading of the legacy game is a duplicate"
+    );
     assert_eq!(games[0].id, "ns-1:item-2:LegacyAppName");
 }
 

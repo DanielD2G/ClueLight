@@ -137,7 +137,8 @@ fn doc_pairing_messages() {
         pairing_public_key,
     } = round_trip_client(
         r#"{"version":2,"type":"request-pairing","pin":"0421","clientName":"Samsung TV"}"#,
-    ) else {
+    )
+    else {
         panic!("not request-pairing");
     };
     assert_eq!((pin.as_str(), client_name.as_str()), ("0421", "Samsung TV"));
@@ -173,8 +174,7 @@ fn sealed_pairing_messages_round_trip_and_stay_additive() {
         r#"{{"version":2,"type":"request-pairing","pin":"0421","clientName":"TV","pairingPublicKey":"{key}"}}"#
     );
     let ClientMessage::RequestPairing {
-        pairing_public_key,
-        ..
+        pairing_public_key, ..
     } = round_trip_client(&text)
     else {
         panic!("not request-pairing");
@@ -187,20 +187,21 @@ fn sealed_pairing_messages_round_trip_and_stay_additive() {
         "cd".repeat(40)
     );
     assert_eq!(round_trip_server(&text), reply);
-    assert!(!reply.to_json().contains("clientSecret"), "{}", reply.to_json());
+    assert!(
+        !reply.to_json().contains("clientSecret"),
+        "{}",
+        reply.to_json()
+    );
     // A malformed key is an invalid message, before any PIN is asked for.
     for bad in ["04ab", "zz".repeat(65), "04".to_owned() + &"ab".repeat(63)] {
         let text = json!({"version": 2, "type": "request-pairing", "pin": "0421",
                            "pairingPublicKey": bad})
-            .to_string();
+        .to_string();
         assert_eq!(parse_err(&text), ErrorCode::InvalidMessage, "{bad}");
     }
     // The shared parameters the TypeScript clients mirror.
     assert_eq!(PAIRING_PUBLIC_KEY_BYTES, 65);
-    assert_eq!(
-        PAIRING_SEAL_INFO,
-        "moonlight-webrtc-tv-pairing-seal-v1"
-    );
+    assert_eq!(PAIRING_SEAL_INFO, "moonlight-webrtc-tv-pairing-seal-v1");
     assert_eq!(
         PAIRING_SEAL_SALT,
         "moonlight-webrtc-tv-pairing-seal-salt-v1"

@@ -619,8 +619,8 @@ impl Clients {
 
 #[cfg(test)]
 mod touch_id_tests {
-    use super::touch_event;
     use super::Pad;
+    use super::touch_event;
 
     #[test]
     fn a_new_contact_never_reuses_a_held_touch_id() {

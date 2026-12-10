@@ -117,8 +117,7 @@ impl Encoder {
             check(result)?;
             anyhow::ensure!(!input.is_null(), "AMF returned no input limits");
             let get_width_range = slot(((*input).pVtbl).GetWidthRange, "input GetWidthRange")?;
-            let get_height_range =
-                slot(((*input).pVtbl).GetHeightRange, "input GetHeightRange")?;
+            let get_height_range = slot(((*input).pVtbl).GetHeightRange, "input GetHeightRange")?;
             let release_input = slot(((*input).pVtbl).Release, "input Release")?;
             let (mut min_w, mut max_w, mut min_h, mut max_h) = (0, 0, 0, 0);
             (get_width_range)(input, &mut min_w, &mut max_w);

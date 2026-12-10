@@ -293,9 +293,7 @@ impl Connection {
                             ));
                         } else {
                             self.challenge.discard();
-                            if self.peer.opened.plain()
-                                && !self.peer.this_pc
-                                && sealed_to.is_none()
+                            if self.peer.opened.plain() && !self.peer.this_pc && sealed_to.is_none()
                             {
                                 // No ephemeral key: the secret is visible to a
                                 // passive observer on the local network during

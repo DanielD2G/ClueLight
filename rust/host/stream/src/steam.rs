@@ -270,8 +270,7 @@ fn cover(h: &Shared, game: &Game, budget: &CoverBudget) -> Option<PathBuf> {
             w < 600 || h < 900
         });
         if small
-            && let Some(download) =
-                store_portrait(&folder, game.appid, source.as_deref(), budget)
+            && let Some(download) = store_portrait(&folder, game.appid, source.as_deref(), budget)
         {
             source = Some(download);
             user_sourced = false;

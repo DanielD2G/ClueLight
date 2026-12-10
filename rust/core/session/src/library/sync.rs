@@ -314,9 +314,7 @@ pub fn reconcile_at(
         else {
             continue;
         };
-        let name_baseline = app[LAUNCHER_NAME]
-            .as_str()
-            .filter(|name| !name.is_empty());
+        let name_baseline = app[LAUNCHER_NAME].as_str().filter(|name| !name.is_empty());
         let name = app["name"].as_str().unwrap_or("");
         if app["cmd"].as_str().unwrap_or("") != baseline
             || name_baseline.is_some_and(|base| base != name)

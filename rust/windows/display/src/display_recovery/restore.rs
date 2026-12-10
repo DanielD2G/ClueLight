@@ -199,9 +199,8 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
     // Every available target (connected, switched off or not), so a display
     // that is merely off keeps its entry while one gone from all targets
     // can expire. A failed query expires nothing this round.
-    let available_ids: Option<BTreeSet<String>> = crate::display::Topology::query_all()
-        .ok()
-        .map(|topology| {
+    let available_ids: Option<BTreeSet<String>> =
+        crate::display::Topology::query_all().ok().map(|topology| {
             topology
                 .available_basic_monitors()
                 .into_iter()

@@ -115,8 +115,7 @@ mod tests {
 
     #[test]
     fn a_mode_gives_the_place_size_refresh_and_scale() {
-        let geometry =
-            Geometry::of(&mode(-2560, 120, 2560, 1440, 144), Some(125), 144.0).unwrap();
+        let geometry = Geometry::of(&mode(-2560, 120, 2560, 1440, 144), Some(125), 144.0).unwrap();
         assert_eq!(
             geometry,
             Geometry {

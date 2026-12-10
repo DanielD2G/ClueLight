@@ -168,7 +168,15 @@ pub(crate) unsafe fn validate_surface(surface: *mut AMFSurface, what: &str) -> R
             bail!("{what}: the AMD driver lacks surface {entry}; update the Radeon driver");
         }
     )+ }; }
-    require!(Release, Acquire, GetProperty, SetProperty, GetPlaneAt, GetMemoryType, Convert);
+    require!(
+        Release,
+        Acquire,
+        GetProperty,
+        SetProperty,
+        GetPlaneAt,
+        GetMemoryType,
+        Convert
+    );
     Ok(())
 }
 

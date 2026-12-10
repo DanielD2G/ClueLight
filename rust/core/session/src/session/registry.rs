@@ -3,7 +3,12 @@
 use super::{Launch, Role, Session, Transport};
 use anyhow::{Result, bail};
 use butterpollo_media_policy::rtsp::Negotiated;
-use std::{collections::BTreeMap, net::IpAddr, sync::Arc, time::{Duration, Instant}};
+use std::{
+    collections::BTreeMap,
+    net::IpAddr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 pub struct Sessions<P = (), A = ()> {
     pub pending: BTreeMap<String, Launch<P, A>>,
@@ -168,11 +173,7 @@ impl<P, A> Sessions<P, A> {
     /// forgets the marker: the wedged thread still holds its own
     /// resources until it ends or the host restarts, and its later
     /// removal is a no-op. The caller stops the session's app and logs.
-    pub fn reap_stuck_teardown(
-        &mut self,
-        max_age: Duration,
-        now: Instant,
-    ) -> Vec<String> {
+    pub fn reap_stuck_teardown(&mut self, max_age: Duration, now: Instant) -> Vec<String> {
         let stuck: Vec<String> = self
             .teardown
             .iter()
@@ -487,9 +488,11 @@ mod tests {
         sessions.teardown.insert("stuck".into(), Instant::now());
         sessions.teardown.insert("fresh".into(), Instant::now());
         // Nothing older than a minute is reaped yet.
-        assert!(sessions
-            .reap_stuck_teardown(Duration::from_secs(60), Instant::now())
-            .is_empty());
+        assert!(
+            sessions
+                .reap_stuck_teardown(Duration::from_secs(60), Instant::now())
+                .is_empty()
+        );
         // Backdating the stuck entry past the bound reaps only it.
         let old = Instant::now() - Duration::from_secs(61);
         sessions.teardown.insert("stuck".into(), old);

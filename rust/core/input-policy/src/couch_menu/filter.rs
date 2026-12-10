@@ -435,9 +435,7 @@ impl Filter {
                 ..
             } => self.pad_nav(id, buttons, sticks, now, out),
             Input::Keyboard {
-                key,
-                down: false,
-                ..
+                key, down: false, ..
             } if matches!(key, VK_RETURN | VK_SPACE) => {
                 self.accept_held = false;
             }

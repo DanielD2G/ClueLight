@@ -405,8 +405,14 @@ fn another_users_host_is_noted_but_never_claimed_for_this_user() {
         ..Default::default()
     };
     let text = summary(&found, &default_folder(), false, false);
-    assert!(text.contains("installed for another Windows user"), "{text}");
-    assert!(text.contains("cannot remove it while running as administrator"), "{text}");
+    assert!(
+        text.contains("installed for another Windows user"),
+        "{text}"
+    );
+    assert!(
+        text.contains("cannot remove it while running as administrator"),
+        "{text}"
+    );
 }
 
 #[test]

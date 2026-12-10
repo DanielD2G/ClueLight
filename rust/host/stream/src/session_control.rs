@@ -391,10 +391,8 @@ impl Host {
         // and stop the app it streamed, so later launches are not blocked
         // forever. The session machine settles when the wedged teardown's
         // guard eventually drops; a launch can take over meanwhile.
-        let stuck = locked(&self.sessions).reap_stuck_teardown(
-            TEARDOWN_MAX_AGE,
-            std::time::Instant::now(),
-        );
+        let stuck =
+            locked(&self.sessions).reap_stuck_teardown(TEARDOWN_MAX_AGE, std::time::Instant::now());
         if !stuck.is_empty() {
             self.stop_app(crate::state::AppStop::TeardownWedged);
         }

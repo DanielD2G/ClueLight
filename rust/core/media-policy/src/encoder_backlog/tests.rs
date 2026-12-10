@@ -370,11 +370,25 @@ fn output_thread_tightens_timed_overlap_while_keeping_depth_one_latency() {
 fn bitrate_increases_coalesce_below_five_percent_until_the_interval_elapses() {
     let applied = 20_000;
     assert!(bitrate_increase_due(applied, applied, Duration::ZERO));
-    assert!(bitrate_increase_due(applied, 19_999, Duration::ZERO), "decreases apply at once");
+    assert!(
+        bitrate_increase_due(applied, 19_999, Duration::ZERO),
+        "decreases apply at once"
+    );
     assert!(!bitrate_increase_due(applied, 20_001, Duration::ZERO));
-    assert!(!bitrate_increase_due(applied, 20_999, Duration::from_millis(249)));
-    assert!(bitrate_increase_due(applied, 21_000, Duration::ZERO), "exactly 5% is due");
-    assert!(bitrate_increase_due(applied, 20_001, Duration::from_millis(250)));
+    assert!(!bitrate_increase_due(
+        applied,
+        20_999,
+        Duration::from_millis(249)
+    ));
+    assert!(
+        bitrate_increase_due(applied, 21_000, Duration::ZERO),
+        "exactly 5% is due"
+    );
+    assert!(bitrate_increase_due(
+        applied,
+        20_001,
+        Duration::from_millis(250)
+    ));
     assert!(bitrate_increase_due(applied, 40_000, Duration::ZERO));
     assert!(bitrate_increase_due(0, 1, Duration::ZERO));
 }

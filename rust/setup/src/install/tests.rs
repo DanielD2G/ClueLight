@@ -527,7 +527,12 @@ fn setup_refuses_streams_pending_connections_and_apps() {
     // counts, which may mean a stream, so it is refused as busy.
     assert!(check_idle("<state>SUNSHINE_SERVER_FREE</state>").is_ok());
     assert!(check_idle("<RustHostVersion>2.0.0-rc.21</RustHostVersion><RustHostSessionCount></RustHostSessionCount><RustHostPendingSessionCount></RustHostPendingSessionCount><RustHostApplicationActive></RustHostApplicationActive>").is_err());
-    assert!(check_idle("<state>SUNSHINE_SERVER_FREE</state><RustHostSessionCount></RustHostSessionCount>").is_ok());
+    assert!(
+        check_idle(
+            "<state>SUNSHINE_SERVER_FREE</state><RustHostSessionCount></RustHostSessionCount>"
+        )
+        .is_ok()
+    );
     assert!(check_idle("").is_ok());
     // Positive idle answers still pass, and the reported version parses.
     assert!(check_idle("<RustHostVersion>2.0.0</RustHostVersion><RustHostSessionCount>0</RustHostSessionCount><RustHostPendingSessionCount>0</RustHostPendingSessionCount><RustHostApplicationActive>0</RustHostApplicationActive>").is_ok());

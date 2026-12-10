@@ -23,12 +23,12 @@ mod watcher;
 
 pub use dpi::{DpiBaseline, settle_scale, while_leasing};
 pub use hooks::{RecoveryHooks, initialize_with, set_hooks, wait_and_recover_with};
-use restore::{RecoverScope, recover, recover_with_scope};
 #[cfg(test)]
 use restore::{
-    ABSENT_EXPIRY_GRACE, expired_absent, restore_mode_needed, restore_scale_needed,
-    retain_drifted_baseline, restored, restored_all,
+    ABSENT_EXPIRY_GRACE, expired_absent, restore_mode_needed, restore_scale_needed, restored,
+    restored_all, retain_drifted_baseline,
 };
+use restore::{RecoverScope, recover, recover_with_scope};
 pub use watcher::wait_and_recover;
 #[cfg(test)]
 use watcher::{KILLED_WATCH_EXIT_MS, stop_watch, wait_for_watch, watch_done};

@@ -494,7 +494,9 @@ pub fn reconcile(
         // An app from before the name baseline existed keeps its name: nobody can tell
         // a rename from the launcher from one the user made, so the baseline this
         // refresh would write goes again.
-        let prior_name = name_baseline.is_empty().then(|| field(app, "name").to_owned());
+        let prior_name = name_baseline
+            .is_empty()
+            .then(|| field(app, "name").to_owned());
         apply_game(app, game, artwork);
         if let Some(prior) = prior_name {
             if !prior.is_empty() {

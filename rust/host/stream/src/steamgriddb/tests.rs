@@ -863,7 +863,8 @@ fn a_renamed_app_asks_again_at_once_instead_of_waiting_out_its_old_name() {
     let fake = steamgriddb(true);
     watch_with(&f.host, &fake);
     assert!(
-        fake.paths().contains(&"/search/autocomplete/Hollow%20Knight".to_owned()),
+        fake.paths()
+            .contains(&"/search/autocomplete/Hollow%20Knight".to_owned()),
         "{:?}",
         fake.paths()
     );

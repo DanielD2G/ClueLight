@@ -253,7 +253,11 @@ fn the_cap_fades_in_at_the_trim_boundary_like_bound() {
     let out = r.read(200).unwrap();
     // The cap dropped 10 ms and faded the kept audio back in over 2 ms.
     assert_eq!(out[0], 0.0);
-    assert!(out[2] > 0.0 && out[2] < 1.0, "second frame faded in: {}", out[2]);
+    assert!(
+        out[2] > 0.0 && out[2] < 1.0,
+        "second frame faded in: {}",
+        out[2]
+    );
     assert_eq!(out[2 * 96], 1.0, "past the 2 ms fade the level is whole");
     assert!(out[2..2 * 96].iter().all(|&v| (0.0..=1.0).contains(&v)));
 }

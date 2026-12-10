@@ -474,10 +474,14 @@ fn leftover_setup_tasks_are_named_and_the_setup_lock_knows_contention() {
     );
     assert!(setup_task_names("").is_empty());
     for contended in [32, 33] {
-        assert!(setup_lock_contended(&std::io::Error::from_raw_os_error(contended)));
+        assert!(setup_lock_contended(&std::io::Error::from_raw_os_error(
+            contended
+        )));
     }
     for other in [2, 3, 5] {
-        assert!(!setup_lock_contended(&std::io::Error::from_raw_os_error(other)));
+        assert!(!setup_lock_contended(&std::io::Error::from_raw_os_error(
+            other
+        )));
     }
 }
 

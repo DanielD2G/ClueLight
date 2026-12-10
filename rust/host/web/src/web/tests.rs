@@ -716,7 +716,8 @@ async fn login_and_first_password_fail_closed_without_the_anonymous_csrf_cookie(
 
     // Setting the first password fails closed the same way, and sets nothing.
     let f = butterpollo_stream::state::test_support::Fixture::new();
-    let password = json!({"newUsername": "user", "newPassword": "new-pass", "confirmNewPassword": "new-pass"});
+    let password =
+        json!({"newUsername": "user", "newPassword": "new-pass", "confirmNewPassword": "new-pass"});
     let response = console_request(&f, "POST", "/api/password", &[], Some(password.clone())).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     assert!(f.host.credentials.read().unwrap().is_none());
@@ -756,9 +757,14 @@ async fn api_tokens_cannot_enroll_devices() {
     f.host.aliases.lock().unwrap()["root"]["api_tokens"] = json!([token]);
     let bearer = format!("Bearer {secret}");
     for path in ["/api/pin", "/api/otp", "/api/pairing/qr"] {
-        let response =
-            console_request(&f, "POST", path, &[("Authorization", bearer.as_str())], Some(json!({})))
-                .await;
+        let response = console_request(
+            &f,
+            "POST",
+            path,
+            &[("Authorization", bearer.as_str())],
+            Some(json!({})),
+        )
+        .await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
     }
     // The catalogue still lists the scopes, flagged session-only for the console.

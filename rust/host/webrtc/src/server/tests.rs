@@ -264,8 +264,7 @@ async fn pairing_with_an_ephemeral_key_seals_the_secret_over_plain_ws() {
     let f = Fixture::new();
     let h = f.host.clone();
     let clients = crate::WebRtcRuntime::for_host(&h).clients;
-    let client_key =
-        butterpollo_crypto::pairing_seal::PairingEphemeralKey::generate().unwrap();
+    let client_key = butterpollo_crypto::pairing_seal::PairingEphemeralKey::generate().unwrap();
     let request = format!(
         r#"{{"version":2,"type":"request-pairing","pin":"4321","clientName":"TV","pairingPublicKey":"{}"}}"#,
         client_key.public_key_hex().unwrap()
@@ -291,7 +290,9 @@ async fn pairing_with_an_ephemeral_key_seals_the_secret_over_plain_ws() {
     let outcome = Outcome::Entered(Ok(("4321".into(), "TV".into(), None, None)));
     state.finish_pairing(outcome, &mut out).await;
     assert!(state.client.is_some(), "{out:?}");
-    let paired = out.iter().find(|m| matches!(m, ServerMessage::Paired { .. }));
+    let paired = out
+        .iter()
+        .find(|m| matches!(m, ServerMessage::Paired { .. }));
     let Some(ServerMessage::Paired {
         client_id,
         client_secret,
@@ -341,14 +342,17 @@ async fn pairing_with_a_garbage_ephemeral_key_is_refused_before_a_pin_is_asked()
     state.handle(&request, &mut out).await;
     assert!(state.pairing.is_none(), "{out:?}");
     assert!(h.pins.lock().unwrap().is_empty());
-    assert!(matches!(
-        out.as_slice(),
-        [ServerMessage::Error {
-            request_type,
-            code: butterpollo_session::webrtc::protocol::ErrorCode::InvalidMessage,
-            message,
-        }] if request_type == "request-pairing" && message.contains("pairingPublicKey")
-    ), "{out:?}");
+    assert!(
+        matches!(
+            out.as_slice(),
+            [ServerMessage::Error {
+                request_type,
+                code: butterpollo_session::webrtc::protocol::ErrorCode::InvalidMessage,
+                message,
+            }] if request_type == "request-pairing" && message.contains("pairingPublicKey")
+        ),
+        "{out:?}"
+    );
 }
 
 #[tokio::test]

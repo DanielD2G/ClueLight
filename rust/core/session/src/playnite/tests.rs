@@ -306,7 +306,10 @@ fn an_owned_app_renamed_outside_the_console_is_handed_over_not_renamed_back() {
     let now = 100 * 86400;
     let mut settings = Settings::from_config(&Config::default());
     settings.sync_all_installed = true;
-    let mut games = vec![game("aa", "Kart", Some(now)), game("bb", "Party", Some(now))];
+    let mut games = vec![
+        game("aa", "Kart", Some(now)),
+        game("bb", "Party", Some(now)),
+    ];
     let mut apps = vec![];
     assert!(reconcile(
         &mut apps,
@@ -349,7 +352,10 @@ fn an_owned_app_renamed_outside_the_console_is_handed_over_not_renamed_back() {
     // An owned app from before the baseline existed keeps its name.
     apps[1].as_object_mut().unwrap().remove(PLAYNITE_NAME);
     apps[1]["name"] = json!("Mine");
-    let games = vec![game("aa", "Kart", Some(now)), game("bb", "Party Night", Some(now))];
+    let games = vec![
+        game("aa", "Kart", Some(now)),
+        game("bb", "Party Night", Some(now)),
+    ];
     let _ = reconcile(
         &mut apps,
         &games,

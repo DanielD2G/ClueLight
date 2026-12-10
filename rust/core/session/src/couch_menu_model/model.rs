@@ -681,9 +681,9 @@ impl State {
                 // Accept saturates at the top, like Right: it never wraps
                 // to the bottom and surprises with the minimum.
                 Control::Integer { value, range, .. } if *value >= range.max => return None,
-                Control::Integer { value, range, .. } => Value::Integer(
-                    value.saturating_add(range.step.max(1)).min(range.max),
-                ),
+                Control::Integer { value, range, .. } => {
+                    Value::Integer(value.saturating_add(range.step.max(1)).min(range.max))
+                }
                 Control::Text(_) => return None,
             };
             return change(row, setting, value, snap);
@@ -704,7 +704,10 @@ impl State {
                 };
                 None
             }
-            RowId::Disconnect | RowId::End | RowId::CloseGame | RowId::Command(_)
+            RowId::Disconnect
+            | RowId::End
+            | RowId::CloseGame
+            | RowId::Command(_)
             | RowId::Restore => {
                 if let Some((id, armed)) = &self.confirm
                     && *id == row.id
@@ -910,7 +913,11 @@ fn lines(s: &Strings, state: &State, snap: &Snapshot, rows: &[Row]) -> Vec<Line>
     let mut lines = vec![line(title, Style::Title), line(&info, Style::Info)];
     lines.extend(body.into_iter().skip(start).take(usable));
     lines.extend(messages);
-    let hint = if state.first_hint { &s.hint_first } else { &s.hint };
+    let hint = if state.first_hint {
+        &s.hint_first
+    } else {
+        &s.hint
+    };
     lines.push(line(hint, Style::Hint));
     lines
 }

@@ -609,7 +609,8 @@ pub(crate) fn setup_task_names(output: &str) -> Vec<String> {
         .filter_map(|line| {
             let name = line.split(',').next()?.trim().trim_matches('"');
             let name = name.strip_prefix('\\').unwrap_or(name);
-            name.starts_with("ButterpolloSetup-").then(|| name.to_owned())
+            name.starts_with("ButterpolloSetup-")
+                .then(|| name.to_owned())
         })
         .collect()
 }
@@ -672,7 +673,11 @@ pub fn sweep_stale_setup_tasks() {
                     ));
                     continue;
                 }
-                let _ = run(&schtasks, &["/Delete", "/TN", &name, "/F"], Duration::from_secs(30));
+                let _ = run(
+                    &schtasks,
+                    &["/Delete", "/TN", &name, "/F"],
+                    Duration::from_secs(30),
+                );
                 if let Some(folder) = find_folder(&name) {
                     let _ = std::fs::remove_dir_all(&folder);
                 }

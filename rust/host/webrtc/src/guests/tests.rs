@@ -234,16 +234,22 @@ fn admission_refuses_a_guest_the_estimated_uplink_cannot_carry() {
     let (guests, _, token) = streaming(Permission::View);
     let now = Instant::now();
     // The test owner encodes at 20 Mbps: an owner copy plus one guest is 40 Mbps.
-    let join_uplink = |peer: IpAddr, uplink: u64| {
-        guests.join_at(peer, &token, "Sam", now, unix_now(), uplink)
-    };
-    assert!(join_uplink(v4(9), 100_000).is_ok(), "100 Mbps carries two copies");
+    let join_uplink =
+        |peer: IpAddr, uplink: u64| guests.join_at(peer, &token, "Sam", now, unix_now(), uplink);
+    assert!(
+        join_uplink(v4(9), 100_000).is_ok(),
+        "100 Mbps carries two copies"
+    );
     // Owner + existing guest + this one would be 60 Mbps over a 50 Mbps estimate.
     assert_eq!(
         join_uplink(v4(10), 50_000).err(),
         Some(JoinError::OverBudget)
     );
-    assert_eq!(guests.status().guests.len(), 1, "the refused guest took no seat");
+    assert_eq!(
+        guests.status().guests.len(),
+        1,
+        "the refused guest took no seat"
+    );
     // An unknown estimate never refuses.
     assert!(join_uplink(v4(10), 0).is_ok());
     assert_eq!(guests.min_guest_uplink(), Some(100_000));

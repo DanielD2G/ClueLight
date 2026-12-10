@@ -744,7 +744,9 @@ fn second_ice_restart_trigger_is_skipped_while_first_unanswered() {
     let _ = link.host.advance(link.now).unwrap();
     let events = link.host.take_events();
     assert!(
-        events.iter().all(|e| !matches!(e, TransportEvent::IceRestartNeeded { .. })),
+        events
+            .iter()
+            .all(|e| !matches!(e, TransportEvent::IceRestartNeeded { .. })),
         "a second trigger while unanswered must be skipped, got {events:?}"
     );
     assert!(

@@ -173,14 +173,12 @@ fn couch_menu_preset_write_saves_the_devices_preset_and_refuses_bad_values() {
         .insert("host_control".into(), serde_json::json!(true));
     let s = f.session(client.clone(), Role::Stream);
     let strings = strings("en", &[]).unwrap();
-    let preset = |value: &str| {
-        Action::Change {
-            target: Target::Preset,
-            change: rubylight_native_api::radeon::Change {
-                id: "stream_preset".into(),
-                value: rubylight_native_api::radeon::Value::Choice(value.into()),
-            },
-        }
+    let preset = |value: &str| Action::Change {
+        target: Target::Preset,
+        change: rubylight_native_api::radeon::Change {
+            id: "stream_preset".into(),
+            value: rubylight_native_api::radeon::Value::Choice(value.into()),
+        },
     };
     // An unknown preset is refused before anything is saved.
     let failure = act(&f.host, &s, &preset("fastest"), &strings).unwrap_err();
@@ -257,7 +255,10 @@ fn couch_menu_radeon_page_keeps_the_driver_labels() {
     let page = radeon_page(&f.host, &s, &view).unwrap();
     assert_eq!(page.gpu, 3);
     assert_eq!(page.settings[0].label, "Anti-Lag");
-    assert_eq!(page.settings[1].label, "graphics.chill", "the id when unlabelled");
+    assert_eq!(
+        page.settings[1].label, "graphics.chill",
+        "the id when unlabelled"
+    );
     // No GPU listed (recovering or unsupported): no page.
     let empty = crate::radeon_session::View {
         gpus: vec![],
@@ -271,10 +272,14 @@ fn couch_menu_text_scale_maps_the_setting_to_layout_steps() {
     let mut config = Config::default();
     assert_eq!(text_scale(&config), None, "unset is automatic");
     for (value, step) in [("small", 1), ("normal", 2), ("large", 3)] {
-        config.values.insert("couch_menu_text_scale".into(), value.into());
+        config
+            .values
+            .insert("couch_menu_text_scale".into(), value.into());
         assert_eq!(text_scale(&config), Some(step), "{value}");
     }
-    config.values.insert("couch_menu_text_scale".into(), "huge".into());
+    config
+        .values
+        .insert("couch_menu_text_scale".into(), "huge".into());
     assert_eq!(text_scale(&config), None, "an unreadable name is automatic");
 }
 
@@ -476,7 +481,9 @@ fn couch_menu_config_change_applies_mid_stream_on_a_version_change() {
     // The revision moves (a configuration save): the peer re-reads, makes
     // its filter again and the menu opens.
     assert!(
-        peer.follow_at(&s, 2, || crate::stream::effective_config(&f.host, &s.launch)),
+        peer.follow_at(&s, 2, || crate::stream::effective_config(
+            &f.host, &s.launch
+        )),
         "a filter was made"
     );
     assert!(request(&f.host, &client, true).unwrap());

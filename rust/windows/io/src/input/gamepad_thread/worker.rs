@@ -459,7 +459,8 @@ pub(super) fn run<P: Pads>(
                     } = event
                         && pads_now.motion_supported(u16::from(id))
                     {
-                        let capabilities = pads_now.motion_capabilities(u16::from(id), capabilities);
+                        let capabilities =
+                            pads_now.motion_capabilities(u16::from(id), capabilities);
                         let rate_hz = pads_now.motion_rate_hz(u16::from(id));
                         report(PadReport::Motion {
                             id,

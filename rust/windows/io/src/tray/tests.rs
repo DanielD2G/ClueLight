@@ -126,7 +126,10 @@ fn a_failed_launch_shows_while_its_app_still_runs() {
 
 #[test]
 fn fixed_menu_items_carry_mnemonics_and_app_names_escape() {
-    assert_eq!(with_mnemonic("Open Rubylight", Action::Open), "&Open Rubylight");
+    assert_eq!(
+        with_mnemonic("Open Rubylight", Action::Open),
+        "&Open Rubylight"
+    );
     assert_eq!(
         with_mnemonic("Quit Tom & Jerry", Action::QuitApp),
         "&Quit Tom && Jerry"

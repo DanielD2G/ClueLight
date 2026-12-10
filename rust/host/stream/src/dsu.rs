@@ -543,7 +543,7 @@ mod tests {
 
 #[cfg(test)]
 mod ports_reply_tests {
-    use super::{ports_reply_allowed, Instant, SocketAddr};
+    use super::{Instant, SocketAddr, ports_reply_allowed};
     use std::collections::HashMap;
     use std::time::Duration;
 
@@ -554,8 +554,14 @@ mod ports_reply_tests {
         let other: SocketAddr = "192.0.2.11:12345".parse().unwrap();
         let now = Instant::now();
         assert!(ports_reply_allowed(&mut at, from, now));
-        assert!(!ports_reply_allowed(&mut at, from, now), "a second batch at once is refused");
-        assert!(ports_reply_allowed(&mut at, other, now), "another source is unaffected");
+        assert!(
+            !ports_reply_allowed(&mut at, from, now),
+            "a second batch at once is refused"
+        );
+        assert!(
+            ports_reply_allowed(&mut at, other, now),
+            "another source is unaffected"
+        );
         assert!(
             ports_reply_allowed(&mut at, from, now + Duration::from_secs(2)),
             "the same source may ask again later"

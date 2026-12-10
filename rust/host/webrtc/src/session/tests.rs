@@ -292,9 +292,7 @@ fn bwe_never_raises_the_encode_above_the_smallest_guest_estimate() {
 
     // Once the guest's link recovers, the owner's own estimate governs again.
     guests.note_guest_bwe(guest, 20_000);
-    bridge.event(TransportEvent::BitrateEstimate {
-        target_kbps: 9_000,
-    });
+    bridge.event(TransportEvent::BitrateEstimate { target_kbps: 9_000 });
     assert_eq!(session.bitrate.load(Ordering::Acquire), 9_000);
 }
 

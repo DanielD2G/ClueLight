@@ -217,7 +217,10 @@ fn record_restore_failure(gpu: i32, stuck: &[(String, Value, Option<Value>)]) {
         ));
     }
     if let Err(error) = std::fs::write(&path, body) {
-        eprintln!("nightjar: could not record the failed Radeon restore in {}: {error}", path.display());
+        eprintln!(
+            "nightjar: could not record the failed Radeon restore in {}: {error}",
+            path.display()
+        );
     }
 }
 
@@ -526,8 +529,16 @@ fn a_failed_restore_is_reported_per_setting_without_a_gpu() {
     ];
     let lines = restore_failure_lines(&stuck);
     assert_eq!(lines.len(), 2);
-    assert!(lines[0].contains("vsync.mode") && lines[0].contains("off") && lines[0].contains("on"), "{lines:?}");
-    assert!(lines[1].contains("fps.limit") && lines[1].contains("60") && lines[1].contains("unreadable"), "{lines:?}");
+    assert!(
+        lines[0].contains("vsync.mode") && lines[0].contains("off") && lines[0].contains("on"),
+        "{lines:?}"
+    );
+    assert!(
+        lines[1].contains("fps.limit")
+            && lines[1].contains("60")
+            && lines[1].contains("unreadable"),
+        "{lines:?}"
+    );
 }
 
 /// Where the other account's peer and the test exchange requests (`RADEON_XACCT_DIR`).

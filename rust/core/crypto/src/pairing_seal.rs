@@ -85,10 +85,10 @@ impl PairingEphemeralKey {
             return None;
         }
         let host_public = &blob[..PAIRING_PUBLIC_KEY_BYTES];
-        let nonce: &[u8; SEAL_NONCE_BYTES] =
-            blob[PAIRING_PUBLIC_KEY_BYTES..PAIRING_PUBLIC_KEY_BYTES + SEAL_NONCE_BYTES]
-                .try_into()
-                .ok()?;
+        let nonce: &[u8; SEAL_NONCE_BYTES] = blob
+            [PAIRING_PUBLIC_KEY_BYTES..PAIRING_PUBLIC_KEY_BYTES + SEAL_NONCE_BYTES]
+            .try_into()
+            .ok()?;
         let ciphertext = &blob[PAIRING_PUBLIC_KEY_BYTES + SEAL_NONCE_BYTES..];
         let peer = UnparsedPublicKey::new(&ECDH_P256, host_public);
         let shared = agree_ephemeral(self.private, &peer, |secret| secret.to_vec()).ok()?;
@@ -123,8 +123,7 @@ pub fn pairing_public_key_valid(client_public_key_hex: &str) -> bool {
         return false;
     };
     let peer = UnparsedPublicKey::new(&ECDH_P256, &bytes);
-    let Some(private) = EphemeralPrivateKey::generate(&ECDH_P256, &SystemRandom::new()).ok()
-    else {
+    let Some(private) = EphemeralPrivateKey::generate(&ECDH_P256, &SystemRandom::new()).ok() else {
         return false;
     };
     agree_ephemeral(private, &peer, |_| ()).is_ok()
@@ -161,9 +160,8 @@ pub fn seal_paired_credentials(
         &mut ciphertext,
     )
     .ok()?;
-    let mut blob = Vec::with_capacity(
-        PAIRING_PUBLIC_KEY_BYTES + SEAL_NONCE_BYTES + ciphertext.len(),
-    );
+    let mut blob =
+        Vec::with_capacity(PAIRING_PUBLIC_KEY_BYTES + SEAL_NONCE_BYTES + ciphertext.len());
     blob.extend_from_slice(&host_public);
     blob.extend_from_slice(&nonce);
     blob.extend_from_slice(&ciphertext);
@@ -187,11 +185,7 @@ fn seal_aad(client_id: &str, nonce_hex: &str) -> Vec<u8> {
 }
 
 fn seal_key(key: &[u8; 32]) -> Option<ring::aead::LessSafeKey> {
-    ring::aead::LessSafeKey::new(ring::aead::UnboundKey::new(
-        &ring::aead::AES_256_GCM,
-        key,
-    ))
-    .ok()
+    ring::aead::LessSafeKey::new(ring::aead::UnboundKey::new(&ring::aead::AES_256_GCM, key)).ok()
 }
 
 #[cfg(test)]
@@ -203,13 +197,7 @@ mod tests {
     const SECRET: &str = "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
     fn sealed_for(key: &PairingEphemeralKey) -> String {
-        seal_paired_credentials(
-            &key.public_key_hex().unwrap(),
-            CLIENT_ID,
-            NONCE,
-            SECRET,
-        )
-        .unwrap()
+        seal_paired_credentials(&key.public_key_hex().unwrap(), CLIENT_ID, NONCE, SECRET).unwrap()
     }
 
     #[test]
@@ -266,9 +254,7 @@ mod tests {
         // 0x04 followed by zeroes is well-shaped hex but not a curve point.
         let not_a_point = format!("04{}", "00".repeat(64));
         assert!(!pairing_public_key_valid(&not_a_point));
-        assert!(
-            seal_paired_credentials(&not_a_point, CLIENT_ID, NONCE, SECRET).is_none()
-        );
+        assert!(seal_paired_credentials(&not_a_point, CLIENT_ID, NONCE, SECRET).is_none());
         assert!(!pairing_public_key_valid("zz"));
         assert!(!pairing_public_key_valid("04"));
         assert!(!pairing_public_key_valid(""));

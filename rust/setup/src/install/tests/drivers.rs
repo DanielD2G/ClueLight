@@ -437,12 +437,14 @@ fn only_a_drivers_own_notes_fail_the_repair() {
 #[test]
 fn a_person_is_told_which_drivers_were_set_up_again() {
     use Driver::*;
-    let told = |repaired: Vec<Driver>, restart| DriverRepair {
-        restart,
-        repaired,
-        skipped: Vec::new(),
-    }
-    .text();
+    let told = |repaired: Vec<Driver>, restart| {
+        DriverRepair {
+            restart,
+            repaired,
+            skipped: Vec::new(),
+        }
+        .text()
+    };
     let skipped = DriverRepair {
         restart: false,
         repaired: Vec::new(),
@@ -715,8 +717,7 @@ fn an_unsupported_display_driver_is_a_reported_skip_not_a_repair() -> Result<()>
         1_700_000_000,
         |_, notes| {
             notes.push(
-                "The virtual display driver was not installed: requires Windows 11 23H2"
-                    .to_owned(),
+                "The virtual display driver was not installed: requires Windows 11 23H2".to_owned(),
             );
             DriverStepOutcome {
                 restart: false,

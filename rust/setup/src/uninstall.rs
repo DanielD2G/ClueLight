@@ -4,8 +4,7 @@
 mod files;
 
 use files::{
-    profile_note, remove_leftover_folders, remove_package_with, remove_profile,
-    untrusted_siblings,
+    profile_note, remove_leftover_folders, remove_package_with, remove_profile, untrusted_siblings,
 };
 pub(crate) use files::{remove_earlier_folder, remove_layers, remove_stale_layers};
 
@@ -128,7 +127,9 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
     // the dialog and the docs promise); `--remove-drivers` removes them.
     // Their certificates are trusted by the driver scripts' own uninstall.
     if !options.remove_drivers {
-        line("note: the virtual display and gamepad drivers stay installed; run uninstall with --remove-drivers to remove them");
+        line(
+            "note: the virtual display and gamepad drivers stay installed; run uninstall with --remove-drivers to remove them",
+        );
     }
     if options.remove_drivers {
         for (script_rel, progress_label, name, device_id) in [
@@ -210,8 +211,7 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
                     &arguments,
                     Duration::from_secs(600),
                 );
-                let (note, restart) =
-                    removal_outcome(name, "It may still be installed", result);
+                let (note, restart) = removal_outcome(name, "It may still be installed", result);
                 restart_needed |= restart;
                 notes.extend(note);
             }

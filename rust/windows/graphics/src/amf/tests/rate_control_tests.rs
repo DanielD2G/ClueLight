@@ -334,10 +334,17 @@ fn small_bitrate_increases_coalesce_until_five_percent_or_a_quarter_second() {
     let t0 = Instant::now();
     let mut writes: Vec<(String, i64)> = Vec::new();
     let mut apply = |state: &mut rate_control::State, bitrate: u32, now: Instant| {
-        state.update(1, bitrate, now, &warnings, |_| None, |name, value| {
-            writes.push((name.to_string(), value));
-            Ok(())
-        });
+        state.update(
+            1,
+            bitrate,
+            now,
+            &warnings,
+            |_| None,
+            |name, value| {
+                writes.push((name.to_string(), value));
+                Ok(())
+            },
+        );
     };
     // A 1% rise right after start is deferred, and stays deferred at 100 ms:
     // AIMD asks for a little more on every tick, and each write costs the

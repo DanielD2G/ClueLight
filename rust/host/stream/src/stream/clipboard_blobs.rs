@@ -438,13 +438,17 @@ fn staging_is_live(dir: &Path) -> bool {
 /// session directory left empty. A live session's directory is never removed
 /// from under it: `remove_dir` fails while its leaves are there.
 fn sweep_stale_staging_at(root: &Path, keep_session_dir: &Path, now: SystemTime) {
-    let Ok(sessions) = fs::read_dir(root) else { return };
+    let Ok(sessions) = fs::read_dir(root) else {
+        return;
+    };
     for session in sessions.flatten() {
         let session_path = session.path();
         if session_path == keep_session_dir {
             continue;
         }
-        let Ok(meta) = fs::symlink_metadata(&session_path) else { continue };
+        let Ok(meta) = fs::symlink_metadata(&session_path) else {
+            continue;
+        };
         if is_reparse_or_symlink(&meta) || !meta.is_dir() {
             continue;
         }
@@ -454,7 +458,9 @@ fn sweep_stale_staging_at(root: &Path, keep_session_dir: &Path, now: SystemTime)
                 if staging_is_live(&path) {
                     continue;
                 }
-                let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+                let Ok(meta) = fs::symlink_metadata(&path) else {
+                    continue;
+                };
                 if is_reparse_or_symlink(&meta) || !meta.is_dir() {
                     continue;
                 }
@@ -937,14 +943,18 @@ mod tests {
         for dir in [&stale_leaf, &live_leaf, &current_leaf] {
             fs::create_dir_all(dir).unwrap();
         }
-        LIVE_STAGING
-            .lock()
-            .unwrap()
-            .insert(live_leaf.clone());
+        LIVE_STAGING.lock().unwrap().insert(live_leaf.clone());
         let now = SystemTime::now();
         sweep_stale_staging_at(&root, &keep_session, now);
-        assert!(stale_leaf.exists() && live_leaf.exists() && current_leaf.exists(), "fresh leaves stay");
-        sweep_stale_staging_at(&root, &keep_session, now + Duration::from_secs(25 * 60 * 60));
+        assert!(
+            stale_leaf.exists() && live_leaf.exists() && current_leaf.exists(),
+            "fresh leaves stay"
+        );
+        sweep_stale_staging_at(
+            &root,
+            &keep_session,
+            now + Duration::from_secs(25 * 60 * 60),
+        );
         assert!(!stale_leaf.exists(), "an unheld stale leaf is swept");
         assert!(live_leaf.exists(), "a live guard's leaf is never swept");
         assert!(current_leaf.exists(), "the current session is never swept");

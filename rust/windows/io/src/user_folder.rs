@@ -244,7 +244,9 @@ impl UserFolder {
             Ok(())
         });
         if let Err(error) = swept {
-            tracing::warn!("File transfer could not sweep stale incomplete uploads in a shared folder: {error}");
+            tracing::warn!(
+                "File transfer could not sweep stale incomplete uploads in a shared folder: {error}"
+            );
         }
     }
 

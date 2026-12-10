@@ -495,7 +495,10 @@ fn a_synced_launchers_app_gets_its_launch_fields_refreshed_until_it_is_edited() 
     assert_eq!(apps[0][LAUNCHER_COMMAND], apps[0]["cmd"]);
     assert_eq!(apps[0]["launcher-install-dir"], r"F:\Games\Mirage2");
     assert_eq!(apps[0]["custom"], json!(true), "custom fields stay");
-    assert_eq!(apps[0]["image-path"], "D:/mine.png", "the user's cover stays");
+    assert_eq!(
+        apps[0]["image-path"], "D:/mine.png",
+        "the user's cover stays"
+    );
     // Nothing left to refresh.
     assert_eq!(
         reconcile(&mut apps, &[moved], &settings, &Source::ALL, &[]),
@@ -545,7 +548,10 @@ fn a_synced_app_from_before_the_name_baseline_keeps_its_name_but_gets_its_comman
     let change = reconcile(&mut apps, &[moved], &settings, &Source::ALL, &[]);
     assert_eq!(change.updated, 1);
     assert_eq!(change.handed_over, 0);
-    assert_eq!(apps[0]["name"], "My Mirage", "no baseline: preserved, never guessed");
+    assert_eq!(
+        apps[0]["name"], "My Mirage",
+        "no baseline: preserved, never guessed"
+    );
     assert!(apps[0].get(LAUNCHER_NAME).is_none());
     assert_eq!(apps[0]["cmd"], r#""C:\UbisoftConnect.exe" -launch 13504"#);
 }

@@ -85,7 +85,9 @@ impl HubStore {
                     (HubState::default(), false)
                 }
             },
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => (HubState::default(), false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                (HubState::default(), false)
+            }
             Err(error) => {
                 // A file that exists but could not be read (locked, permissions)
                 // must not be silently overwritten by the next write of this
@@ -568,10 +570,19 @@ mod tests {
         std::fs::create_dir_all(dir.join(FILE)).unwrap();
         let warnings = butterpollo_session::session::Warnings::default();
         let store = HubStore::load(&dir, &warnings);
-        assert!(!store.writes_refused, "the backup landed, so writes may start a fresh file");
-        assert!(!dir.join(FILE).exists(), "the unreadable path was moved aside, not overwritten in place");
         assert!(
-            warnings.snapshot().iter().any(|w| w.code == CORRUPT_WARNING),
+            !store.writes_refused,
+            "the backup landed, so writes may start a fresh file"
+        );
+        assert!(
+            !dir.join(FILE).exists(),
+            "the unreadable path was moved aside, not overwritten in place"
+        );
+        assert!(
+            warnings
+                .snapshot()
+                .iter()
+                .any(|w| w.code == CORRUPT_WARNING),
             "the backing up is visible"
         );
         let backups: Vec<_> = std::fs::read_dir(&dir)

@@ -432,8 +432,7 @@ fn imports_persist_without_replacing_document_metadata_or_existing_customization
 
 #[test]
 fn the_cover_sweep_removes_only_unreferenced_own_covers_past_the_grace() {
-    let directory =
-        std::env::temp_dir().join(format!("rubylight-sweep-{}", uuid::Uuid::new_v4()));
+    let directory = std::env::temp_dir().join(format!("rubylight-sweep-{}", uuid::Uuid::new_v4()));
     let covers = directory.join("covers");
     std::fs::create_dir_all(&covers).unwrap();
     for name in [
@@ -466,13 +465,24 @@ fn the_cover_sweep_removes_only_unreferenced_own_covers_past_the_grace() {
         2,
         "sgdb_dead and playnite_gone go; the live app's steam, sgdb and launcher covers stay"
     );
-    for kept in ["sgdb_live.png", "sgdb_live.failed", "launcher_live.png.meta", "mine.png"] {
+    for kept in [
+        "sgdb_live.png",
+        "sgdb_live.failed",
+        "launcher_live.png.meta",
+        "mine.png",
+    ] {
         assert!(covers.join(kept).is_file(), "{kept} stays");
     }
     assert!(!covers.join("sgdb_dead.png").exists());
     assert!(!covers.join("playnite_gone.png").exists());
-    assert!(covers.join("steam_570.png").is_file(), "referenced by steam-id");
-    assert!(covers.join("sgdb_dir.png").is_dir(), "a directory is never swept");
+    assert!(
+        covers.join("steam_570.png").is_file(),
+        "referenced by steam-id"
+    );
+    assert!(
+        covers.join("sgdb_dir.png").is_dir(),
+        "a directory is never swept"
+    );
     std::fs::remove_dir_all(&directory).unwrap();
 }
 
@@ -481,7 +491,12 @@ fn a_deleted_apps_covers_go_with_it_and_a_shared_cover_stays() {
     let f = Fixture::new();
     let covers = f.host.directory.join("covers");
     std::fs::create_dir_all(&covers).unwrap();
-    for name in ["sgdb_dead.png", "launcher_dead.png", "sgdb_live.png", "mine.png"] {
+    for name in [
+        "sgdb_dead.png",
+        "launcher_dead.png",
+        "sgdb_live.png",
+        "mine.png",
+    ] {
         std::fs::write(covers.join(name), b"cover").unwrap();
     }
     crate::steam::update_apps(&f.host, |apps| {
@@ -491,13 +506,18 @@ fn a_deleted_apps_covers_go_with_it_and_a_shared_cover_stays() {
     .unwrap();
     let removed = cleanup_deleted_covers(
         &f.host,
-        &[json!({"name": "Dead", "uuid": "dead", "image-path": covers.join("sgdb_dead.png").to_string_lossy()})],
+        &[
+            json!({"name": "Dead", "uuid": "dead", "image-path": covers.join("sgdb_dead.png").to_string_lossy()}),
+        ],
     );
     assert_eq!(removed, 2, "sgdb_dead and launcher_dead");
     assert!(!covers.join("sgdb_dead.png").exists());
     assert!(!covers.join("launcher_dead.png").exists());
     assert!(covers.join("sgdb_live.png").is_file());
-    assert!(covers.join("mine.png").is_file(), "not an own prefix: untouched");
+    assert!(
+        covers.join("mine.png").is_file(),
+        "not an own prefix: untouched"
+    );
 }
 
 /// A tiny uncompressed BMP, as the image conversion reads.
@@ -529,11 +549,7 @@ fn a_launcher_cover_is_reconverted_when_its_source_changes() {
     let destination = covers.join(format!("launcher_{}.png", game.uuid()));
     std::fs::write(&destination, b"converted earlier").unwrap();
     let meta = covers.join(format!("launcher_{}.png.meta", game.uuid()));
-    std::fs::write(
-        &meta,
-        launcher_source_stamp(&source, true).unwrap(),
-    )
-    .unwrap();
+    std::fs::write(&meta, launcher_source_stamp(&source, true).unwrap()).unwrap();
     let budget = || crate::steam::CoverBudget::new(2, Duration::from_secs(60));
     // Same source stamp: the converted cover stands, untouched.
     launcher_cover(&f.host, &mut game, &budget());
@@ -564,8 +580,15 @@ fn a_downloaded_launcher_cover_is_deleted_once_converted() {
     let destination = covers.join(format!("launcher_{}.png", game.uuid()));
     assert_eq!(game.cover.as_deref(), Some(destination.as_path()));
     assert!(std::fs::read(&destination).unwrap().starts_with(b"\x89PNG"));
-    assert!(!download.exists(), "the downloaded source is deleted after conversion");
-    assert!(covers.join(format!("launcher_{}.png.meta", game.uuid())).is_file());
+    assert!(
+        !download.exists(),
+        "the downloaded source is deleted after conversion"
+    );
+    assert!(
+        covers
+            .join(format!("launcher_{}.png.meta", game.uuid()))
+            .is_file()
+    );
 }
 
 #[test]
@@ -654,6 +677,4 @@ fn rom_profile_games_sync_remove_dismiss_and_restore_end_to_end() {
             .removed,
         1
     );
-}
-;
 }

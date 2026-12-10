@@ -789,7 +789,8 @@ impl<C: Clipboard> Watch<C> {
                 if self.pending_files.is_some() {
                     bail!("another clipboard file offer is still arriving; this one is dropped");
                 }
-                self.recent_hashes.record(content_hash_file_offer(offer), now);
+                self.recent_hashes
+                    .record(content_hash_file_offer(offer), now);
                 // Materializing pulls chunk after chunk from the device, however
                 // slowly it answers: on its own thread, so text and image copies
                 // keep flowing behind it instead of queueing for hours. The poll
@@ -802,12 +803,18 @@ impl<C: Clipboard> Watch<C> {
                 let spawned = std::thread::Builder::new()
                     .name("clipboard files".into())
                     .spawn(move || {
-                        let result =
-                            materialize_client_offer(&device_uuid, &session_id, &offer, &outbox, &wake);
+                        let result = materialize_client_offer(
+                            &device_uuid,
+                            &session_id,
+                            &offer,
+                            &outbox,
+                            &wake,
+                        );
                         let _ = tx.send(result);
                     });
-                spawned
-                    .map_err(|e| anyhow::anyhow!("could not start the clipboard file download: {e}"))?;
+                spawned.map_err(|e| {
+                    anyhow::anyhow!("could not start the clipboard file download: {e}")
+                })?;
                 self.pending_files = Some(PendingFiles {
                     rx,
                     resolved: resolved.clone(),
@@ -825,7 +832,9 @@ impl<C: Clipboard> Watch<C> {
     /// superseded this offer meanwhile (then the staged files are dropped).
     fn apply_materialized(&mut self) {
         let result = {
-            let Some(pending) = &self.pending_files else { return };
+            let Some(pending) = &self.pending_files else {
+                return;
+            };
             pending.rx.try_recv()
         };
         match result {

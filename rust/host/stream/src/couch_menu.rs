@@ -23,8 +23,8 @@ use butterpollo_input_policy::{
 use butterpollo_media_policy::stream_preset;
 use butterpollo_session::{
     couch_menu_model::{
-        self, Action, Availability, Menu, Setting, Snapshot, Strings, Target,
-        model::RadeonPage, render,
+        self, Action, Availability, Menu, Setting, Snapshot, Strings, Target, model::RadeonPage,
+        render,
     },
     native::VIEW,
     session::Role,
@@ -34,9 +34,7 @@ use butterpollo_session::{
 use butterpollo_win_graphics::overlay::Overlay;
 use butterpollo_win_io::input::Injector;
 use rubylight_native_api::{
-    error::ErrorCode,
-    radeon::Value as ApiValue,
-    session::State as ApiSessionState,
+    error::ErrorCode, radeon::Value as ApiValue, session::State as ApiSessionState,
 };
 use std::{
     collections::HashMap,
@@ -576,8 +574,9 @@ fn client(h: &Shared, s: &Session, not_paired: &str) -> Result<Client, Failure> 
 /// Runs a row's action with the same functions as the native API, checking
 /// the device's permissions right before.
 fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<(), Failure> {
-    let session_action =
-        |action| session_actions::session_action(h, &client(h, s, &strings.fail_not_paired)?, action);
+    let session_action = |action| {
+        session_actions::session_action(h, &client(h, s, &strings.fail_not_paired)?, action)
+    };
     match action {
         Action::Close => Ok(()),
         Action::Disconnect => session_action(session_actions::Action::Disconnect),
@@ -588,9 +587,8 @@ fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<()
             change,
         } => {
             let client = client(h, s, &strings.fail_not_paired)?;
-            let item = items::find(items::ITEMS, &change.id).ok_or_else(|| {
-                Failure::new(ErrorCode::InvalidRequest, &strings.fail_no_row)
-            })?;
+            let item = items::find(items::ITEMS, &change.id)
+                .ok_or_else(|| Failure::new(ErrorCode::InvalidRequest, &strings.fail_no_row))?;
             if item.needs_host_control() {
                 session_actions::require_host_control(&client)?;
             }
@@ -606,10 +604,7 @@ fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<()
             }
             let run =
                 crate::process::pc_command(h, *index, Some(name.as_str())).ok_or_else(|| {
-                    Failure::new(
-                        ErrorCode::InvalidRequest,
-                        &strings.fail_command_changed,
-                    )
+                    Failure::new(ErrorCode::InvalidRequest, &strings.fail_command_changed)
                 })?;
             run.start().map_err(|error| {
                 tracing::warn!(%error, command = %name, "couch menu PC command failed");
@@ -626,21 +621,28 @@ fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<()
             let device = butterpollo_session::state::device_uuid(&client.uuid).to_owned();
             let (view, _) = crate::radeon_session::current_view(h);
             let Some(listed) = view.gpus.iter().find(|listed| listed.id == *gpu) else {
-                return Err(if view.state
-                    == rubylight_native_api::radeon::ControlState::TemporarilyUnavailable
-                {
-                    Failure::new(
-                        ErrorCode::TemporarilyUnavailable,
-                        view.message.clone().unwrap_or_else(|| {
-                            "The graphics driver is not available. Try again in a moment.".into()
-                        }),
-                    )
-                    .retry_after(5000)
-                } else {
-                    Failure::new(ErrorCode::NotFound, "This host has no GPU with that id.")
-                });
+                return Err(
+                    if view.state
+                        == rubylight_native_api::radeon::ControlState::TemporarilyUnavailable
+                    {
+                        Failure::new(
+                            ErrorCode::TemporarilyUnavailable,
+                            view.message.clone().unwrap_or_else(|| {
+                                "The graphics driver is not available. Try again in a moment."
+                                    .into()
+                            }),
+                        )
+                        .retry_after(5000)
+                    } else {
+                        Failure::new(ErrorCode::NotFound, "This host has no GPU with that id.")
+                    },
+                );
             };
-            if !listed.settings.iter().any(|setting| setting.id == change.id) {
+            if !listed
+                .settings
+                .iter()
+                .any(|setting| setting.id == change.id)
+            {
                 return Err(Failure::new(
                     ErrorCode::NotFound,
                     "This GPU has no such driver setting.",
@@ -688,7 +690,10 @@ fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<()
             let client = client(h, s, &strings.fail_not_paired)?;
             session_actions::require_host_control(&client)?;
             if change.id != stream_preset::SETTING {
-                return Err(Failure::new(ErrorCode::InvalidRequest, &strings.fail_no_row));
+                return Err(Failure::new(
+                    ErrorCode::InvalidRequest,
+                    &strings.fail_no_row,
+                ));
             }
             let ApiValue::Choice(preset) = &change.value else {
                 return Err(Failure::new(
@@ -700,9 +705,7 @@ fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<()
             let mut paired = h.paired.write().unwrap();
             let mut next = paired.clone();
             butterpollo_session::device_overrides::set_device_stream_preset(
-                &mut next,
-                &device,
-                preset,
+                &mut next, &device, preset,
             )
             .map_err(|error| Failure::new(ErrorCode::InvalidValue, format!("{error:#}")))?;
             next.save(&h.paired_path)
@@ -881,9 +884,7 @@ fn snapshot(
         .collect();
     let radeon = device
         .as_ref()
-        .filter(|device| {
-            session_actions::require_view_or_launch(device).is_ok()
-        })
+        .filter(|device| session_actions::require_view_or_launch(device).is_ok())
         .map(|_| {
             let (view, _) = crate::radeon_session::current_view(h);
             radeon_page(h, s, &view)
@@ -908,11 +909,7 @@ fn snapshot(
 /// listed (recovering, unsupported, driver busy). Settings keep the
 /// driver's labels from the view; one the view has no label for shows its
 /// id. The active `radeon_profile` of the stream's app is named.
-fn radeon_page(
-    h: &Shared,
-    s: &Session,
-    view: &crate::radeon_session::View,
-) -> Option<RadeonPage> {
+fn radeon_page(h: &Shared, s: &Session, view: &crate::radeon_session::View) -> Option<RadeonPage> {
     let gpu = view.gpus.first()?;
     let settings = gpu
         .settings
@@ -955,7 +952,10 @@ fn radeon_profile_name(h: &Shared, s: &Session) -> Option<String> {
 fn preset_setting(config: &Config) -> Option<Setting> {
     let table = stream_preset::table();
     let selected = stream_preset::selected(config);
-    let index = table.presets.iter().position(|preset| preset.id == selected.id)?;
+    let index = table
+        .presets
+        .iter()
+        .position(|preset| preset.id == selected.id)?;
     Some(Setting {
         id: stream_preset::SETTING.to_owned(),
         label: "Stream preset".into(),

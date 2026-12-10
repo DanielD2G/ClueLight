@@ -224,7 +224,10 @@ impl Drop for Watch {
                     tracing::error!("the co-op stream watch panicked");
                 }
             } else {
-                tracing::warn!("the co-op stream watch did not end within {:?}; it is left running", WATCH_JOIN_BUDGET);
+                tracing::warn!(
+                    "the co-op stream watch did not end within {:?}; it is left running",
+                    WATCH_JOIN_BUDGET
+                );
             }
         }
     }

@@ -277,7 +277,10 @@ impl RumbleForwarded {
         };
         let id = usize::from(u16::from_le_bytes([id[0], id[1]]));
         // The game's own rumble takes the main motor back from a tick.
-        if allowed && motor == 0 && let Some(until) = self.tick_until.get_mut(id) {
+        if allowed
+            && motor == 0
+            && let Some(until) = self.tick_until.get_mut(id)
+        {
             *until = None;
         }
         let Some(running) = self.running.get_mut(id).map(|motors| &mut motors[motor]) else {
@@ -454,7 +457,10 @@ mod tests {
         assert_eq!(due.len(), 1);
         assert_eq!(due[0].0, RUMBLE_DATA);
         assert_eq!(&due[0].1[4..], &[1, 0, 0, 0, 0, 0]);
-        assert!(rumble.tick_due(now + TICK_HOLD * 4).is_empty(), "stopped once");
+        assert!(
+            rumble.tick_due(now + TICK_HOLD * 4).is_empty(),
+            "stopped once"
+        );
         // A tick while the game's motor runs adds nothing, and the game's
         // next packet takes a ticking motor back without a stop of ours.
         let main = feedback_packets(1, RUMBLE_DATA, &[9, 0, 0, 0]).remove(0).1;

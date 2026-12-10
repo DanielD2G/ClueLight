@@ -519,7 +519,10 @@ mod tests {
         assert_eq!(matching_game(&payload("Star Wars Jedi"), "Star War"), None);
         assert_eq!(matching_game(&payload("Star War"), "Star Wars Jedi"), None);
         assert_eq!(
-            matching_game(&payload("The Witcher 3: Wild Hunt"), "The Witcher 3 Wild Hun"),
+            matching_game(
+                &payload("The Witcher 3: Wild Hunt"),
+                "The Witcher 3 Wild Hun"
+            ),
             None
         );
     }

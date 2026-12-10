@@ -483,10 +483,9 @@ fn launch_back_half(
         (Some(coop), _) => Some(crate::nucleus::Game::Coop(coop)),
         // A background stream runs only in Nucleus Co-op: an app it can't
         // run is refused, never streamed from the PC's displays.
-        (None, true) => Some(crate::nucleus::Game::Background(
-            app.as_ref()
-                .ok_or_else(|| anyhow::Error::new(LaunchFailure(404, APPLICATION_NOT_FOUND)))?,
-        )),
+        (None, true) => Some(crate::nucleus::Game::Background(app.as_ref().ok_or_else(
+            || anyhow::Error::new(LaunchFailure(404, APPLICATION_NOT_FOUND)),
+        )?)),
         (None, false) => None,
     };
     // The game a Nucleus stream's notice on the PC names (`stream_notice`).
@@ -547,11 +546,9 @@ fn launch_back_half(
             // Not paired, paired but disabled, and paired without the permission are three
             // different fixes on the PC, so each refuses with its own status and words.
             let mut refusal = client_launch_refusal(None);
-            for c in paired
-                .clients
-                .iter()
-                .filter(|c| c.uuid == uuid && crypto::equal(c.cert.as_bytes(), launch.client.cert.as_bytes()))
-            {
+            for c in paired.clients.iter().filter(|c| {
+                c.uuid == uuid && crypto::equal(c.cert.as_bytes(), launch.client.cert.as_bytes())
+            }) {
                 let permitted = if permission == 1 << 25 {
                     c.perm & VIEW != 0
                 } else {
@@ -1080,15 +1077,24 @@ mod tests {
         let unpermitted = client_launch_refusal(Some((true, false))).expect("unpermitted refuses");
         assert_eq!((unpaired.0, disabled.0), (401, 403), "distinct statuses");
         assert_ne!(unpaired.1, disabled.1, "distinct words");
-        assert_ne!(unpermitted.1, disabled.1, "the permission refusal is its own words too");
+        assert_ne!(
+            unpermitted.1, disabled.1,
+            "the permission refusal is its own words too"
+        );
         assert_eq!(unpermitted.0, 403);
-        assert!(client_launch_refusal(Some((true, true))).is_none(), "an allowed record launches");
+        assert!(
+            client_launch_refusal(Some((true, true))).is_none(),
+            "an allowed record launches"
+        );
     }
 
     #[test]
     fn launch_failures_keep_their_status_instead_of_matching_message_text() {
         let typed = launch_app_error(LaunchFailure(404, APPLICATION_NOT_FOUND).into());
-        assert_eq!(typed.downcast_ref::<LaunchFailure>().map(|f| f.0), Some(404));
+        assert_eq!(
+            typed.downcast_ref::<LaunchFailure>().map(|f| f.0),
+            Some(404)
+        );
         let words = launch_app_error(anyhow::anyhow!(APPLICATION_NOT_FOUND));
         assert!(
             words.downcast_ref::<LaunchFailure>().is_none(),

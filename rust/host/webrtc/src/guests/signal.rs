@@ -671,8 +671,8 @@ fn start(
     } = prepared;
     let codec = owner.spec.video.codec.name().to_string();
     let profile = owner.spec.video.codec.profile_label(&owner.spec.video);
-    let (ids, answered) = sdp::accept_answer(&mut rtc, offer, answer, &owner.spec).map_err(
-        |error| {
+    let (ids, answered) =
+        sdp::accept_answer(&mut rtc, offer, answer, &owner.spec).map_err(|error| {
             let reason = format!("{error:#}");
             tracing::info!(%peer, error = %reason, "a guest's answer was refused");
             End::Unsupported {
@@ -680,8 +680,7 @@ fn start(
                 profile: profile.clone(),
                 reason,
             }
-        },
-    )?;
+        })?;
     for raw in early_candidates {
         if let TrickleCandidate::Candidate(candidate) = parse_trickle_candidate(raw) {
             rtc.add_remote_candidate(candidate);

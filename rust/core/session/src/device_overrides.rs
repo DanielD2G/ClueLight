@@ -179,7 +179,9 @@ pub fn set_client_config_override(client: &mut Client, key: &str, value: Value) 
     if map.is_empty() {
         client.extra.remove(CLIENT_OVERRIDES);
     } else {
-        client.extra.insert(CLIENT_OVERRIDES.into(), Value::Object(map));
+        client
+            .extra
+            .insert(CLIENT_OVERRIDES.into(), Value::Object(map));
     }
     Ok(())
 }
@@ -188,8 +190,9 @@ pub fn set_client_config_override(client: &mut Client, key: &str, value: Value) 
 /// read) as `client`'s stream preset, through [`set_client_config_override`]'s validation.
 /// Returns the preset's canonical id.
 pub fn set_client_stream_preset(client: &mut Client, preset: &str) -> Result<&'static str> {
-    let preset = stream_preset::find(preset)
-        .ok_or_else(|| anyhow::anyhow!("stream_preset must be lowest_latency, balanced or reference"))?;
+    let preset = stream_preset::find(preset).ok_or_else(|| {
+        anyhow::anyhow!("stream_preset must be lowest_latency, balanced or reference")
+    })?;
     set_client_config_override(
         client,
         stream_preset::SETTING,
@@ -582,7 +585,10 @@ mod tests {
         assert_eq!(client.extra, before);
         // Clearing the preset the editor way keeps the rest of the map.
         set_client_config_override(&mut client, "stream_preset", Value::Null).unwrap();
-        assert_eq!(client.extra["config_overrides"], json!({"max_bitrate": 20000}));
+        assert_eq!(
+            client.extra["config_overrides"],
+            json!({"max_bitrate": 20000})
+        );
         set_client_config_override(&mut client, "max_bitrate", json!("")).unwrap();
         assert!(!client.extra.contains_key("config_overrides"));
     }

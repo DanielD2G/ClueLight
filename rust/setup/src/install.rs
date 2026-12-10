@@ -453,9 +453,7 @@ fn install_with(
     // From here the installation stands (files copied, previous host
     // removed, service registered), so a cosmetic step that fails is a
     // note, not an error rolling the finished dialog back.
-    if let Err(error) =
-        system::firewall_allow(FIREWALL_RULE, &install.join("butterpollo.exe"))
-    {
+    if let Err(error) = system::firewall_allow(FIREWALL_RULE, &install.join("butterpollo.exe")) {
         notes.push(format!(
             "The Windows Firewall rule could not be created: {error:#}"
         ));

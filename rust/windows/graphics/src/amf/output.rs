@@ -66,7 +66,10 @@ fn retire_unreturned_state(
     references.disable();
     match unreturned_notice(probe, Some(stale_pts)) {
         Unreturned::Warning(message) => {
-            tracing::warn!(pts = stale_pts, "AMF returned no output for a frame within two seconds; dropping it and requesting a keyframe");
+            tracing::warn!(
+                pts = stale_pts,
+                "AMF returned no output for a frame within two seconds; dropping it and requesting a keyframe"
+            );
             warnings.event(
                 "encoder_dropped",
                 &message,
@@ -652,7 +655,10 @@ impl Encoder {
     /// Slice output of a frame that never got its last unit: the sender may
     /// have started it, so the next frame is a keyframe.
     fn lost_frame(&mut self, pts: i64) {
-        tracing::warn!(pts, "AMF returned a frame in slices and never finished it; requesting a keyframe");
+        tracing::warn!(
+            pts,
+            "AMF returned a frame in slices and never finished it; requesting a keyframe"
+        );
         self.warnings.event("encoder_dropped", "AMF returned a frame in slices and never finished it; requesting a keyframe. You may see a pause; lower game GPU load or update the AMD driver if this repeats.", butterpollo_media_policy::EVENT_PERIOD);
         self.recover = true;
     }

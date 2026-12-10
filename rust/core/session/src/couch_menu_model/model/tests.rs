@@ -314,8 +314,8 @@ fn couch_menu_strings_load_from_the_catalogue_and_fail_softly() {
     }
     assert_eq!(strings(true).title, "Host-Menü");
     // One bad string must not refuse the whole menu: it falls back to English.
-    let missing = Strings::from_lookup(|path| (path != "couch_menu/hint").then(|| "x".into()))
-        .unwrap();
+    let missing =
+        Strings::from_lookup(|path| (path != "couch_menu/hint").then(|| "x".into())).unwrap();
     assert_eq!(missing.hint, "A: select  B: back  Chord: close");
     let ellipsis = Strings::from_lookup(|path| {
         Some(

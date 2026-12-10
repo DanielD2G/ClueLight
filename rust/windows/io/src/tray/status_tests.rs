@@ -202,13 +202,22 @@ fn the_menu_leads_with_the_status_and_keeps_every_entry() {
     let quit_at = items
         .iter()
         .position(|item| {
-            matches!(item, Item::Entry { action: Action::QuitApp, .. })
+            matches!(
+                item,
+                Item::Entry {
+                    action: Action::QuitApp,
+                    ..
+                }
+            )
         })
         .unwrap();
     assert_eq!(items[quit_at + 1], Item::Separator);
     assert!(matches!(
         &items[quit_at + 2],
-        Item::Entry { action: Action::StopSessions, .. }
+        Item::Entry {
+            action: Action::StopSessions,
+            ..
+        }
     ));
     assert!(items.iter().any(|item| matches!(
         item,

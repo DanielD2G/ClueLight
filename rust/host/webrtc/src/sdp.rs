@@ -74,7 +74,10 @@ impl VideoCodec {
             },
             Self::Hevc => match hevc_params(mode) {
                 Ok((level, _)) => {
-                    format!("HEVC profile-id {}, level-id {level}", mode.hevc_profile_id())
+                    format!(
+                        "HEVC profile-id {}, level-id {level}",
+                        mode.hevc_profile_id()
+                    )
                 }
                 Err(_) => "HEVC".into(),
             },

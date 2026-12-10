@@ -536,7 +536,10 @@ mod tests {
             |_, _| Ok(0),
         )
         .unwrap();
-        assert!(applied.get(), "a kept clone group must reach apply_positions");
+        assert!(
+            applied.get(),
+            "a kept clone group must reach apply_positions"
+        );
         assert_eq!(reply["status"], true);
     }
 

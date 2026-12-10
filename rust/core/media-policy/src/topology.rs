@@ -260,8 +260,7 @@ pub fn validate_arrangement(current: &[Node], proposed: &[ProposedPosition]) -> 
     // A kept clone group shares its rectangle by design; every other pair
     // must not overlap, so a new overlap is still rejected.
     let kept_clone = |a: &Node, b: &Node| {
-        a.desired_position == b.desired_position
-            && same_clone_group(&a.device_id, &b.device_id)
+        a.desired_position == b.desired_position && same_clone_group(&a.device_id, &b.device_id)
     };
     for i in 0..rects.len() {
         for j in (i + 1)..rects.len() {
@@ -905,14 +904,14 @@ mod tests {
                         x: 0,
                         y: 0,
                         primary: Some(true),
-                    clone_of: None,
+                        clone_of: None,
                     },
                     ProposedPosition {
                         device_id: "mon2".into(),
                         x: 2560,
                         y: 0,
                         primary: Some(true),
-                    clone_of: None,
+                        clone_of: None,
                     },
                 ]
             )
@@ -956,28 +955,30 @@ mod tests {
             ]
         };
         // A kept clone group is accepted, expressed or inferred from today.
-        assert!(validate_arrangement(
-            &[m1.clone(), clone.clone(), m2.clone()],
-            &proposed(Some("mon1")),
-        )
-        .is_ok());
-        assert!(validate_arrangement(
-            &[m1.clone(), clone.clone(), m2.clone()],
-            &proposed(None),
-        )
-        .is_ok());
+        assert!(
+            validate_arrangement(
+                &[m1.clone(), clone.clone(), m2.clone()],
+                &proposed(Some("mon1")),
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_arrangement(&[m1.clone(), clone.clone(), m2.clone()], &proposed(None),)
+                .is_ok()
+        );
         // Splitting the named clone to another position is not a kept group.
         let mut split = proposed(Some("mon1"));
         split[1].x = 3840;
-        let err = validate_arrangement(&[m1.clone(), clone.clone(), m2.clone()], &split)
-            .unwrap_err();
-        assert!(err.to_string().contains("share one proposed position"), "{err}");
+        let err =
+            validate_arrangement(&[m1.clone(), clone.clone(), m2.clone()], &split).unwrap_err();
+        assert!(
+            err.to_string().contains("share one proposed position"),
+            "{err}"
+        );
         // A display that is not cloned today cannot claim a clone group.
         let mut bogus = proposed(None);
         bogus[2].clone_of = Some("mon1".into());
-        assert!(
-            validate_arrangement(&[m1.clone(), clone.clone(), m2.clone()], &bogus).is_err()
-        );
+        assert!(validate_arrangement(&[m1.clone(), clone.clone(), m2.clone()], &bogus).is_err());
 
         // Today's layout already has a gap: the same gap stays acceptable,
         // while a layout that starts contiguous may not gain one (covered by
