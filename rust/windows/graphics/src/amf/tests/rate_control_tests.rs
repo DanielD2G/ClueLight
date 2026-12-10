@@ -332,40 +332,73 @@ fn small_bitrate_increases_coalesce_until_five_percent_or_a_quarter_second() {
     let warnings = butterpollo_media_policy::RecordedWarnings::default();
     let mut state = rate_control::State::new(100_000, true);
     let t0 = Instant::now();
-    let mut writes: Vec<(String, i64)> = Vec::new();
-    let mut apply = |state: &mut rate_control::State, bitrate: u32, now: Instant| {
+    // A plain fn taking `writes` mutably per call, not a closure capturing
+    // it: the borrow then ends with each call, so the assertions below can
+    // read `writes` between applies.
+    fn apply(
+        state: &mut rate_control::State,
+        warnings: &dyn butterpollo_media_policy::WarningSink,
+        writes: &mut Vec<(String, i64)>,
+        bitrate: u32,
+        now: Instant,
+    ) {
         state.update(
             1,
             bitrate,
             now,
-            &warnings,
+            warnings,
             |_| None,
             |name, value| {
                 writes.push((name.to_string(), value));
                 Ok(())
             },
         );
-    };
+    }
+    let mut writes: Vec<(String, i64)> = Vec::new();
     // A 1% rise right after start is deferred, and stays deferred at 100 ms:
     // AIMD asks for a little more on every tick, and each write costs the
     // driver several calls. The requested latch is not taken, so the rise is
     // re-evaluated until it is due.
-    apply(&mut state, 101_000, t0);
+    apply(&mut state, &warnings, &mut writes, 101_000, t0);
     assert!(writes.is_empty());
-    apply(&mut state, 104_000, t0 + Duration::from_millis(100));
+    apply(
+        &mut state,
+        &warnings,
+        &mut writes,
+        104_000,
+        t0 + Duration::from_millis(100),
+    );
     assert!(writes.is_empty());
     // Once 250 ms have passed since the last applied change, it lands.
-    apply(&mut state, 104_000, t0 + Duration::from_millis(300));
+    apply(
+        &mut state,
+        &warnings,
+        &mut writes,
+        104_000,
+        t0 + Duration::from_millis(300),
+    );
     assert_eq!(
         writes.first().map(|(name, _)| name.as_str()),
         Some("HevcTargetBitrate")
     );
     writes.clear();
     // From the new applied rate, another sub-5% rise coalesces again.
-    apply(&mut state, 105_000, t0 + Duration::from_millis(301));
+    apply(
+        &mut state,
+        &warnings,
+        &mut writes,
+        105_000,
+        t0 + Duration::from_millis(301),
+    );
     assert!(writes.is_empty());
     // A decrease is never coalesced.
-    apply(&mut state, 103_000, t0 + Duration::from_millis(302));
+    apply(
+        &mut state,
+        &warnings,
+        &mut writes,
+        103_000,
+        t0 + Duration::from_millis(302),
+    );
     assert_eq!(
         writes.first().map(|(name, _)| name.as_str()),
         Some("HevcTargetBitrate")

@@ -524,7 +524,7 @@ impl Compute {
             result?;
             resource.context("no shared resource")?
         };
-        let opened = self.opened.lock().unwrap();
+        let mut opened = self.opened.lock().unwrap();
         if let Some((_, existing)) = opened.get(&key) {
             let existing = existing.clone();
             drop(opened);

@@ -343,8 +343,8 @@ impl Device {
         // SAFETY: `adapter` is a live DXGI adapter, the out-parameters are live locals, and they
         // are unwrapped only after D3D11CreateDevice succeeded.
         unsafe {
-            let mut device = None;
-            let mut context = None;
+            let mut device: Option<ID3D11Device>;
+            let mut context: Option<ID3D11DeviceContext>;
             // A device or driver reset can still be settling when capture
             // (re)opens: retry device-creation losses for about 2 s
             // instead of failing the capture at once. Permanent errors

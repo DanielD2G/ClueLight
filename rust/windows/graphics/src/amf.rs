@@ -87,7 +87,10 @@ pub(crate) unsafe fn validate_component(component: *mut AMFComponent, what: &str
     let vtable = unsafe { &*(*component).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
-            bail!("{what}: the AMD driver lacks {entry}; update the Radeon driver");
+            bail!(
+                "{what}: the AMD driver lacks {}; update the Radeon driver",
+                stringify!($entry)
+            );
         }
     )+ }; }
     require!(
@@ -165,7 +168,10 @@ pub(crate) unsafe fn validate_surface(surface: *mut AMFSurface, what: &str) -> R
     let vtable = unsafe { &*(*surface).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
-            bail!("{what}: the AMD driver lacks surface {entry}; update the Radeon driver");
+            bail!(
+                "{what}: the AMD driver lacks surface {}; update the Radeon driver",
+                stringify!($entry)
+            );
         }
     )+ }; }
     require!(
@@ -192,7 +198,10 @@ pub(crate) unsafe fn validate_plane(plane: *mut AMFPlane, what: &str) -> Result<
     let vtable = unsafe { &*(*plane).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
-            bail!("{what}: the AMD driver lacks plane {entry}; update the Radeon driver");
+            bail!(
+                "{what}: the AMD driver lacks plane {}; update the Radeon driver",
+                stringify!($entry)
+            );
         }
     )+ }; }
     require!(GetNative, GetHPitch, GetWidth, GetHeight);
@@ -211,7 +220,10 @@ pub(crate) unsafe fn validate_buffer(buffer: *mut AMFBuffer, what: &str) -> Resu
     let vtable = unsafe { &*(*buffer).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
-            bail!("{what}: the AMD driver lacks buffer {entry}; update the Radeon driver");
+            bail!(
+                "{what}: the AMD driver lacks buffer {}; update the Radeon driver",
+                stringify!($entry)
+            );
         }
     )+ }; }
     require!(GetProperty, GetSize, GetNative, Release);
@@ -230,7 +242,10 @@ pub(crate) unsafe fn validate_data(data: *mut AMFData, what: &str) -> Result<()>
     let vtable = unsafe { &*(*data).pVtbl };
     macro_rules! require { ($($entry:ident),+ $(,)?) => { $(
         if vtable.$entry.is_none() {
-            bail!("{what}: the AMD driver lacks data {entry}; update the Radeon driver");
+            bail!(
+                "{what}: the AMD driver lacks data {}; update the Radeon driver",
+                stringify!($entry)
+            );
         }
     )+ }; }
     require!(QueryInterface, Release, GetPts);
