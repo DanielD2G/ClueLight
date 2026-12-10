@@ -131,7 +131,7 @@ fn check_display_and_mode_values(next: &Config, changed: &dyn Fn(&str) -> bool) 
     }
     if changed("dd_manual_resolution") {
         let value = unquote(next.values["dd_manual_resolution"].trim()).trim();
-        let Some(at) = value.find(|c| matches!(c, 'x' | 'X')) else {
+        let Some(at) = value.find(['x', 'X']) else {
             bail!("dd_manual_resolution must be WIDTHxHEIGHT (for example 2560x1440)");
         };
         let (width, height) = (value[..at].trim(), value[at + 1..].trim());
@@ -316,7 +316,7 @@ mod tests {
             "session_token_ttl_seconds": 9999999,
             "remember_me_refresh_token_ttl_seconds": 1,
             "update_check_interval": 100,
-            "dd_config_revert_delay": 9999999999,
+            "dd_config_revert_delay": 9999999999_i64,
         }))
         .unwrap();
         assert_eq!(config.values["ping_timeout"], "1000");
