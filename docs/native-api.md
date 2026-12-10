@@ -841,7 +841,8 @@ Instant replay and recording on the host, without re-encoding: while `dvr_enable
 ```json
 { "state": "armed", "reason": "none", "ring_buffered_secs": 58, "ring_capacity_secs": 60,
   "recording": false, "recording_elapsed_secs": 0, "quota_used_bytes": 4509715660,
-  "quota_limit_bytes": 21474836480, "clips_dir_available": true, "container": "mp4" }
+  "quota_limit_bytes": 21474836480, "clips_dir_available": true, "container": "mp4",
+  "settings_note": "" }
 ```
 
 `state` is `off` (the feature is off: `reason` `disabled`; nothing streams: `not_streaming`), `armed`, `recording`, `saving`, `unsupported` (`pyrowave`: PyroWave streams cannot be remuxed; `audio_codec_unsupported`: the stream's audio is PCM, AC3 or E-AC3 passthrough) or `error` (`disk_full`, `quota_exceeded`, `io_error`). Clients treat an unknown state as `unsupported` and an unknown reason as `unknown`. A clip a client asks for while another is being written is refused with `busy`, and one asked for before the first keyframe with `no_keyframe_yet` (the host asks the encoder for one). A clip summary (`ClipSummary`) has `id` (`[A-Za-z0-9_-]{8,64}`), `app_title`, `created_unix_ms`, `duration_ms`, `width`, `height`, `fps`, `codec` (`h264`, `hevc`, `av1`), `hdr`, `container` (`mp4`), `size_bytes`, `kind` (`replay` or `manual`) and `recovered` (kept from a recording the host could not finish). When the quota is full the host deletes the oldest replay clips, never recordings.
