@@ -28,7 +28,7 @@
   import { isSuspended } from '../lib/quick-suspend';
   import { endedTitle, endedTone, endText, homeSessions, lastEnded, liveCoop } from '../lib/coop-view';
   import Banner from '../components/Banner.svelte';
-  import { confirm, failed, notify } from '../lib/feedback.svelte';
+  import { confirm, failed } from '../lib/feedback.svelte';
   import { marked, poll } from '../lib/format';
   import { checkPowerStatus } from '../lib/power';
   import { link } from '../lib/router.svelte';
@@ -265,7 +265,6 @@
     disconnecting = target.uuid;
     try {
       await api.clients.disconnect(target.uuid);
-      notify(`Disconnected ${name}.`, 'ok');
       await refreshSessions();
     } catch (failure) {
       failed(`Disconnecting ${name} failed`, failure);

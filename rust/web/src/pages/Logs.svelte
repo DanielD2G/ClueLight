@@ -9,7 +9,7 @@
   import { countMatches, parse, passes, searchPattern, type LevelFilter, type LogLine } from '../components/logs/logtext';
   import { api, type LogChunk } from '../lib/api';
   import { copyText } from '../lib/clipboard';
-  import { failed, notify } from '../lib/feedback.svelte';
+  import { failed } from '../lib/feedback.svelte';
   import { poll } from '../lib/format';
 
   const TAIL_BYTES = 512 * 1024;
@@ -25,6 +25,9 @@
   let filter = $state<LevelFilter>('all');
   let query = $state('');
   let current = $state<{ id: number; n: number } | null>(null);
+  let copied = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(copyTimer));
 
   // Read position in the file, header fingerprint, and an unfinished last line.
   let offset = -1;
@@ -140,7 +143,9 @@
   async function copy() {
     try {
       await copyText(visible.map((line) => line.text).join('\n'));
-      notify(`Copied ${visible.length} ${visible.length === 1 ? 'line' : 'lines'}.`, 'ok');
+      copied = true;
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => (copied = false), 1500);
     } catch (failure) {
       failed('Copying failed', failure);
     }
@@ -204,7 +209,7 @@
     </div>
     <div class="controls">
       <Button size="sm" icon={paused ? 'play' : 'pause'} onclick={() => (paused = !paused)}>{paused ? 'Resume' : 'Pause'}</Button>
-      <Button size="sm" icon="copy" disabled={!visible.length} onclick={copy}><span>Copy<span class="extra">{" "}visible lines</span></span></Button>
+      <Button size="sm" icon={copied ? 'check' : 'copy'} disabled={!visible.length} onclick={copy}>{#if copied}<span>Copied</span>{:else}<span>Copy<span class="extra">{" "}visible lines</span></span>{/if}</Button>
     </div>
   </div>
 

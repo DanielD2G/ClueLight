@@ -417,16 +417,6 @@ async fn do_pair_peer(
                     crate::pairing_approvals::paired_by_owner(&h, peer);
                 }
                 h.webhook("pairing.paired", paired);
-                let (title, text) = match &approver {
-                    Some(approver) => {
-                        crate::state::pairing_approved_notice(&approver.name, &p.name)
-                    }
-                    None => (
-                        "Device paired".to_owned(),
-                        format!("{} can now stream from this PC.", p.name),
-                    ),
-                };
-                butterpollo_win_io::tray::notify(&title, &text);
                 Ok(vec![("paired".into(), "1".into())])
             }
         }
@@ -539,10 +529,6 @@ pub(super) fn complete_invite_pairing(
     h.webhook(
         "pairing.paired",
         serde_json::json!({"device": crate::webhooks::device(&uuid, name), "transport": "invite"}),
-    );
-    butterpollo_win_io::tray::notify(
-        "Your invite was used",
-        &format!("{name} can join the game you play when you let it in."),
     );
     Ok(())
 }

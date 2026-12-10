@@ -9,7 +9,7 @@
   import Toggle from '../Toggle.svelte';
   import { api, type CoopStatus } from '../../lib/api';
   import { AWAY_FROM_PC, COOP_LIMITS, OPEN_ON_PC, playTogether, pollsView } from '../../lib/coop-view';
-  import { failed, notify } from '../../lib/feedback.svelte';
+  import { failed } from '../../lib/feedback.svelte';
   import { poll } from '../../lib/format';
   import { statusLoader } from '../maintenance/status-loader';
   import { reason } from '../maintenance/util';
@@ -52,7 +52,6 @@
     busy = 'open';
     try {
       await api.coop.open();
-      notify('The co-op helper is opening on the PC’s screen.', 'ok');
     } catch (error) {
       failed('Opening the co-op helper failed', error);
     } finally {
@@ -64,8 +63,7 @@
   async function close() {
     busy = 'close';
     try {
-      const { closed } = await api.coop.close();
-      notify(closed ? 'The co-op helper closed on the PC.' : 'The co-op helper was already closed.', 'ok');
+      await api.coop.close();
     } catch (error) {
       failed('Closing the co-op helper failed', error);
     } finally {

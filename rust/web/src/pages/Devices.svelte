@@ -16,7 +16,7 @@
   import { grantedLabels } from '../components/devices/device';
   import { accessLabel, accessOf } from '../components/devices/access';
   import { api, type Client, type UsbAttachment } from '../lib/api';
-  import { confirm, failed, notify } from '../lib/feedback.svelte';
+  import { confirm, failed } from '../lib/feedback.svelte';
   import { poll } from '../lib/format';
   import { guardNavigation } from '../lib/router.svelte';
 
@@ -57,7 +57,6 @@
     usbBusy = device.id;
     try {
       await api.usb.detach(device.id);
-      notify(`Detached ${device.name} from ${device.client}.`, 'ok');
     } catch (error) {
       failed(`Detaching ${device.name} failed`, error);
     } finally {
@@ -79,7 +78,6 @@
       if (knownDevices) {
         for (const client of list) {
           if (!knownDevices.has(client.uuid)) {
-            notify(`${client.name} is paired.`, 'ok');
             void refreshMetadata().catch(() => {});
           }
         }
@@ -145,13 +143,12 @@
     }
   }
 
-  async function run(key: string, action: () => Promise<unknown>, success: string, failure: string) {
+  async function run(key: string, action: () => Promise<unknown>, failure: string) {
     if (acting) return;
     closeMenus();
     busy = key;
     try {
       await action();
-      notify(success, 'ok');
     } catch (error) {
       failed(failure, error);
     } finally {
@@ -173,12 +170,7 @@
       confirm: 'Disconnect',
     });
     if (ok) {
-      await run(
-        `disconnect:${client.uuid}`,
-        () => api.clients.disconnect(client.uuid),
-        `Disconnected ${client.name}.`,
-        'Disconnecting failed',
-      );
+      await run(`disconnect:${client.uuid}`, () => api.clients.disconnect(client.uuid), 'Disconnecting failed');
     }
   }
 
@@ -192,7 +184,7 @@
     });
     if (ok) {
       if (editing === client.uuid) closeEditor();
-      await run(`unpair:${client.uuid}`, () => api.clients.unpair(client.uuid), `Unpaired ${client.name}.`, 'Unpairing failed');
+      await run(`unpair:${client.uuid}`, () => api.clients.unpair(client.uuid), 'Unpairing failed');
     }
   }
 
@@ -207,7 +199,7 @@
     });
     if (ok) {
       closeEditor();
-      await run('unpair-all', () => api.clients.unpairAll(), 'Unpaired all devices.', 'Unpairing failed');
+      await run('unpair-all', () => api.clients.unpairAll(), 'Unpairing failed');
     }
   }
 
@@ -246,7 +238,6 @@
     await run(
       `network-reset:${client.uuid}`,
       () => api.clients.resetNetworkHistory(client.uuid),
-      `Network history reset for ${client.name}. Its next stream will test the normal pacing rate.`,
       'Resetting network history failed',
     );
   }

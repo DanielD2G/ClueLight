@@ -50,9 +50,8 @@
       if (awaiting && !power.fix.running) {
         const lost = !done || done.at === awaiting.previous;
         awaiting = null;
-        if (lost) notify('Rubylight restarted before it reported the Wake-on-LAN changes. Check again to see the settings now.', 'danger');
-        else if (done.errors.length) notify('Some Wake-on-LAN changes failed. The wake status lists them.', 'danger');
-        else notify('Wake-on-LAN changes applied.', 'ok');
+        if (lost) notify('Rubylight restarted before it reported the Wake-on-LAN changes. Check again to see the settings now.', 'info', 8000);
+        else if (done.errors.length) notify('Some Wake-on-LAN changes failed. The wake status lists them.', 'info', 8000);
       }
     } catch (error) {
       loadError = reason(error);
@@ -82,7 +81,6 @@
     try {
       const result = await api.power.fixWake(changes, turnOff);
       if (result.changes.length) awaiting = { previous };
-      else notify('Nothing to change: the wake settings are already on.', 'ok');
     } catch (error) {
       failed('Wake-on-LAN changes not applied', error);
       // The adapters changed since the check: show what a fix would do now.

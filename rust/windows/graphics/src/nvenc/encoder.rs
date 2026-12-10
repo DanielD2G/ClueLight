@@ -568,7 +568,8 @@ impl Encoder {
         };
         self.focus_feedback();
         if let Some(error) = self.session.reencode_failure.take() {
-            self.warnings.event("encoder_reencode", &format!("NVENC could not encode an oversize scene cut again as a keyframe ({error}); the frame goes without full FEC and may freeze the picture briefly. Report this with the host log."), butterpollo_media_policy::EVENT_PERIOD);
+            tracing::warn!(error = %error, "NVENC could not encode an oversize scene cut again as a keyframe");
+            self.warnings.event("encoder_reencode", &format!("NVENC could not encode an oversize scene cut again as a keyframe; the frame goes without full FEC and may freeze the picture briefly. Report this with the host log."), butterpollo_media_policy::EVENT_PERIOD);
         }
         for frame in &mut frames {
             splice(self.dynamic.as_deref_mut(), frame);
@@ -586,9 +587,10 @@ impl Encoder {
             OutputEvent::D3d12(event) => match self.session.arm_output(event) {
                 Ok(armed) => armed.then_some(event),
                 Err(error) => {
+                    tracing::warn!(error = %format!("{error:#}"), "NVENC could not arm its output event; polling for output instead");
                     self.warnings.event(
                         "encoder_output_event",
-                        &format!("NVENC could not arm its output event ({error:#}); polling for output instead. Report this with the host log."),
+                        "NVENC could not arm its output event; polling for output instead. Report this with the host log.",
                         butterpollo_media_policy::EVENT_PERIOD,
                     );
                     None
@@ -681,12 +683,12 @@ impl Encoder {
                     // as a frame-cap failure.
                     let applied = self.session.stream.bitrate_kbps;
                     tracing::warn!(error = %format!("{error:#}"), bitrate = clamped, applied, "NVENC refused a bitrate change; continuing at the previous bitrate");
-                    self.warnings.set("encoder_bitrate", &format!("NVENC refused the requested bitrate {clamped} Kbps ({error:#}); the encoder keeps its previous rate of {applied} Kbps, so the displayed target is not the applied bitrate. Reconnect at the desired bitrate or update the NVIDIA driver."));
+                    self.warnings.set("encoder_bitrate", &format!("NVENC refused the requested bitrate {clamped} Kbps; the encoder keeps its previous rate of {applied} Kbps, so the displayed target is not the applied bitrate. Reconnect at the desired bitrate or update the NVIDIA driver."));
                 } else {
                     let bytes = self.session.frame_cap_target.unwrap_or(0);
                     self.cap_warned = true;
                     tracing::warn!(error = %format!("{error:#}"), bytes, "NVENC could not hold frames to the frame cap; keeping its one-frame VBV");
-                    self.warnings.set("encoder_frame_size", &format!("NVENC could not lower its frame size limit to {bytes} bytes ({error:#}); large frames may leave without full FEC. Update the NVIDIA driver."));
+                    self.warnings.set("encoder_frame_size", &format!("NVENC could not lower its frame size limit to {bytes} bytes; large frames may leave without full FEC. Update the NVIDIA driver."));
                 }
             }
         }

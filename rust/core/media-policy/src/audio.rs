@@ -450,16 +450,46 @@ pub struct HostLossReport {
 impl HostLossReport {
     pub fn message(&self) -> String {
         let ms = |d: Duration| d.as_secs_f64() * 1000.;
-        let plural = |n: u64| if n == 1 { "" } else { "s" };
+        // Counts and spans are bucketed once they grow: under sustained loss
+        // the exact figures change every five-second report, and a warning
+        // whose text never settles is logged and shown again and again. Small
+        // values stay exact; the buckets are the same text for the same cause.
+        let bucket = |n: u64| match n {
+            0..=5 => n.to_string(),
+            6..=20 => "6-20".to_owned(),
+            21..=100 => "21-100".to_owned(),
+            _ => "over 100".to_owned(),
+        };
+        let span = |d: Duration| {
+            let value = ms(d);
+            if value < 100. {
+                format!("{value:.0} ms")
+            } else if value < 500. {
+                "100-500 ms".to_owned()
+            } else if value < 1_000. {
+                "0.5-1 s".to_owned()
+            } else {
+                "over 1 s".to_owned()
+            }
+        };
         let mut lost = Vec::new();
         let mut advice = Vec::new();
         if self.late_reads > 0 {
             lost.push(format!(
-                "Windows dropped {:.0} ms of captured sound because the audio sender read late {} time{} (longest wait {:.1} ms; Windows keeps {:.1} ms)",
-                ms(self.lost),
-                self.late_reads,
-                plural(u64::from(self.late_reads)),
-                ms(self.longest),
+                "Windows dropped {} of captured sound because the audio sender read late {} (longest wait {}; Windows keeps {:.1} ms)",
+                span(self.lost),
+                {
+                    let n = u64::from(self.late_reads);
+                    format!("{} time{}", bucket(n), if n == 1 { "" } else { "s" })
+                },
+                {
+                    let value = ms(self.longest);
+                    if value < 100. {
+                        format!("{value:.1} ms")
+                    } else {
+                        span(self.longest)
+                    }
+                },
                 ms(self.buffer)
             ));
             advice.push("A late read means the host's audio thread was held up, by a busy CPU or the host itself, not by video bitrate or GPU load; if it repeats on an idle PC, report it with this log.");
@@ -467,16 +497,16 @@ impl HostLossReport {
         if self.unsent > 0 {
             lost.push(format!(
                 "the network adapter refused {} audio packet{}",
-                self.unsent,
-                plural(self.unsent)
+                bucket(self.unsent),
+                if self.unsent == 1 { "" } else { "s" }
             ));
             advice.push("Refused packets mean the adapter's send queue was full: lower the video bitrate or check the network adapter and its driver.");
         }
         if self.route_unavailable > 0 {
             lost.push(format!(
                 "the network route to the client was unavailable for {} audio packet{}",
-                self.route_unavailable,
-                plural(self.route_unavailable)
+                bucket(self.route_unavailable),
+                if self.route_unavailable == 1 { "" } else { "s" }
             ));
             advice.push("No route means the Wi-Fi, hotspot, or network link to the client dropped; audio resumes once the connection returns.");
         }

@@ -413,7 +413,10 @@ pub(super) fn run<P: Pads>(
                 });
             }
             match applied {
-                Err(error) => shared.warnings.lock().unwrap().event("input_gamepad_injection", format!("Controller input failed ({error:#}); some controls may not work. Check the selected gamepad profile and virtual driver."), butterpollo_session::session::EVENT_PERIOD),
+                Err(error) => {
+                    tracing::warn!(error = %format!("{error:#}"), "controller input failed");
+                    shared.warnings.lock().unwrap().event("input_gamepad_injection", "Controller input failed; some controls may not work. Check the selected gamepad profile and virtual driver.", butterpollo_session::session::EVENT_PERIOD);
+                }
                 Ok(()) => {
                     if losses.warned && losses.recovered(Instant::now()) {
                         shared.warnings.lock().unwrap().clear(DRIVER_LOST);

@@ -49,7 +49,6 @@
     try {
       const result = await api.power.fixWake(changes, false);
       if (result.changes.length) await finished(previous);
-      else notify('Wake is already on.', 'ok');
     } catch (error) {
       failed('Wake not turned on', error);
       // The adapters changed since the check: show what a change would do now.
@@ -70,15 +69,14 @@
         if (status.fix.running) continue;
         power = status;
         const done = status.fix.last;
-        if (!done || done.at === previous) notify('The PC restarted before it reported the wake changes. Open the wake details to check them.', 'danger');
-        else if (done.errors.length) notify('Some wake changes failed. The wake details list them.', 'danger');
-        else notify('Wake is on.', 'ok');
+        if (!done || done.at === previous) notify('The PC restarted before it reported the wake changes. Open the wake details to check them.', 'info', 8000);
+        else if (done.errors.length) notify('Some wake changes failed. The wake details list them.', 'info', 8000);
         return;
       } catch {
         // The network drops while an adapter restarts: ask again.
       }
     }
-    if (alive) notify('Wake changes are still running on this PC. Open Wake details to check them.', 'danger');
+    if (alive) notify('Wake changes are still running on this PC. Open Wake details to check them.', 'info', 8000);
   }
 
   onMount(() => void load());

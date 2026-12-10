@@ -233,13 +233,6 @@ fn user_action(h: &Shared, action: Action, web_port: u16) {
                 match crate::settings_backup::export_from_tray(&h) {
                     Ok(path) => {
                         tracing::info!(path = %path.display(), "settings backed up from the tray");
-                        butterpollo_win_io::tray::notify(
-                            "Settings backed up",
-                            &format!(
-                                "Saved to {}. Pairing identity and sign-in are not in it.",
-                                path.display()
-                            ),
-                        );
                     }
                     Err(error) => {
                         tracing::warn!(error = %format!("{error:#}"), "the tray settings backup failed");

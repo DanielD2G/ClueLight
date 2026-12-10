@@ -10,7 +10,7 @@
   import Panel from '../Panel.svelte';
   import StatusPill from '../StatusPill.svelte';
   import { api, type WakeRelayPeer, type WakeRelayStatus } from '../../lib/api';
-  import { confirm, notify } from '../../lib/feedback.svelte';
+  import { confirm } from '../../lib/feedback.svelte';
   import { poll } from '../../lib/format';
   import { link } from '../../lib/router.svelte';
   import { reason } from '../maintenance/util';
@@ -56,13 +56,12 @@
     untrack(load);
   });
 
-  async function change(id: string, action: () => Promise<WakeRelayStatus>, done: string, failure: string) {
+  async function change(id: string, action: () => Promise<WakeRelayStatus>, failure: string) {
     busy = id;
     actionError = null;
     try {
       status = await action();
       now = Date.now() / 1000;
-      notify(done, 'ok');
     } catch (error) {
       actionError = { title: failure, message: reason(error) };
     } finally {
@@ -79,7 +78,7 @@
       danger: true,
     });
     if (ok) {
-      await change(relay.id, () => api.wakeRelay.revoke(relay.id), `${name} no longer wakes this PC.`, `Removing ${name} failed`);
+      await change(relay.id, () => api.wakeRelay.revoke(relay.id), `Removing ${name} failed`);
     }
   }
 
@@ -92,7 +91,7 @@
       danger: true,
     });
     if (ok) {
-      await change(ROTATE, () => api.wakeRelay.rotate(), 'New keys made. Connect each device to this PC once.', 'Rotating the keys failed');
+      await change(ROTATE, () => api.wakeRelay.rotate(), 'Rotating the keys failed');
     }
   }
 

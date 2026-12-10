@@ -113,11 +113,10 @@ impl InlineSender {
                 }),
                 Err(error) => {
                     self.delivery.turn_off();
+                    tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
                     ctx.s.launch.warnings.event(
                         "network_frame",
-                        format!(
-                            "Encoded video frame dropped ({error:#}); requesting a recovery frame."
-                        ),
+                        "Encoded video frame dropped; requesting a recovery frame.",
                         butterpollo_session::session::EVENT_PERIOD,
                     );
                     ctx.s.request_host_keyframe();
@@ -301,7 +300,8 @@ impl InlineSender {
                 if let Some(overflow) = slices::note_failure(&self.delivery, &ctx.s.stats, &error) {
                     slices::report_overflow(ctx.s, st.wire_frame, overflow);
                 } else {
-                    ctx.s.launch.warnings.event("network_frame", format!("Encoded video frame dropped ({error:#}); requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                    tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
+                    ctx.s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
                 }
                 ctx.s.request_host_keyframe();
                 self.next_wire_frame.set(u64::from(self.packetizer.frame));

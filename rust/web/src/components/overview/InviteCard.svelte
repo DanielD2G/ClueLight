@@ -61,7 +61,6 @@
     try {
       onchange?.(await api.sessionGuests.revokeInvite(id));
       if (made?.id === id) made = null;
-      notify('The invite no longer works', 'ok');
     } catch (error) {
       failed('Couldn’t take the invite back', error);
     } finally {
@@ -80,7 +79,6 @@
     running = `friend:${uuid}`;
     try {
       onchange?.(await api.sessionGuests.removeInvited(uuid));
-      notify(`${name} was removed`, 'ok');
     } catch (error) {
       failed(`Couldn’t remove ${name}`, error);
     } finally {

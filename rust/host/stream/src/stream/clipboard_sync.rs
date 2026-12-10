@@ -1152,14 +1152,22 @@ fn run<C: Clipboard>(
         }
         watch.apply_materialized();
         match watch.poll_frames() {
-            Ok(frames) if !frames.is_empty() => {
-                read_failed = false;
-                for frame in frames {
-                    outbox.put(frame);
+            Ok(frames) => {
+                if !frames.is_empty() {
+                    read_failed = false;
+                    for frame in frames {
+                        outbox.put(frame);
+                    }
+                    let _ = wake.send(&[1]);
                 }
-                let _ = wake.send(&[1]);
+                // A copy read cleanly again: the too-large and unreadable
+                // warnings no longer hold, so they go and may be raised again.
+                if watch.warned_large || watch.warned_unread {
+                    watch.warned_large = false;
+                    watch.warned_unread = false;
+                    warnings.clear(WARNING);
+                }
             }
-            Ok(_) => {}
             Err(e) if e.downcast_ref::<Large>().is_some() => {
                 if !watch.warned_large {
                     watch.warned_large = true;

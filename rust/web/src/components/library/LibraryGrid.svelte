@@ -88,7 +88,6 @@
     busy = `remove:${app.uuid}`;
     try {
       await api.apps.remove(app.uuid);
-      notify(`Removed ${name}.`, 'ok');
       onremoved?.();
     } catch (error) {
       failed('Removing the game failed', error);

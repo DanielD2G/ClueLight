@@ -28,7 +28,7 @@
       notify(`PIN sent to ${request.name}. Check the device for the result. If it rejects the PIN, start pairing again on the device and enter its new PIN.`, 'info', 8000);
       pin = '';
     } catch (error) {
-      failed('Pairing failed', error);
+      failed('Pairing failed', error, 'danger');
     } finally {
       busy = false;
     }

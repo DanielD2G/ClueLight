@@ -196,12 +196,14 @@
         if (has(edits, key) && sameValue(edits[key], value)) delete edits[key];
       }
       const needsRestart = result.restart_required !== false;
+      const restartNote = needsRestart || saved ? ' Restart Rubylight for earlier changes to apply.' : '';
       if (needsRestart) saved = true;
-      else notify(saved ? 'Settings saved. Restart Rubylight for earlier changes to apply.' : 'Settings saved.', 'ok');
-      if (result.warning) notify(result.warning, 'warn', 8000);
+      // One notice for the save: a warning wins, with the restart note in the same text.
+      if (result.warning) notify(result.warning + restartNote, 'warn', 8000);
+      else if (!needsRestart) notify(saved ? 'Settings saved. Restart Rubylight for earlier changes to apply.' : 'Settings saved.', 'ok');
       void load();
     } catch (error) {
-      failed('Saving settings failed', error);
+      failed('Saving settings failed', error, 'danger');
     } finally {
       saving = false;
     }

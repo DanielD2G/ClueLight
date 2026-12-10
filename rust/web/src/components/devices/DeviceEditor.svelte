@@ -15,7 +15,7 @@
   import { accessOf, coopJoinAfterAccess, coopJoinAfterSwitch, withAccess, type Access } from './access';
   import { api, PERM, type ArrangeDisplayItem, type Client, type DisplayDevice } from '../../lib/api';
   import { joinsCoop } from '../../lib/coop-view';
-  import { confirm, failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed } from '../../lib/feedback.svelte';
   import {
     changes,
     COUCH_KEYBOARD_CHORDS,
@@ -154,9 +154,8 @@
       } else {
         displays = await api.displays.devices();
       }
-      notify('Display arrangement applied.', 'ok');
     } catch (error) {
-      failed('Applying the display arrangement failed', error);
+      failed('Applying the display arrangement failed', error, 'danger');
       throw error;
     }
   }
@@ -269,10 +268,9 @@
       // null clears a per-device setting, which the Client type does not spell out.
       await api.clients.update({ uuid: client.uuid, ...pending } as Partial<Client> & { uuid: string });
       saved = submitted;
-      notify(`Saved ${submitted.name.trim()}.`, 'ok');
       await onsaved?.();
     } catch (error) {
-      failed('Saving the device failed', error);
+      failed('Saving the device failed', error, 'danger');
     } finally {
       saving = false;
     }

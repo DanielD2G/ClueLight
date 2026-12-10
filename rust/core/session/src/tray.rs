@@ -1,6 +1,6 @@
-//! What the notification-area icon says about the running app, and the
-//! notifications Vibepollo shows when an app starts, pauses, resumes and
-//! stops.
+//! What the notification-area icon says about the running app. An app
+//! starting, pausing, resuming or stopping moves the icon and tooltip
+//! only; it shows no notification.
 
 use std::{
     collections::VecDeque,
@@ -58,36 +58,31 @@ impl Tracker {
         })
     }
     /// Take the current status. Returns None when nothing changed, else
-    /// the notification for the change, if it has one.
+    /// Some(None): the change moves the icon and tooltip, and shows no
+    /// notification. A launch, pause, resume or stop is the user's own
+    /// doing on their client; the tray icon already says it.
     pub fn update(&mut self, current: Status) -> Option<Option<Notice>> {
         if current == self.status {
             return None;
         }
         let previous = std::mem::replace(&mut self.status, current);
         let current = &self.status;
-        let notice = match (&previous.app, &current.app) {
+        match (&previous.app, &current.app) {
             (_, Some(app)) if previous.app.as_ref() != Some(app) => {
                 self.paused = false;
-                Some(("App launched", format!("Streaming started for {app}")))
             }
-            (Some(app), None) => {
+            (Some(_), None) => {
                 self.paused = false;
-                Some(("App stopped", format!("Streaming stopped for {app}")))
             }
-            (Some(_), Some(app)) if previous.streaming && !current.streaming => {
+            (Some(_), Some(_)) if previous.streaming && !current.streaming => {
                 self.paused = true;
-                Some((
-                    "Stream paused",
-                    format!("{app} keeps running; reconnect from Moonlight to resume."),
-                ))
             }
-            (Some(_), Some(app)) if self.paused && current.streaming => {
+            (Some(_), Some(_)) if self.paused && current.streaming => {
                 self.paused = false;
-                Some(("Stream resumed", format!("Streaming {app} again")))
             }
-            _ => None,
-        };
-        Some(notice)
+            _ => {}
+        }
+        Some(None)
     }
 }
 

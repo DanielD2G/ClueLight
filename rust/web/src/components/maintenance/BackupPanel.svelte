@@ -5,7 +5,7 @@
   import Panel from '../Panel.svelte';
   import Toggle from '../Toggle.svelte';
   import { api, type BackupInspection } from '../../lib/api';
-  import { confirm, failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed } from '../../lib/feedback.svelte';
   import { session } from '../../lib/session.svelte';
   import { backupFileName, changeLabel, fileProblem, restoreNote } from './backup';
   import { backAfterRestart } from './host';
@@ -44,9 +44,8 @@
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
-      notify('Settings backup downloaded.', 'ok');
     } catch (error) {
-      failed('The backup failed', error);
+      failed('The backup failed', error, 'danger');
     } finally {
       exporting = false;
     }
@@ -81,11 +80,10 @@
     if (!ok) return;
     restoring = true;
     try {
-      const answer = await api.backup.restore(inspection.token);
-      notify(`Current settings saved as ${answer.saved ?? 'a backup'}. Restarting.`, 'ok');
+      await api.backup.restore(inspection.token);
     } catch (error) {
       restoring = false;
-      failed('The restore failed', error);
+      failed('The restore failed', error, 'danger');
       return;
     }
     const back = await backAfterRestart(() => alive);
@@ -96,9 +94,7 @@
       const restoreWarning = session.metadata?.warnings.find((w) => w.code === 'settings_restore');
       if (restoreWarning) {
         problem = restoreWarning.message;
-        failed('Settings restore failed', restoreWarning.message);
-      } else {
-        notify('Settings restored. Rubylight restarted.', 'ok');
+        failed('Settings restore failed', restoreWarning.message, 'danger');
       }
     } else {
       late = true;

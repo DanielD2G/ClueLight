@@ -141,8 +141,7 @@
         return;
       }
       notify('Rubylight is restarting.');
-      if (await backAfterRestart()) notify('Rubylight restarted.', 'ok');
-      else notify('Rubylight is taking longer than usual to restart. Refresh if it does not come back.', 'danger');
+      if (!(await backAfterRestart())) notify('Rubylight is taking longer than usual to restart. Refresh if it does not come back.', 'warn', 8000);
     } else if (action === 'sync') {
       await sync();
     } else if (action === 'stop') {
@@ -179,7 +178,6 @@
     if (!ok) return;
     const failures = (await Promise.allSettled(streams.map((stream) => api.clients.disconnect(stream.uuid)))).filter((result) => result.status === 'rejected');
     if (failures.length) failed('Disconnecting failed', (failures[0] as PromiseRejectedResult).reason);
-    else notify(streams.length === 1 ? `Disconnected ${names}.` : `Disconnected ${streams.length} devices.`, 'ok');
     await refreshLive();
   }
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { copyText } from '../lib/clipboard';
-  import { failed, notify } from '../lib/feedback.svelte';
+  import { failed } from '../lib/feedback.svelte';
   import Icon from './Icon.svelte';
 
   let {
@@ -23,7 +23,6 @@
   async function copy() {
     try {
       await copyText(value);
-      notify(`Copied ${what}.`, 'ok', 2500);
       copied = true;
       clearTimeout(timer);
       timer = setTimeout(() => (copied = false), 1500);

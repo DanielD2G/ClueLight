@@ -545,16 +545,6 @@ pub(super) async fn pake_finish(
             crate::pairing_approvals::paired_by_owner(&h, peer);
         }
         h.webhook("pairing.paired", paired);
-        let (title, text) = match &approver {
-            Some(approver) => {
-                crate::state::pairing_approved_notice(&approver.name, &active.pake.name)
-            }
-            None => (
-                "Device paired".to_owned(),
-                format!("{} can now stream from this PC.", active.pake.name),
-            ),
-        };
-        butterpollo_win_io::tray::notify(&title, &text);
         Ok(())
     })();
     match saved {

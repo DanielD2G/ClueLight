@@ -80,7 +80,7 @@
       editing = null;
       await load();
     } catch (failure) {
-      failed('Saving the webhook failed', failure);
+      failed('Saving the webhook failed', failure, 'danger');
     } finally {
       busy = false;
     }
@@ -99,7 +99,7 @@
       const result = await api.webhooks.save({ url: hook.url, events: hook.events, previous: hook.url, rotate_secret: true });
       if (result.secret) secret = { url: hook.url, value: result.secret };
     } catch (failure) {
-      failed('Replacing the secret failed', failure);
+      failed('Replacing the secret failed', failure, 'danger');
     } finally {
       busy = false;
     }
@@ -120,7 +120,7 @@
       notify('Webhook deleted.', 'ok');
       await load();
     } catch (failure) {
-      failed('Deleting the webhook failed', failure);
+      failed('Deleting the webhook failed', failure, 'danger');
     } finally {
       busy = false;
     }

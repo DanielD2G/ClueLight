@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { dismiss, pauseToast, resumeToast, toasts } from '../lib/feedback.svelte';
+  import { dismiss, overflow, pauseToast, resumeToast, toasts } from '../lib/feedback.svelte';
   import Icon from './Icon.svelte';
 </script>
 
@@ -16,9 +16,13 @@
       onfocusout={() => resumeToast(toast.id)}
     >
       <span>{toast.message}</span>
+      {#if toast.count > 1}<span class="count" aria-label={`Repeated ${toast.count} times`}>×{toast.count}</span>{/if}
       <button aria-label="Dismiss" onclick={() => dismiss(toast.id)}><Icon name="x" size={14} /></button>
     </div>
   {/each}
+  {#if overflow.count > 0}
+    <div class="toast more" role="status"><span>+{overflow.count} more</span></div>
+  {/if}
 </div>
 
 <style>
@@ -55,6 +59,15 @@
   }
   .toast > span {
     min-width: 0;
+  }
+  .count {
+    flex: none;
+    font-size: var(--text-xs);
+    font-weight: var(--weight-semibold);
+    color: var(--muted);
+  }
+  .more {
+    color: var(--muted);
   }
   button {
     flex: none;

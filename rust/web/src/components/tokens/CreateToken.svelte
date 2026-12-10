@@ -110,7 +110,7 @@
       secretBox?.scrollIntoView({ block: 'center' });
       secretBox?.focus({ preventScroll: true });
     } catch (error) {
-      failed('Creating the token failed', error);
+      failed('Creating the token failed', error, 'danger');
     } finally {
       busy = false;
     }

@@ -132,12 +132,6 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 drop(state);
                 crate::updater::remember_check(&h);
                 tracing::info!(current, latest = ?latest, "release check succeeded");
-                if tell && latest.is_none() {
-                    butterpollo_win_io::tray::notify(
-                        "Rubylight is up to date",
-                        &format!("Version {current} is the latest."),
-                    );
-                }
                 if let Some(latest) = latest {
                     if !announce(&h, &latest) && tell {
                         notify_update(&latest);

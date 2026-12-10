@@ -50,6 +50,8 @@ export class Signalling {
   closed = false;
   /** Why the host closed the socket, such as "signed out". */
   closeReason = '';
+  /** The first non-JSON message the host sent, shown instead of the bare timeout. */
+  private badMessage = '';
   onclose: (() => void) | null = null;
 
   private constructor(private ws: WebSocket) {}
@@ -99,7 +101,19 @@ export class Signalling {
         try {
           message = JSON.parse(String(event.data)) as Message;
         } catch {
-          console.error('The host sent a message that is not JSON:', String(event.data).slice(0, 200));
+          const text = String(event.data);
+          const preview = text.slice(0, 200);
+          console.error('The host sent a message that is not JSON:', preview);
+          // Say so at once, with what arrived, instead of leaving every waiter
+          // to the generic timeout: a non-JSON reply means the host and this
+          // page do not speak the same protocol. The timeout stays as a backstop.
+          const diagnosis = `The host sent a message that is not JSON (${text.length} characters: "${preview}"). The host and this page may be different versions.`;
+          if (!settled) {
+            ws.close();
+            fail(new SignallingError(diagnosis));
+          } else {
+            signalling.desync(diagnosis);
+          }
           return;
         }
         for (const listener of signalling.listeners) listener(message);
@@ -153,6 +167,16 @@ export class Signalling {
     clearTimeout(waiter.timer);
   }
 
+  /** A non-JSON message arrived: fail every waiter now with what came, and remember it for the next. */
+  private desync(diagnosis: string) {
+    this.badMessage = diagnosis;
+    this.ws.close();
+    for (const waiter of this.waiters.slice()) {
+      this.drop(waiter);
+      waiter.reject(new SignallingError(diagnosis));
+    }
+  }
+
   /**
    * Sends `type` and waits for its `reply`, of any of `replies`, or the host's `error` about it.
    * When no other waiter is active, stale unawaited messages are forgotten first; with concurrent
@@ -190,6 +214,7 @@ export class Signalling {
     predicate?: (message: Message) => boolean,
   ): Promise<Message> {
     const types = Array.isArray(type) ? type : [type];
+    if (this.badMessage) return Promise.reject(new SignallingError(this.badMessage));
     return new Promise((resolve, reject) => {
       const waiter: Waiter = {
         match: (m) =>

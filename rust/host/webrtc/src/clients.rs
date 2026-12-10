@@ -20,7 +20,7 @@ use butterpollo_session::{
 };
 use butterpollo_stream::{
     pairing_approvals,
-    state::{Host, PendingPin as HostPendingPin, PinEntry, pairing_approved_notice},
+    state::{Host, PendingPin as HostPendingPin, PinEntry},
     webhooks,
 };
 use rand::rngs::OsRng;
@@ -524,8 +524,6 @@ impl Registry {
         if let Some(approver) = &approver {
             pairing_approvals::paired(h, request_id, approver, name, address);
             paired["approved_by"] = webhooks::device(&approver.uuid, &approver.name);
-            let (title, text) = pairing_approved_notice(&approver.name, name);
-            butterpollo_win_io::tray::notify(&title, &text);
         } else {
             pairing_approvals::paired_by_owner(h, address);
         }

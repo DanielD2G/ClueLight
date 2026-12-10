@@ -65,11 +65,14 @@ fn retire_unreturned_state(
     }
     references.disable();
     match unreturned_notice(probe, Some(stale_pts)) {
-        Unreturned::Warning(message) => warnings.event(
-            "encoder_dropped",
-            &message,
-            butterpollo_media_policy::EVENT_PERIOD,
-        ),
+        Unreturned::Warning(message) => {
+            tracing::warn!(pts = stale_pts, "AMF returned no output for a frame within two seconds; dropping it and requesting a keyframe");
+            warnings.event(
+                "encoder_dropped",
+                &message,
+                butterpollo_media_policy::EVENT_PERIOD,
+            );
+        }
         Unreturned::Probe(message) => tracing::info!("{message}"),
     }
     *recover = true;
@@ -360,7 +363,7 @@ impl Encoder {
                     Err(error) => {
                         self.reencode_failures += 1;
                         tracing::error!(error = %format!("{error:#}"), pts, bytes = size, failures = self.reencode_failures, "AMF could not encode an oversize scene cut again as a keyframe; sending the inter frame, which loses its FEC. Report this with the host log.");
-                        self.warnings.event("encoder_reencode", &format!("AMF could not encode an oversize scene cut again as a keyframe ({error:#}); the frame goes without full FEC and may freeze the picture briefly. Report this with the host log."), butterpollo_media_policy::EVENT_PERIOD);
+                        self.warnings.event("encoder_reencode", &format!("AMF could not encode an oversize scene cut again as a keyframe; the frame goes without full FEC and may freeze the picture briefly. Report this with the host log."), butterpollo_media_policy::EVENT_PERIOD);
                     }
                 }
             }
@@ -649,7 +652,8 @@ impl Encoder {
     /// Slice output of a frame that never got its last unit: the sender may
     /// have started it, so the next frame is a keyframe.
     fn lost_frame(&mut self, pts: i64) {
-        self.warnings.event("encoder_dropped", &format!("AMF returned frame {pts} in slices and never finished it; requesting a keyframe. You may see a pause; lower game GPU load or update the AMD driver if this repeats."), butterpollo_media_policy::EVENT_PERIOD);
+        tracing::warn!(pts, "AMF returned a frame in slices and never finished it; requesting a keyframe");
+        self.warnings.event("encoder_dropped", "AMF returned a frame in slices and never finished it; requesting a keyframe. You may see a pause; lower game GPU load or update the AMD driver if this repeats.", butterpollo_media_policy::EVENT_PERIOD);
         self.recover = true;
     }
     /// Blocks a P-frame is sent in, as its slices leave the encoder; 0 when
@@ -718,9 +722,9 @@ pub(super) fn unreturned_notice(probe: bool, pts: Option<i64>) -> Unreturned {
             "AMF returned no output for the probe's frame {pts:?} within two seconds; the driver was probably still starting up. The probe goes on with a keyframe and counts the codec by what it returns."
         ))
     } else {
-        Unreturned::Warning(format!(
-            "AMF returned no output for frame {pts:?} within two seconds; dropping it and requesting a keyframe. You may see a pause; lower game GPU load or update the AMD driver if this repeats."
-        ))
+        Unreturned::Warning(
+            "AMF returned no output for a frame within two seconds; dropping it and requesting a keyframe. You may see a pause; lower game GPU load or update the AMD driver if this repeats.".to_owned()
+        )
     }
 }
 

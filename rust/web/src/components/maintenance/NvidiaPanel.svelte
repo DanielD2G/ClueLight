@@ -8,7 +8,7 @@
   import Panel from '../Panel.svelte';
   import LoadState from '../LoadState.svelte';
   import { api, type NvidiaComponent } from '../../lib/api';
-  import { confirm, failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed } from '../../lib/feedback.svelte';
   import { marked } from '../../lib/format';
   import { refreshMetadata, session } from '../../lib/session.svelte';
   import { reason } from './util';
@@ -52,7 +52,6 @@
     if (busyStates.includes(component.state)) {
       timer = setTimeout(() => void marked(() => load(true)), 1000);
     } else if (was && busyStates.includes(was)) {
-      if (component.state === 'ready' && was !== 'remove') notify('NVIDIA components installed.', 'ok');
       // The settings and the app editor show what the GPU and driver offer now.
       (asPoll ? marked(refreshMetadata) : refreshMetadata()).catch(() => {});
     }
@@ -81,7 +80,6 @@
     busy = true;
     try {
       await api.nvidiaComponent.remove();
-      notify('NVIDIA components removed.', 'ok');
       await load();
       await refreshMetadata().catch(() => {});
     } catch (error) {

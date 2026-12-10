@@ -11,7 +11,7 @@
   import Panel from '../components/Panel.svelte';
   import Table from '../components/Table.svelte';
   import { api, CODEC_NAMES, type App, type QuickSuspendStatus, type SessionHistoryEntry, type SessionStatus, type StreamSession } from '../lib/api';
-  import { confirm, failed, notify } from '../lib/feedback.svelte';
+  import { confirm, failed } from '../lib/feedback.svelte';
   import { ago, duration, marked, poll, when } from '../lib/format';
   import { isSuspended } from '../lib/quick-suspend';
   import { fetchSessionStatus } from '../lib/session.svelte';
@@ -62,7 +62,6 @@
     disconnecting = target.uuid;
     try {
       await api.clients.disconnect(target.uuid);
-      notify(`Disconnected ${name}.`, 'ok');
       await refreshStreams();
     } catch (failure) {
       failed(`Disconnecting ${name} failed`, failure);

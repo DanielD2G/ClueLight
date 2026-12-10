@@ -176,7 +176,6 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
     }
     if options.remove_drivers && side_by_side {
         line(format!("note: {SHARED_DRIVERS_KEPT}"));
-        notes.push(SHARED_DRIVERS_KEPT.to_owned());
     } else if options.remove_drivers {
         progress.set("Removing the virtual drivers…");
         for (script, name, args) in [

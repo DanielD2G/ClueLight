@@ -142,11 +142,10 @@ impl Streams {
                 s.stats
                     .slice_delivery_overflows
                     .fetch_add(1, Ordering::Relaxed);
+                tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
                 s.launch.warnings.event(
                     "network_frame",
-                    format!(
-                        "Encoded video frame dropped ({error:#}); requesting a recovery frame."
-                    ),
+                    "Encoded video frame dropped; requesting a recovery frame.",
                     butterpollo_session::session::EVENT_PERIOD,
                 );
                 s.request_host_keyframe();
@@ -237,7 +236,8 @@ impl Streams {
                 if let Some(overflow) = slices::count_overflow(&s.stats, &error) {
                     slices::report_overflow(s, wire_frame, overflow);
                 } else {
-                    s.launch.warnings.event("network_frame", format!("Encoded video frame dropped ({error:#}); requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                    tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
+                    s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
                 }
                 s.request_host_keyframe();
             }

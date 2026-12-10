@@ -16,7 +16,7 @@
   import TelemetrySparklines from './TelemetrySparklines.svelte';
   import { diagnosticsText, leadStream, pipelinePhases, specPills, stageTitle, traces, worstHealth } from './studio-telemetry';
   import { api, type App, type QuickSuspendStatus, type SessionStatus, type StreamSession, type StutterStageId } from '../../lib/api';
-  import { confirm, failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed } from '../../lib/feedback.svelte';
   import { duration, ms } from '../../lib/format';
   import { link } from '../../lib/router.svelte';
 
@@ -74,6 +74,9 @@
   let rows = $state<HTMLElement>();
   let detailsOpen = $state(false);
   let quitting = $state(false);
+  let copied = $state(false);
+  let copyTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => () => clearTimeout(copyTimer));
 
   /** Toggles the inline breakdown for a single stream, or opens the first device row's figures. */
   function showDetails() {
@@ -92,7 +95,9 @@
     const text = streams.map((stream) => diagnosticsText(stream, game?.name ?? null)).join('\n\n');
     try {
       await navigator.clipboard.writeText(text);
-      notify('Copied the stream’s figures.', 'ok');
+      copied = true;
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(() => (copied = false), 1500);
     } catch (failure) {
       failed('Copying the figures failed', failure);
     }
@@ -110,7 +115,6 @@
     quitting = true;
     try {
       await api.apps.close();
-      notify(`Quit ${app}.`, 'ok');
       onchange?.();
     } catch (failure) {
       failed('Quitting the game failed', failure);
@@ -156,7 +160,7 @@
 
   <div class="deck">
     <Button icon="info" onclick={showDetails}>Stream details</Button>
-    <Button icon="copy" onclick={copyDiagnostics}>Copy diagnostics</Button>
+    <Button icon={copied ? 'check' : 'copy'} onclick={copyDiagnostics}>{copied ? 'Copied' : 'Copy diagnostics'}</Button>
     {#if single || status?.appRunning}
       <span class="end">
         {#if single}

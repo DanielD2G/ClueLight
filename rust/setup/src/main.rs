@@ -737,7 +737,7 @@ fn run_uninstall(args: &Arguments) -> i32 {
 fn wake_on_lan_notes(install: &std::path::Path, notes: &mut Vec<String>) {
     match wake::apply(install) {
         Ok(changes) if changes.is_empty() => log::line("Wake-on-LAN: already set up"),
-        Ok(changes) => notes.push(format!("Wake-on-LAN is set up: {}.", changes.join("; "))),
+        Ok(changes) => log::line(format!("Wake-on-LAN is set up: {}.", changes.join("; "))),
         Err(error) => notes.push(format!(
             "Wake-on-LAN could not be set up: {error:#}. The Rubylight console can try again."
         )),

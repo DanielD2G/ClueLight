@@ -450,14 +450,16 @@ impl Core {
             self.refresh_at = now + REFRESH;
             let started = Instant::now();
             if let Err(error) = sink.refresh() {
-                session.launch.warnings.event("input_pointer", format!("Pointer refresh failed ({error:#}); pointer updates may be missing. Unlock the desktop or reconnect."), EVENT_PERIOD);
+                tracing::warn!(error = %format!("{error:#}"), "pointer refresh failed");
+                session.launch.warnings.event("input_pointer", format!("Pointer refresh failed; pointer updates may be missing. Unlock the desktop or reconnect."), EVENT_PERIOD);
             }
             refreshed = started.elapsed();
         }
         self.summary.injected += events.len() as u64;
         let started = Instant::now();
         for error in sink.apply(&events) {
-            session.launch.warnings.event("input_injection", format!("Input injection failed ({error:#}); keyboard, mouse or controller actions may be missing. Unlock the desktop and check Windows input permissions."), EVENT_PERIOD);
+            tracing::warn!(error = %format!("{error:#}"), "input injection failed");
+            session.launch.warnings.event("input_injection", format!("Input injection failed; keyboard, mouse or controller actions may be missing. Unlock the desktop and check Windows input permissions."), EVENT_PERIOD);
         }
         let done = Instant::now();
         if done.saturating_duration_since(started) >= SLOW_APPLY {
@@ -494,7 +496,8 @@ impl Core {
         self.stale_watchdog(now);
         if let Some(sink) = &mut self.sink {
             for error in sink.follow_controllers(&self.session, now) {
-                self.session.launch.warnings.event("input_injection", format!("Input injection failed ({error:#}); keyboard, mouse or controller actions may be missing. Unlock the desktop and check Windows input permissions."), EVENT_PERIOD);
+                tracing::warn!(error = %format!("{error:#}"), "input injection failed");
+                self.session.launch.warnings.event("input_injection", format!("Input injection failed; keyboard, mouse or controller actions may be missing. Unlock the desktop and check Windows input permissions."), EVENT_PERIOD);
             }
         }
         let suspended = self.sink.as_ref().is_some_and(|sink| sink.game_suspended());
@@ -525,12 +528,14 @@ impl Core {
         if let Some(sink) = &mut self.sink {
             if suspended {
                 if let Err(error) = sink.flush_suspended() {
-                    self.session.launch.warnings.event("input_repeat", format!("Input release failed ({error:#}); held controls may not update. Unlock the desktop or reconnect."), EVENT_PERIOD);
+                    tracing::warn!(error = %format!("{error:#}"), "input release or repeat failed");
+                    self.session.launch.warnings.event("input_repeat", format!("Input release failed; held controls may not update. Unlock the desktop or reconnect."), EVENT_PERIOD);
                 }
             } else if sink.next_due().is_some_and(|due| now >= due)
                 && let Err(error) = sink.due()
             {
-                self.session.launch.warnings.event("input_repeat", format!("Input release or repeat failed ({error:#}); held controls may not update. Unlock the desktop or reconnect."), EVENT_PERIOD);
+                tracing::warn!(error = %format!("{error:#}"), "input release or repeat failed");
+                self.session.launch.warnings.event("input_repeat", format!("Input release or repeat failed; held controls may not update. Unlock the desktop or reconnect."), EVENT_PERIOD);
             }
         }
         if self.pads.active_mask() != 0 && now >= self.feedback_at {

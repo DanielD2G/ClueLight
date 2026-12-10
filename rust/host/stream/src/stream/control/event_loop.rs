@@ -838,7 +838,8 @@ fn poll_peer(
             i.flush_virtual_left_release().and_then(|()| i.due())
         }
     {
-        s.launch.warnings.event("input_repeat", format!("Input release or repeat failed ({e:#}); held controls may not update. Unlock the desktop or reconnect."), butterpollo_session::session::EVENT_PERIOD);
+        tracing::warn!(error = %format!("{e:#}"), "input release or repeat failed");
+        s.launch.warnings.event("input_repeat", format!("Input release or repeat failed; held controls may not update. Unlock the desktop or reconnect."), butterpollo_session::session::EVENT_PERIOD);
     }
     if poll_feedback
         && let Some(i) = &mut p.injector
@@ -848,7 +849,8 @@ fn poll_peer(
             i.refresh()
         }
     {
-        s.launch.warnings.event("input_pointer", format!("Touch/pen pointer refresh failed ({e:#}); pointer updates may be missing. Unlock the desktop or disable native touch/pen if Windows does not support it."), butterpollo_session::session::EVENT_PERIOD);
+        tracing::warn!(error = %format!("{e:#}"), "touch/pen pointer refresh failed");
+        s.launch.warnings.event("input_pointer", format!("Touch/pen pointer refresh failed; pointer updates may be missing. Unlock the desktop or disable native touch/pen if Windows does not support it."), butterpollo_session::session::EVENT_PERIOD);
     }
     send_pad_feedback(h, host, peer_id, p, &s, poll_feedback, suspended);
     true

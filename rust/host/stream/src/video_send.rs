@@ -274,7 +274,8 @@ impl Sender {
                         );
                         if let Some(error) = dropped? {
                             shared.abandon_whole();
-                            s.launch.warnings.event("network_frame", format!("Encoded video frame dropped ({error:#}); requesting a recovery frame. Lower bitrate or resolution to stay within the packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                            tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
+                            s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within the packet limit."), butterpollo_session::session::EVENT_PERIOD);
                             s.request_host_keyframe();
                             return Ok(packetizer.frame);
                         }
@@ -310,7 +311,8 @@ impl Sender {
                         Ok(())
                     })();
                     if let Err(error) = prepared {
-                        s.launch.warnings.event("network_frame", format!("Encoded video frame dropped ({error:#}); requesting a recovery frame. Lower bitrate or resolution to stay within the packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                        tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
+                        s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within the packet limit."), butterpollo_session::session::EVENT_PERIOD);
                         s.request_host_keyframe();
                         let mut spill = Vec::new();
                         shared.state.lock().unwrap().recycle(blocks, &mut spill);
@@ -360,7 +362,8 @@ impl Sender {
                     });
                     if let Some(error) = dropped? {
                         shared.abandon_whole();
-                        s.launch.warnings.event("network_frame", format!("Encoded video frame dropped ({error:#}); requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                        tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
+                        s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
                         s.request_host_keyframe();
                         return Ok(packetizer.frame);
                     }
@@ -399,7 +402,8 @@ impl Sender {
                     shared.state.lock().unwrap().recycle(unused, &mut spill);
                 }
                 if let Err(error) = prepared {
-                    s.launch.warnings.event("network_frame", format!("Encoded video frame dropped ({error:#}); requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                    tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
+                    s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
                     s.request_host_keyframe();
                     let mut spill = Vec::new();
                     shared.state.lock().unwrap().recycle(blocks, &mut spill);

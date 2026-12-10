@@ -21,7 +21,7 @@
     type GuestReach,
     type GuestsStatus,
   } from '../../lib/api';
-  import { confirm, failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed } from '../../lib/feedback.svelte';
   import { marked, poll } from '../../lib/format';
   import {
     CODECS,
@@ -309,7 +309,6 @@
   async function kick(guest: GuestEntry) {
     try {
       await api.guests.kick(guest.id);
-      notify(`${guest.name} left the stream.`, 'ok');
     } catch (cause) {
       failed(`Removing ${guest.name} failed`, cause);
     }
@@ -329,9 +328,8 @@
     }
     try {
       await api.guests.revoke(invite.id);
-      notify('Link revoked.', 'ok');
     } catch (cause) {
-      failed('Revoking the link failed', cause);
+      failed('Revoking the link failed', cause, 'danger');
     }
     void load();
   }
@@ -362,10 +360,9 @@
         output: roomOutput || undefined,
       });
       roomDialog = false;
-      notify('This PC is open to browser guests.', 'ok');
       await load();
     } catch (cause) {
-      failed('Opening this PC to guests failed', cause);
+      failed('Opening this PC to guests failed', cause, 'danger');
     } finally {
       roomBusy = false;
     }
@@ -376,10 +373,9 @@
     roomBusy = true;
     try {
       await api.guests.stopRoom();
-      notify('Closed guest access for this PC.', 'ok');
       await load();
     } catch (cause) {
-      failed('Closing guest access failed', cause);
+      failed('Closing guest access failed', cause, 'danger');
     } finally {
       roomBusy = false;
     }

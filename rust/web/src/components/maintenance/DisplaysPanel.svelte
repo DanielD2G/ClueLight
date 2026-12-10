@@ -6,7 +6,7 @@
   import LoadState from '../LoadState.svelte';
   import DisplayTopologyCanvas from '../devices/DisplayTopologyCanvas.svelte';
   import { api, type ArrangeDisplayItem, type DisplayDevice, type GoldenStatus } from '../../lib/api';
-  import { confirm, failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed } from '../../lib/feedback.svelte';
   import { reason } from './util';
 
   type Action = 'save' | 'restore' | 'delete' | 'disconnect' | 'reset';
@@ -36,9 +36,8 @@
         await loadDisplays();
       }
       await load();
-      notify('Display arrangement applied.', 'ok');
     } catch (error) {
-      failed('Applying the display arrangement failed', error);
+      failed('Applying the display arrangement failed', error, 'danger');
       throw error;
     }
   }
@@ -52,11 +51,10 @@
     }
   }
 
-  async function run(action: Action, task: () => Promise<unknown>, done: string, failure: string) {
+  async function run(action: Action, task: () => Promise<unknown>, failure: string) {
     running = action;
     try {
       await task();
-      notify(done, 'ok');
     } catch (error) {
       failed(failure, error);
     } finally {
@@ -75,11 +73,11 @@
       }))
     )
       return;
-    await run('save', api.displays.exportGolden, 'Display layout saved.', 'Saving the layout failed');
+    await run('save', api.displays.exportGolden, 'Saving the layout failed');
   }
 
   const restore = () =>
-    run('restore', api.displays.restoreGolden, 'Saved layout restored.', 'Restoring the layout failed');
+    run('restore', api.displays.restoreGolden, 'Restoring the layout failed');
   async function reset() {
     const ok = await confirm({
       title: 'Reset display settings memory?',
@@ -88,7 +86,7 @@
       danger: true,
     });
     if (ok)
-      await run('reset', api.displays.resetPersistence, 'Display settings memory reset.', 'Resetting display settings failed');
+      await run('reset', api.displays.resetPersistence, 'Resetting display settings failed');
   }
 
   async function remove() {
@@ -98,7 +96,7 @@
       confirm: 'Delete',
       danger: true,
     });
-    if (ok) await run('delete', api.displays.deleteGolden, 'Saved layout deleted.', 'Deleting the layout failed');
+    if (ok) await run('delete', api.displays.deleteGolden, 'Deleting the layout failed');
   }
 
   async function disconnect() {
@@ -109,7 +107,7 @@
       danger: true,
     });
     if (ok)
-      await run('disconnect', api.displays.disconnectVirtual, 'Virtual displays disconnected.', 'Disconnecting failed');
+      await run('disconnect', api.displays.disconnectVirtual, 'Disconnecting failed');
   }
 
   onMount(() => {
