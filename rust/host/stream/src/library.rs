@@ -791,7 +791,7 @@ fn app_values(h: &Shared) -> Vec<Value> {
         .read()
         .unwrap()
         .iter()
-        .filter_map(serde_json::to_value)
+        .filter_map(|app| serde_json::to_value(app).ok())
         .collect()
 }
 /// The hour's cover sweep, from the housekeeping tick ([`watch`]): the profile's
@@ -880,16 +880,13 @@ fn referenced_cover_cores(apps: &[Value]) -> HashSet<String> {
         "playnite-icon-path",
     ];
     let mut cores = HashSet::new();
-    let mut add_path = |path: &str| {
-        let base = path.rsplit(['/', '\\']).next().unwrap_or_default();
-        if !base.is_empty() {
-            cores.insert(cover_core(base));
-        }
-    };
     for app in apps {
         for field in COVER_FIELDS {
             if let Some(path) = app[field].as_str() {
-                add_path(path);
+                let base = path.rsplit(['/', '\\']).next().unwrap_or_default();
+                if !base.is_empty() {
+                    cores.insert(cover_core(base));
+                }
             }
         }
         if let Some(uuid) = app["uuid"].as_str().filter(|uuid| !uuid.trim().is_empty()) {

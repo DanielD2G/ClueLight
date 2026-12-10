@@ -1,4 +1,5 @@
 use super::*;
+use rubylight_protocol::clipboard_sync::FileOfferEntry;
 use std::sync::LazyLock;
 
 /// An in-memory clipboard; a write raises its count as Windows does.

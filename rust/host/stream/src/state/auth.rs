@@ -71,7 +71,7 @@ impl Host {
         }
         // The saves' lock order: apps, then the stamp.
         let mut apps = self.apps.write().unwrap();
-        let mut seen = self.apps_stamp.lock().unwrap();
+        let seen = self.apps_stamp.lock().unwrap();
         let read_stamp = file_stamp(&self.apps_path);
         if *seen == read_stamp {
             return;

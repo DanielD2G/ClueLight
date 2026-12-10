@@ -524,7 +524,8 @@ fn a_deleted_apps_covers_go_with_it_and_a_shared_cover_stays() {
 fn tiny_bmp() -> Vec<u8> {
     let mut bmp = vec![0u8; 54 + 4 * 4 * 3];
     bmp[..2].copy_from_slice(b"BM");
-    bmp[2..6].copy_from_slice(&(bmp.len() as u32).to_le_bytes());
+    let len = bmp.len() as u32;
+    bmp[2..6].copy_from_slice(&len.to_le_bytes());
     bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
     bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
     bmp[18..22].copy_from_slice(&4i32.to_le_bytes());

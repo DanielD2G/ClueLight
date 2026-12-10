@@ -321,6 +321,7 @@ fn a_sign_in_set_while_the_host_runs_is_taken_up_and_not_written_back() {
 #[test]
 fn an_unreadable_sign_in_file_is_not_retried_until_it_changes() {
     use super::super::test_support::Fixture;
+    use butterpollo_session::state::write_json;
     let f = Fixture::new();
     let h = &f.host;
     let old = Credentials::new("apollo".into(), "old-password").unwrap();
