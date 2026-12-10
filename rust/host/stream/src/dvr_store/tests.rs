@@ -280,6 +280,7 @@ fn room_making_rechecks_after_eviction_instead_of_trusting_the_plan() {
     let store = DvrStore::default();
     let result = store.make_room(dir, 300, 300, 1_000, &[]);
     let mut permissions = std::fs::metadata(&stuck).unwrap().permissions();
+    #[allow(clippy::permissions_set_readonly_false)]
     permissions.set_readonly(false);
     std::fs::set_permissions(&stuck, permissions).unwrap();
     assert_eq!(result, Err(quota::Refusal::QuotaExceeded));

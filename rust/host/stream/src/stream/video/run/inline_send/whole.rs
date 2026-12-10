@@ -146,7 +146,7 @@ impl InlineSender {
             );
             if let Err(error) = &built {
                 tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
-                ctx.s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within the packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                ctx.s.launch.warnings.event("network_frame", "Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within the packet limit.", butterpollo_session::session::EVENT_PERIOD);
                 ctx.s.request_host_keyframe();
                 drop(built);
                 self.next_wire_frame.set(u64::from(self.packetizer.frame));
@@ -176,7 +176,7 @@ impl InlineSender {
             );
             if let Err(error) = &prepared_blocks {
                 tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
-                ctx.s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                ctx.s.launch.warnings.event("network_frame", "Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit.", butterpollo_session::session::EVENT_PERIOD);
                 ctx.s.request_host_keyframe();
                 drop(prepared_blocks);
                 self.next_wire_frame.set(u64::from(self.packetizer.frame));
@@ -227,7 +227,7 @@ impl InlineSender {
                 Ok(count) => count,
                 Err(error) => {
                     tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
-                    ctx.s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                    ctx.s.launch.warnings.event("network_frame", "Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit.", butterpollo_session::session::EVENT_PERIOD);
                     ctx.s.request_host_keyframe();
                     drop(next_block);
                     self.next_wire_frame.set(u64::from(self.packetizer.frame));

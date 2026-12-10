@@ -1,5 +1,4 @@
 use super::*;
-use rubylight_protocol::clipboard_sync::FileOfferEntry;
 use std::sync::LazyLock;
 
 /// An in-memory clipboard; a write raises its count as Windows does.
@@ -650,7 +649,7 @@ fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
         source: "clipboard".into(),
         total_size: 10,
         expires_in: 3600,
-        files: vec![FileOfferEntry {
+        files: vec![rubylight_protocol::clipboard_sync::FileOfferEntry {
             path: "a.txt".into(),
             size: 10,
             dir: false,

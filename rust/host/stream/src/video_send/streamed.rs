@@ -237,7 +237,7 @@ impl Streams {
                     slices::report_overflow(s, wire_frame, overflow);
                 } else {
                     tracing::warn!(error = %format!("{error:#}"), "encoded video frame dropped; requesting a recovery frame");
-                    s.launch.warnings.event("network_frame", format!("Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit."), butterpollo_session::session::EVENT_PERIOD);
+                    s.launch.warnings.event("network_frame", "Encoded video frame dropped; requesting a recovery frame. Lower bitrate or resolution to stay within Moonlight's packet limit.", butterpollo_session::session::EVENT_PERIOD);
                 }
                 s.request_host_keyframe();
             }

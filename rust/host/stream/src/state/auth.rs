@@ -76,7 +76,7 @@ impl Host {
         if *seen == read_stamp {
             return;
         }
-        let before = seen.clone();
+        let before = *seen;
         // The stamp is not held across the read: a normalization save
         // stamps the file itself, under the same lock.
         drop(seen);

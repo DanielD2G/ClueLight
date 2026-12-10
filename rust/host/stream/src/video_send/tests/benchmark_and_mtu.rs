@@ -263,7 +263,7 @@ fn a_tunnelled_peers_packet_size_is_capped_to_fit_the_outer_wire() {
     assert_eq!(tunnel_capped_packet_size(1392, true, lan), 1392);
     assert_eq!(tunnel_capped_packet_size(8192, true, lan), 8192);
     // The capped encrypted datagram plus sealing and outer headers fits 1400.
-    assert!(1280 + 16 + 32 + 40 + 28 <= 1400);
+    assert!(tunnel_capped_packet_size(1392, true, tunnel) + 16 + 32 + 40 + 28 <= 1400);
 }
 
 #[test]

@@ -138,7 +138,7 @@ impl DroppedFrames {
         match result {
             Ok(packets) => Some(packets),
             Err(error) => {
-                warnings.event("pyrowave_frame", format!("PyroWave frame dropped; the client may hold the previous picture. Lower bitrate or resolution to stay within Moonlight's packet limit, or use HEVC/AV1."), butterpollo_session::session::EVENT_PERIOD);
+                warnings.event("pyrowave_frame", "PyroWave frame dropped; the client may hold the previous picture. Lower bitrate or resolution to stay within Moonlight's packet limit, or use HEVC/AV1.", butterpollo_session::session::EVENT_PERIOD);
                 self.unreported += 1;
                 if self
                     .reported

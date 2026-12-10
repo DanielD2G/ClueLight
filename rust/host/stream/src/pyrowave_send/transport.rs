@@ -324,11 +324,11 @@ impl SendBuffer {
         // Another session's sender may already have raised this shared
         // socket to (or past) `size`: grow-only means adopt that size here
         // instead of setting a smaller one back under it, frame after frame.
-        if let Ok(kernel) = socket2::SockRef::from(socket).send_buffer_size() {
-            if kernel >= size {
-                self.size = kernel;
-                return;
-            }
+        if let Ok(kernel) = socket2::SockRef::from(socket).send_buffer_size()
+            && kernel >= size
+        {
+            self.size = kernel;
+            return;
         }
         // Record the size only once the kernel took it: recording first would make a
         // failed resize look applied and never retry at this pace.

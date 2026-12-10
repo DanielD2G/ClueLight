@@ -513,7 +513,7 @@ impl Page {
         // the preset row and the text-size scale read from here, so a saved
         // change shows from the next draw.
         let effective = crate::stream::effective_config(h, &s.launch).ok();
-        let scale = effective.as_ref().and_then(|config| text_scale(config));
+        let scale = effective.as_ref().and_then(text_scale);
         match Layout::for_stream_with_scale(mode.width, mode.height, scale) {
             Ok(layout) => Some(Self {
                 snap: snapshot(h, s, items::ITEMS, locale, cache, effective.as_ref()),
@@ -885,11 +885,10 @@ fn snapshot(
     let radeon = device
         .as_ref()
         .filter(|device| session_actions::require_view_or_launch(device).is_ok())
-        .map(|_| {
+        .and_then(|_| {
             let (view, _) = crate::radeon_session::current_view(h);
             radeon_page(h, s, &view)
-        })
-        .flatten();
+        });
     Snapshot {
         status: ascii_name(&format!(
             "{} {} {} Mb/s",
