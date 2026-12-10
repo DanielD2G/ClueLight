@@ -245,6 +245,19 @@ fn the_hundred_millisecond_cap_reports_the_frames_it_drops() {
     }
 }
 #[test]
+fn the_cap_fades_in_at_the_trim_boundary_like_bound() {
+    let mut r = Resampler::new(48000, 2).unwrap();
+    let cap = 4800usize;
+    let batch = vec![1.0f32; (cap + 600) * 2];
+    assert_eq!(r.push_slice_clamped(&batch), 600);
+    let out = r.read(200).unwrap();
+    // The cap dropped 10 ms and faded the kept audio back in over 2 ms.
+    assert_eq!(out[0], 0.0);
+    assert!(out[2] > 0.0 && out[2] < 1.0, "second frame faded in: {}", out[2]);
+    assert_eq!(out[2 * 96], 1.0, "past the 2 ms fade the level is whole");
+    assert!(out[2..2 * 96].iter().all(|&v| (0.0..=1.0).contains(&v)));
+}
+#[test]
 fn host_audio_loss_counts_only_skips_a_late_read_explains() {
     let ms = Duration::from_millis;
     let buffer = ms(22);

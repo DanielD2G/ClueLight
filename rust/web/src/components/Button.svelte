@@ -13,6 +13,8 @@
     busy = false,
     pressed,
     title,
+    expanded,
+    controls,
     onclick,
     children,
   }: {
@@ -25,6 +27,10 @@
     busy?: boolean;
     pressed?: boolean;
     title?: string;
+    /** For a button that opens or closes a region (aria-expanded). */
+    expanded?: boolean;
+    /** Id of the region `expanded` controls (aria-controls). */
+    controls?: string;
     onclick?: (event: MouseEvent) => void;
     children?: Snippet;
   } = $props();
@@ -36,7 +42,7 @@
     {@render children?.()}
   </a>
 {:else}
-  <button class="button {variant} {size}" {type} {title} disabled={disabled || busy} aria-busy={busy} aria-pressed={pressed} {onclick}>
+  <button class="button {variant} {size}" {type} {title} disabled={disabled || busy} aria-busy={busy} aria-pressed={pressed} aria-expanded={expanded} aria-controls={controls} {onclick}>
     {#if busy}<span class="spinner" aria-hidden="true"></span>{:else if icon}<Icon
         name={icon}
         size={size === 'sm' ? 15 : 17}

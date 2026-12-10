@@ -7,6 +7,14 @@ use super::theme_70::{
     STAGE, TRACK,
 };
 
+/// The last panel shell computed on this thread, keyed by size and radius:
+/// the shell is the same for every page at one layout, and computing it is
+/// a hypot per pixel.
+thread_local! {
+    static SHELL_CACHE: std::cell::RefCell<Option<(u32, u32, u32, Vec<u8>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// An RGBA8 image, drawn back to front.
 pub(super) struct Canvas {
     pub width: u32,
@@ -48,6 +56,18 @@ impl Canvas {
     /// 1-px frame with an `EDGE_TOP` specular top rim, and premultiplied smooth
     /// corner alpha outside `radius`).
     pub fn panel_shell(&mut self, radius: f32) {
+        let key = (self.width, self.height, radius.to_bits());
+        let cached = SHELL_CACHE.with(|cache| {
+            cache
+                .borrow()
+                .as_ref()
+                .filter(|(width, height, bits, _)| (*width, *height, *bits) == key)
+                .map(|(_, _, _, rgba)| rgba.clone())
+        });
+        if let Some(rgba) = cached.filter(|rgba| rgba.len() == self.rgba.len()) {
+            self.rgba.copy_from_slice(&rgba);
+            return;
+        }
         let [w, h] = [self.width as f32, self.height as f32];
         let r = radius.min(w / 2.).min(h / 2.);
         let (cx, cy) = (w / 2., h / 2.);
@@ -74,6 +94,9 @@ impl Canvas {
                 self.rgba[at + 3] = (255. * cov_outer).round() as u8;
             }
         }
+        SHELL_CACHE.with(|cache| {
+            *cache.borrow_mut() = Some((key.0, key.1, key.2, self.rgba.clone()));
+        });
     }
     /// Mixes `colour` over pixel (`x`, `y`) by `coverage` (0 to 1).
     pub fn blend(&mut self, x: i64, y: i64, colour: Rgb, coverage: f32) {
@@ -276,6 +299,21 @@ pub(super) fn keycap(canvas: &mut Canvas, [x, y, w, h]: [f32; 4], u: f32) {
         (radius - 1.).max(2.),
         CARD,
     );
+}
+
+/// The pointer drawn where the relative mouse sits over the open menu:
+/// a white diamond with a ruby core, readable on the obsidian shell.
+pub(super) fn cursor(canvas: &mut Canvas, [cx, cy]: [f32; 2], s: f32) {
+    let diamond = |half: f32| {
+        [
+            [cx, cy - half],
+            [cx + half, cy],
+            [cx, cy + half],
+            [cx - half, cy],
+        ]
+    };
+    canvas.polygon(&diamond(s), FOCUS_INK);
+    canvas.polygon(&diamond(s * 0.55), BRAND);
 }
 
 /// The colour of a label and of a value on a row of `tone`.

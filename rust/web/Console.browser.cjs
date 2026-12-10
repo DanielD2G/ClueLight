@@ -141,7 +141,7 @@ test('hardware metrics stay off until enabled and save the interval and selectio
   const consoleErrors = [];
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) consoleErrors.push(message.text()); });
   await page.goto(base + '/settings/pc');
-  assert.equal(await page.title(), 'Rubylight');
+  assert.equal(await page.title(), 'All settings · Rubylight');
   const enabled = page.getByRole('switch', { name: /^Send hardware metrics to client/ });
   await enabled.waitFor();
   assert.equal(await enabled.isChecked(), false);

@@ -227,6 +227,9 @@ struct Bridge {
     bitrate_adaptation: AtomicBool,
     /// Whether this stream may omit the OS pointer from video and send cursor shapes/positions.
     cursor_shape_offered: AtomicBool,
+    /// The guests of this stream, whose smallest BWE estimate caps the shared encode beside
+    /// this transport's own estimate. None in tests that never attach it.
+    guests: Mutex<Option<Arc<crate::guests::Guests>>>,
     events: UnboundedSender<Event>,
     /// The session's input worker, attached before the transport starts so no frame the client
     /// sends early is lost.
@@ -241,9 +244,22 @@ impl Bridge {
             connected: AtomicBool::new(false),
             bitrate_adaptation: AtomicBool::new(true),
             cursor_shape_offered: AtomicBool::new(false),
+            guests: Mutex::new(None),
             events,
             input: Mutex::new(None),
         })
+    }
+
+    fn attach_guests(&self, guests: Arc<crate::guests::Guests>) {
+        *self.guests.lock().unwrap() = Some(guests);
+    }
+
+    fn guest_min_bwe(&self) -> Option<u32> {
+        self.guests
+            .lock()
+            .unwrap()
+            .as_ref()
+            .and_then(|guests| guests.min_guest_bwe())
     }
 
     fn set_bitrate_adaptation(&self, enabled: bool) {
@@ -327,6 +343,11 @@ impl Bridge {
                 if !self.bitrate_adaptation.load(Ordering::Acquire) {
                     return;
                 }
+                // Guests forward the same encode: the smallest guest estimate caps it beside
+                // this transport's own, so the owner's good link never drowns a guest's poor one.
+                let target_kbps = self
+                    .guest_min_bwe()
+                    .map_or(target_kbps, |min| min.min(target_kbps));
                 if let Some(session) = self.session()
                     && let Some((previous, capped)) = session.apply_webrtc_bwe_bitrate(target_kbps)
                 {

@@ -154,15 +154,40 @@ pub fn set_render_adapter(owner: u32, luid_low: u32, luid_high: i32) -> NTSTATUS
         );
         return crate::STATUS_ACCESS_DENIED;
     }
-    *crate::registry::lock(&RENDER_PIN) = Some((packed, owner));
     let in_args = iddcx::IDARG_IN_ADAPTERSETRENDERADAPTER {
         PreferredRenderAdapter: wdk_sys::LUID {
             LowPart: luid_low,
             HighPart: luid_high,
         },
     };
-    dbglog!("[rlvd] set_render_adapter -> {luid_high:08x}:{luid_low:08x}");
     // SAFETY: `adapter` is the stashed adapter; `in_args` is a local read synchronously.
-    unsafe { wdk_iddcx::IddCxAdapterSetRenderAdapter(adapter, &in_args) };
-    STATUS_SUCCESS
+    let st = unsafe { wdk_iddcx::IddCxAdapterSetRenderAdapter(adapter, &in_args) };
+    dbglog!(
+        "[rlvd] set_render_adapter {luid_high:08x}:{luid_low:08x} -> {st:#x}"
+    );
+    // Record the pin only once IddCx accepted it: a pin stored before a
+    // failed DDI would refuse every other owner's GPU while pinning nothing,
+    // and reporting success would hide the failure from the host.
+    if record_pin_on_success(st) {
+        *crate::registry::lock(&RENDER_PIN) = Some((packed, owner));
+    }
+    st
+}
+
+/// Whether a [`set_render_adapter`] DDI result means the pin took.
+fn record_pin_on_success(status: NTSTATUS) -> bool {
+    status >= 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_pin_is_neither_recorded_nor_reported_as_success() {
+        assert!(record_pin_on_success(STATUS_SUCCESS));
+        assert!(!record_pin_on_success(crate::STATUS_ACCESS_DENIED));
+        assert!(!record_pin_on_success(crate::STATUS_DEVICE_BUSY));
+        assert!(!record_pin_on_success(-1));
+    }
 }

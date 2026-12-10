@@ -198,6 +198,15 @@ async fn guard(State(h): State<Shared>, request: Request, next: Next) -> Respons
             "checking an arbitrary path needs a signed-in console session",
         );
     }
+    // Enrolling a device needs the signed-in console session, never a scoped
+    // token: a leaked automation token must not mint a paired device by asking
+    // for a PIN, a one-time PIN or a pairing QR.
+    if api_token && method == Method::POST && tokens::SESSION_ONLY.contains(&path) {
+        return error(
+            StatusCode::FORBIDDEN,
+            "enrolling a device needs a signed-in console session",
+        );
+    }
     // The first password is set from a browser on this PC. A reverse proxy or tunnel on this PC
     // connects from here too, for a browser anywhere, so its headers count
     // (`browser_on_this_pc`); its users set the first password with `--creds`.
@@ -254,8 +263,12 @@ async fn guard(State(h): State<Shared>, request: Request, next: Next) -> Respons
                 .get("X-CSRF-Token")
                 .and_then(|v| v.to_str().ok())
                 .unwrap_or("");
-            if expected.is_some_and(|expected| !crypto::equal(expected.as_bytes(), got.as_bytes()))
-            {
+            // Fail closed: without the anonymous cookie `/api/csrf-token` set there
+            // is nothing to compare against, and a cross-site form arrives with
+            // neither cookie nor header, so it must not pass by omission.
+            if expected.as_deref().is_none_or(|expected| {
+                expected.is_empty() || !crypto::equal(expected.as_bytes(), got.as_bytes())
+            }) {
                 return error(StatusCode::BAD_REQUEST, "CSRF token required");
             }
         }
@@ -542,7 +555,9 @@ pub(crate) async fn api(
             ("DELETE", p) if p.starts_with("/api/auth/sessions/") => {
                 auth::delete_session(&h, &p[19..])?
             }
-            ("GET", "/api/token/routes") => json!({"status":true,"routes":token_catalog()}),
+            ("GET", "/api/token/routes") => {
+                json!({"status":true,"routes":token_catalog(),"session_only":tokens::SESSION_ONLY})
+            }
             ("GET", "/api/tokens") => tokens::list(&h)?,
             ("POST", "/api/token") => tokens::issue(&h, &data)?,
             ("DELETE", p) if p.starts_with("/api/token/") => tokens::revoke(&h, &p[11..])?,

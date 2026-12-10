@@ -1,7 +1,7 @@
 // The Stream page's protocol v2 client: H.264, HEVC or AV1 and stereo Opus from the host's offer,
 // keyboard and mouse on the `input` channel. Ported from rust/tests/webrtc_client/client.js;
 // surround, HDR and gamepads come later (docs/webrtc.md, "Stream in the console").
-import { Held, INPUT_LABEL, INPUT_OPTIONS, type InputMessage } from './input';
+import { Held, INPUT_LABEL, INPUT_OPTIONS, MoveQueue, type InputMessage } from './input';
 import { consoleFailure, offeredAddress, watchConnection } from './reach';
 import { Signalling, SignallingError, signalUrl, type Message } from './signalling';
 
@@ -37,10 +37,39 @@ export type Capabilities = {
   };
 };
 
-/** The codecs this browser can receive over WebRTC, in the page's order. */
+/**
+ * The codecs this browser can receive over WebRTC, in the page's order. A browser without
+ * `getCapabilities` gets H.264 assumed: the offer/answer negotiation, not an empty list, is
+ * what settles it, so such a browser reaches the host instead of a dead end. Where the
+ * browser does list profiles, an entry counts only when its `sdpFmtpLine` profile is one the
+ * host's strict answer accepts (H.264 `42e0…`; HEVC profile-id 1 or 2): a mimeType alone
+ * would offer a codec this page then cannot answer for.
+ */
 export function receivableCodecs(capabilities: RTCRtpCapabilities | null | undefined): Codec[] {
-  const types = new Set(capabilities?.codecs.map((c) => c.mimeType.toLowerCase()) ?? []);
-  return CODECS.filter((c) => types.has(c.mimeType)).map((c) => c.id);
+  if (!capabilities) return ['h264'];
+  const codecs = capabilities.codecs ?? [];
+  const supported = (mimeType: string, profileOk?: (fmtp: string) => boolean) =>
+    codecs.some((c) => {
+      if (c.mimeType.toLowerCase() !== mimeType) return false;
+      const fmtp = (c as { sdpFmtpLine?: string }).sdpFmtpLine?.toLowerCase();
+      return !fmtp || !profileOk || profileOk(fmtp);
+    });
+  return CODECS.filter((c) =>
+    supported(
+      c.mimeType,
+      c.id === 'h264'
+        ? (fmtp) => {
+            const match = /profile-level-id=([0-9a-f]{6})/.exec(fmtp);
+            return !match || match[1]!.startsWith('42e0');
+          }
+        : c.id === 'hevc'
+          ? (fmtp) => {
+              const match = /profile-id=(\d+)/.exec(fmtp);
+              return !match || match[1] === '1' || match[1] === '2';
+            }
+          : undefined,
+    ),
+  ).map((c) => c.id);
 }
 
 /**
@@ -172,6 +201,11 @@ export class ConsoleStream {
   protected control: RTCDataChannel | null = null;
   private cursorRequested: { enabled: boolean; wantPosition: boolean } | null = null;
   private held = new Held();
+  /** Motion coalescing/backpressure, so a flood of pointermoves cannot queue seconds behind. */
+  private moves = new MoveQueue(
+    (message) => this.sendNow(message),
+    () => this.input?.bufferedAmount ?? 0,
+  );
   private stopListening: (() => void) | null = null;
   /** Rejects the start in progress. */
   private abort: ((error: Error) => void) | null = null;
@@ -328,6 +362,10 @@ export class ConsoleStream {
           this.end(`The host ended the stream${text}.`, false);
         } else if (message.state === 'idle' && this.input) this.end(`The stream ended${text}.`, false);
         else status(`Host: ${String(message.state)}${text}`);
+      } else if (message.type === 'candidate' && this.pc && this.sessionId !== null && message.sessionId === this.sessionId && typeof message.candidate === 'string') {
+        // The host trickles almost never (its candidates ride in the offer), but a candidate
+        // on a restarted pair is accepted the same way.
+        void this.pc.addIceCandidate({ candidate: message.candidate, sdpMid: typeof message.mid === 'string' ? message.mid : '0' }).catch(() => {});
       } else if (message.type === 'offer' && this.pc && this.sessionId !== null && message.sessionId === this.sessionId && typeof message.sdp === 'string') {
         void this.renegotiate(this.pc, this.sessionId, message.sdp);
       }
@@ -339,6 +377,19 @@ export class ConsoleStream {
     const sessionId = offer.sessionId;
     const pc = (this.pc = new RTCPeerConnection({ iceServers: [] }));
     this.opened(pc);
+    // Trickle ICE: the host gathers candidates for dual-stack and roaming paths and takes
+    // ours the same way (`Command::Candidate` in the session actor). Candidates found before
+    // the answer are buffered host-side; these keep flowing over the socket as they appear,
+    // including across an ICE restart on this same peer connection.
+    pc.onicecandidate = (event) => {
+      const candidate = event.candidate;
+      if (!candidate || this.sig.closed) return;
+      try {
+        this.sig.send('candidate', { sessionId, candidate: candidate.candidate, mid: candidate.sdpMid ?? '0' });
+      } catch {
+        // The socket closed as the candidate appeared; the connection watch says why.
+      }
+    };
     pc.ontrack = (event) => {
       noPlayoutDelay(event.receiver);
       media.addTrack(event.track);
@@ -381,9 +432,14 @@ export class ConsoleStream {
     return (await this.pc?.getStats()) ?? null;
   }
 
-  /** Sends one input message; dropped when no stream runs. */
+  /** Sends one input message; dropped when no stream runs. Motion is coalesced per frame. */
   send(message: InputMessage | null) {
     if (!message || this.input?.readyState !== 'open') return;
+    this.moves.push(message);
+  }
+
+  private sendNow(message: InputMessage) {
+    if (this.input?.readyState !== 'open') return;
     this.held.track(message);
     this.input.send(JSON.stringify(message));
   }
@@ -455,7 +511,17 @@ export class ConsoleStream {
         }
       } catch (error) {
         if (this.pc === pc && !this.sig.closed) {
+          // A restart the browser cannot answer leaves a dead peer connection: say so where
+          // the host log reads it, then end the stream so the page rejoins instead of
+          // showing a frozen picture over a connection that will never come back.
+          const detail = error instanceof Error ? error.message : String(error);
           console.warn('WebRTC ICE restart renegotiation failed:', error);
+          try {
+            this.sig.send('client-log', { lines: [`ICE restart renegotiation failed: ${detail}`] });
+          } catch {
+            // The socket closed as the failure surfaced.
+          }
+          this.end('The connection to the host could not be restored (its ICE restart answer failed). Start the stream again.', true);
         }
       }
     });
@@ -466,6 +532,7 @@ export class ConsoleStream {
   private teardown() {
     this.run = null;
     this.sessionId = null;
+    this.moves.clear();
     this.renegotiating = Promise.resolve();
     this.stopListening?.();
     this.stopListening = null;

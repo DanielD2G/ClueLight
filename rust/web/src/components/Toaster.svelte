@@ -1,11 +1,20 @@
 <script lang="ts">
-  import { dismiss, toasts } from '../lib/feedback.svelte';
+  import { dismiss, pauseToast, resumeToast, toasts } from '../lib/feedback.svelte';
   import Icon from './Icon.svelte';
 </script>
 
-<div class="toasts" role="status" aria-live="polite">
+<div class="toasts">
   {#each toasts as toast (toast.id)}
-    <div class="toast {toast.tone}">
+    <!-- Danger is assertive and never times out; the rest announce politely and pause while read. -->
+    <div
+      class="toast {toast.tone}"
+      role={toast.tone === 'danger' ? 'alert' : 'status'}
+      aria-live={toast.tone === 'danger' ? undefined : 'polite'}
+      onpointerenter={() => pauseToast(toast.id)}
+      onpointerleave={() => resumeToast(toast.id)}
+      onfocusin={() => pauseToast(toast.id)}
+      onfocusout={() => resumeToast(toast.id)}
+    >
       <span>{toast.message}</span>
       <button aria-label="Dismiss" onclick={() => dismiss(toast.id)}><Icon name="x" size={14} /></button>
     </div>

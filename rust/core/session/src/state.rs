@@ -172,9 +172,56 @@ impl PairedSnapshot {
         self.state.write_in_order(path, self.revision)
     }
 }
+/// The paired-state document at `path`, recovering from a corrupt one the
+/// way the desktop store recovers (`config/store.rs`): a file that is not
+/// JSON at all (a hand edit or a truncation; atomic writes cannot tear one)
+/// is renamed to `<path>.bad.<unix-seconds>`, a loud startup error names the
+/// file and its backup, and the host starts with no paired devices instead
+/// of not starting. The backup keeps every pairing for manual recovery.
+/// Unreadable files and parseable-but-wrong documents stay errors, as do
+/// credentials (`Credentials::load` keeps `load_json` strict: silently
+/// resetting the console sign-in would lock its owner out).
+fn load_paired_document(path: &Path, default: Value) -> Result<Value> {
+    match load_json(path, default.clone()) {
+        Ok(document) => Ok(document),
+        Err(error) => {
+            let bytes = std::fs::read(path)
+                .with_context(|| format!("reading paired state {}", path.display()))?;
+            let Some(json) = json_bytes(&bytes) else {
+                return Ok(default);
+            };
+            if serde_json::from_slice::<Value>(json).is_ok() {
+                return Err(error);
+            }
+            let seconds = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let backup = path.with_file_name(format!("{name}.bad.{seconds}"));
+            if std::fs::rename(path, &backup).is_err() {
+                std::fs::copy(path, &backup).with_context(|| {
+                    format!(
+                        "paired state {} is corrupt and could not be kept as {}",
+                        path.display(),
+                        backup.display()
+                    )
+                })?;
+            }
+            tracing::error!(
+                path = %path.display(),
+                backup = %backup.display(),
+                error = %format!("{error:#}"),
+                "paired state is corrupt: moved aside, starting with no paired devices; restore the backup file or re-pair devices"
+            );
+            Ok(default)
+        }
+    }
+}
+
 impl PairedState {
     pub fn load(path: &Path) -> Result<Self> {
-        let mut document = load_json(
+        let mut document = load_paired_document(
             path,
             json!({"root":{"uniqueid":uuid::Uuid::new_v4().to_string(),"named_devices":[]}}),
         )?;

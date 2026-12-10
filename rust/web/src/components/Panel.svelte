@@ -10,7 +10,7 @@
     actions,
     flush = false,
     collapsible = false,
-    open = false,
+    open = $bindable(false),
     level = 2,
     id,
     children,
@@ -36,7 +36,7 @@
 </script>
 
 {#if collapsible}
-  <Disclosure title={title ?? ''} {description} {meta} {facts} {open} {level} {flush} {id}>{@render children()}</Disclosure>
+  <Disclosure title={title ?? ''} {description} {meta} {facts} bind:open {level} {flush} {id}>{@render children()}</Disclosure>
 {:else}
   <section class="panel" {id}>
     {#if title || actions}

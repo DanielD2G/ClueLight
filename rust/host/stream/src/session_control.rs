@@ -51,6 +51,14 @@ const LAUNCH_NAME_WAIT: Duration = Duration::from_millis(250);
 /// How long `Host::stop_launch` waits for a stopped launch to let go of the lock: the undo
 /// commands of its finished preparation commands run first.
 const LAUNCH_STOP_WAIT: Duration = Duration::from_secs(30);
+/// How long a stream teardown may run before [`Host::session_tick`] reaps
+/// it: far longer than any healthy teardown (the launch waits are
+/// seconds), short enough that a wedged one does not block launches with
+/// 503 STILL_CLOSING for the host's whole uptime. Reaping forgets the
+/// registry entry and stops the app it streamed; the supervisor's
+/// journal-heartbeat watchdog (service crate) remains the backstop for a
+/// teardown wedged so hard the tick itself stops running.
+const TEARDOWN_MAX_AGE: Duration = Duration::from_secs(60);
 fn teardown_wait() -> Duration {
     #[cfg(test)]
     if let Some(wait) = TEARDOWN_WAIT_OVERRIDE.get() {
@@ -276,18 +284,22 @@ impl Host {
             control.machine.state(),
             State::Idle | State::Streaming | State::Suspended
         );
-        let present = || Self::devices_present(&facts, &control.machine);
-        let mut seen = None;
+        let settled_present = settled.then(|| Self::devices_present(&facts, &control.machine));
+        // The syncs below restore files (Radeon settings, game files):
+        // they must not run under the session lock, or a slow file would
+        // hold every session action behind it. Decide presence here, then
+        // let the session lock go before syncing.
+        drop(control);
         self.radeon.sync(
             || locked(&self.sessions).launching_devices(),
-            || settled.then(|| seen.get_or_insert_with(present).clone()),
+            || settled_present.clone(),
         );
-        self.game_files.sync(&self.directory, || {
-            settled.then(|| seen.get_or_insert_with(present).clone())
-        });
-        if settled && self.notes.has_profile() {
-            let present = seen.unwrap_or_else(present);
-            self.notes.settle(&present);
+        self.game_files
+            .sync(&self.directory, || settled_present.clone());
+        if let Some(present) = &settled_present
+            && self.notes.has_profile()
+        {
+            self.notes.settle(present);
         }
         result
     }
@@ -330,7 +342,14 @@ impl Host {
         } else {
             config.display_disconnect_delay(lease.exclusive_layout())
         };
-        delay.map(|delay| delay.as_millis() as u64)
+        // Clamp before the cast: a hand-edited profile can carry a delay
+        // whose milliseconds overflow u64 (`as_millis` cast wraps).
+        delay.map(|delay| {
+            delay
+                .as_millis()
+                .min(u128::from(butterpollo_session::session_state::MAX_GRACE_MS))
+                as u64
+        })
     }
 
     /// The session as the native API shows it.
@@ -367,6 +386,18 @@ impl Host {
     /// tick.
     pub fn session_tick(&self) {
         self.with_session(|_, _, _| ());
+        // A teardown that outlives TEARDOWN_MAX_AGE is wedged: forget its
+        // registry entry (its stream thread's own removal then no-ops)
+        // and stop the app it streamed, so later launches are not blocked
+        // forever. The session machine settles when the wedged teardown's
+        // guard eventually drops; a launch can take over meanwhile.
+        let stuck = locked(&self.sessions).reap_stuck_teardown(
+            TEARDOWN_MAX_AGE,
+            std::time::Instant::now(),
+        );
+        if !stuck.is_empty() {
+            self.stop_app(crate::state::AppStop::TeardownWedged);
+        }
         crate::quick_suspend::tick(self);
         // Each running stream's frame rate, for the Sessions page's p95 figure.
         let now = std::time::Instant::now();

@@ -275,7 +275,7 @@ impl Topology {
         self.refresh_in(&self.basic_monitors(), id)
     }
     /// [`Self::refresh`] among monitors already listed, which cost a DXGI enumeration.
-    fn refresh_in(
+    pub(super) fn refresh_in(
         &self,
         monitors: &[Monitor],
         id: &str,

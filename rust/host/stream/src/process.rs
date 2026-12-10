@@ -197,15 +197,16 @@ impl RunningApp {
     }
     /// The console put swap `id`'s files back while its adopted game still runs: the swap is
     /// gone from the journal, so stopping the app must not try to finish it again.
-    pub(crate) fn released_settings(&mut self, id: &str) {
-        if self
-            .settings_swap
-            .as_ref()
-            .is_some_and(|swap| swap.id() == id)
-            && let Some(swap) = self.settings_swap.take()
-        {
-            swap.released();
+    /// The swap taken out and marked released, for the caller to drop after the
+    /// locks it held (the `current_app` lock above all) have gone.
+    pub(crate) fn released_settings(&mut self, id: &str) -> Option<crate::game_settings::Swap> {
+        let mut swap = self.settings_swap.take()?;
+        if swap.id() != id {
+            self.settings_swap = Some(swap);
+            return None;
         }
+        swap.released();
+        Some(swap)
     }
     /// Whether the app is the desktop: it starts nothing, so every stream of it
     /// shows its own display.

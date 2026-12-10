@@ -4,6 +4,13 @@ use butterpollo_session::state;
 use butterpollo_stream::state::Shared;
 use serde_json::{Value, json};
 
+/// Endpoints a scoped API token may never use: each enrolls a device (a PIN, a
+/// one-time PIN or a pairing QR hands out a new pairing), so each needs the
+/// signed-in console session, not an automation token. The guard in `web.rs`
+/// refuses these for `api_token` callers, and `/api/token/routes` reports this
+/// list so the console can label the scopes.
+pub(super) const SESSION_ONLY: [&str; 3] = ["/api/pin", "/api/otp", "/api/pairing/qr"];
+
 pub(super) fn catalog() -> Vec<auth::Scope> {
     [
         ("/api/config", &["GET", "POST", "PATCH"][..]),

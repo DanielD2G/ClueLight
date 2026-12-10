@@ -260,7 +260,17 @@ impl State {
         let status = app.status();
         self.icon.hIcon = self.icons.get(status);
         let tip = tooltip_text(app.summary.as_deref(), status, app.app.as_deref());
-        let tip: Vec<u16> = tip.encode_utf16().take(127).collect();
+        // Cut at a character boundary: 127 UTF-16 units, never half of a
+        // surrogate pair.
+        let mut tip_units = 0usize;
+        let tip: String = tip
+            .chars()
+            .take_while(|c| {
+                tip_units += c.len_utf16();
+                tip_units <= 127
+            })
+            .collect();
+        let tip: Vec<u16> = tip.encode_utf16().collect();
         self.icon.szTip = [0; 128];
         self.icon.szTip[..tip.len()].copy_from_slice(&tip);
     }
@@ -352,6 +362,60 @@ fn repaint() {
         }
     }
 }
+/// The label with its mnemonic underlined: a fixed item's letter is
+/// escaped first (an interpolated `&` in an app name stays literal), then
+/// `&` goes before the action's letter. Bitrate entries get none.
+fn with_mnemonic(label: &str, action: Action) -> String {
+    let escaped: Vec<char> = label.replace('&', "&&").chars().collect();
+    let key = match action {
+        Action::Open => 'O',
+        Action::PairDevice => 'P',
+        Action::EnterPin => 'E',
+        Action::StopSessions => 'S',
+        Action::QuitApp => 'Q',
+        Action::CheckUpdates => 'C',
+        Action::BackupSettings => 'B',
+        Action::RestoreSettings => 'R',
+        Action::Restart => 'e',
+        Action::Quit => 'Q',
+        _ => return escaped.into_iter().collect(),
+    };
+    let mut escaped = escaped;
+    if let Some(at) = escaped.iter().position(|c| c.eq_ignore_ascii_case(&key)) {
+        escaped.insert(at, '&');
+    }
+    escaped.into_iter().collect()
+}
+
+/// Ask before a destructive tray action runs. The default button is No
+/// (and focused), so an accidental Enter says no. False for the rest.
+fn confirm_destructive(action: Action) -> bool {
+    let text: String = match action {
+        Action::StopSessions => "Stop all streams and restore the displays?".to_owned(),
+        Action::QuitApp => {
+            let app = APP.lock().unwrap();
+            match app.app.as_deref() {
+                Some(app) => format!("Quit {app}?"),
+                None => "Quit the running app?".to_owned(),
+            }
+        }
+        Action::Restart => "Restart Rubylight? Running streams will end.".to_owned(),
+        Action::Quit => "Quit Rubylight? Running streams will end.".to_owned(),
+        _ => return true,
+    };
+    let text: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+    // SAFETY: both strings are NUL-terminated and live through the modal call.
+    let choice = unsafe {
+        MessageBoxW(
+            None,
+            PCWSTR(text.as_ptr()),
+            w!("Rubylight"),
+            MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2,
+        )
+    };
+    choice == IDYES
+}
+
 /// Populate a Win32 popup menu (including checked entries and nested submenus),
 /// recording each enabled entry's [`Action`] at `command_id - 1`.
 unsafe fn populate_menu(menu: HMENU, items: &[Item], actions: &mut Vec<Action>) {
@@ -390,7 +454,7 @@ unsafe fn populate_menu(menu: HMENU, items: &[Item], actions: &mut Vec<Action>) 
                     } else {
                         0
                     };
-                    let label: Vec<u16> = status::menu_label(label)
+                    let label: Vec<u16> = with_mnemonic(label, *action)
                         .encode_utf16()
                         .chain(Some(0))
                         .collect();
@@ -415,6 +479,72 @@ unsafe fn populate_menu(menu: HMENU, items: &[Item], actions: &mut Vec<Action>) 
     }
 }
 
+/// Show the tray menu at `point` and send the chosen action, after its
+/// confirmation when destructive. `state` is the window's live State.
+unsafe fn show_context_menu(hwnd: HWND, state: *mut State, point: POINT) {
+    // SAFETY: the caller passes the tray window and its State.
+    unsafe {
+        enable_dark_menus(true);
+        let hide_controls = (*state).hide_controls;
+        if let Ok(menu) = CreatePopupMenu() {
+            let items = {
+                let app = APP.lock().unwrap();
+                status::menu_with_bitrate(
+                    app.status(),
+                    app.app.as_deref(),
+                    hide_controls,
+                    app.bitrate,
+                )
+            };
+            let mut actions = Vec::new();
+            populate_menu(menu, &items, &mut actions);
+            // These calls can re-enter `window`; keep only copied values
+            // and the raw state pointer across them.
+            let _ = SetForegroundWindow(hwnd);
+            let id = TrackPopupMenu(
+                menu,
+                TPM_RETURNCMD | TPM_NONOTIFY,
+                point.x,
+                point.y,
+                None,
+                hwnd,
+                None,
+            )
+            .0;
+            let action = usize::try_from(id)
+                .ok()
+                .and_then(|id| actions.get(id.checked_sub(1)?).copied());
+            if let Some(action) = action
+                && confirm_destructive(action)
+            {
+                let s = &*state;
+                let _ = s.sender.send(action);
+            }
+            let _ = DestroyMenu(menu);
+            let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
+        }
+    }
+}
+
+/// The point a `WM_CONTEXTMENU` carries in `lparam` (screen coordinates,
+/// -1, -1 from the keyboard), or the cursor when it carries none.
+fn context_point(lparam: LPARAM) -> POINT {
+    let (lx, ly) = (
+        (lparam.0 & 0xffff) as u16 as i16 as i32,
+        ((lparam.0 >> 16) & 0xffff) as u16 as i16 as i32,
+    );
+    if lx == -1 && ly == -1 {
+        let mut point = POINT::default();
+        // SAFETY: a plain POINT out-parameter.
+        unsafe {
+            let _ = GetCursorPos(&mut point);
+        }
+        point
+    } else {
+        POINT { x: lx, y: ly }
+    }
+}
+
 unsafe extern "system" fn window(
     hwnd: HWND,
     message: u32,
@@ -432,6 +562,19 @@ unsafe extern "system" fn window(
         }
         let state = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut State;
         if !state.is_null() {
+            // The keyboard's context menu arrives as its own message,
+            // carrying the point (or none, from the keyboard).
+            if message == WM_CONTEXTMENU {
+                show_context_menu(hwnd, state, context_point(lparam));
+                return LRESULT(0);
+            }
+            // A display or DPI change redraws the badges at the new size.
+            if message == WM_DPICHANGED || message == WM_DISPLAYCHANGE {
+                let s = &mut *state;
+                s.reload_icons();
+                let _ = Shell_NotifyIconW(NIM_MODIFY, &s.icon);
+                return LRESULT(0);
+            }
             let taskbar = (*state).taskbar;
             // Explorer announces a new taskbar (at sign-in, or after it
             // restarts); until the icon is in, retry every few seconds.
@@ -483,49 +626,15 @@ unsafe extern "system" fn window(
                         let held = NOTICES.lock().unwrap().timed_out(Instant::now());
                         show_held(held);
                     }
-                    WM_LBUTTONDBLCLK => {
+                    WM_LBUTTONDBLCLK | NIN_SELECT | NIN_KEYSELECT => {
                         let _ = (*state).sender.send(Action::Open);
                     }
                     WM_RBUTTONUP | WM_CONTEXTMENU => {
-                        enable_dark_menus(true);
-                        let hide_controls = (*state).hide_controls;
-                        if let Ok(menu) = CreatePopupMenu() {
-                            let items = {
-                                let app = APP.lock().unwrap();
-                                status::menu_with_bitrate(
-                                    app.status(),
-                                    app.app.as_deref(),
-                                    hide_controls,
-                                    app.bitrate,
-                                )
-                            };
-                            let mut actions = Vec::new();
-                            populate_menu(menu, &items, &mut actions);
-                            let mut point = POINT::default();
-                            let _ = GetCursorPos(&mut point);
-                            // These calls can re-enter `window`; keep only copied
-                            // values and the raw state pointer across them.
-                            let _ = SetForegroundWindow(hwnd);
-                            let id = TrackPopupMenu(
-                                menu,
-                                TPM_RETURNCMD | TPM_NONOTIFY,
-                                point.x,
-                                point.y,
-                                None,
-                                hwnd,
-                                None,
-                            )
-                            .0;
-                            let action = usize::try_from(id)
-                                .ok()
-                                .and_then(|id| actions.get(id.checked_sub(1)?).copied());
-                            if let Some(action) = action {
-                                let s = &*state;
-                                let _ = s.sender.send(action);
-                            }
-                            let _ = DestroyMenu(menu);
-                            let _ = PostMessageW(Some(hwnd), WM_NULL, WPARAM(0), LPARAM(0));
-                        }
+                        // A right-click shows at the cursor; a context
+                        // menu that arrives as a callback carries no point.
+                        let mut point = POINT::default();
+                        let _ = GetCursorPos(&mut point);
+                        show_context_menu(hwnd, state, point);
                     }
                     _ => {}
                 }
@@ -606,7 +715,13 @@ impl Tray {
                     // are allowed: the TaskbarCreated broadcast after sign-in
                     // never arrived, so an icon that the not-yet-ready taskbar
                     // refused at boot never appeared.
-                    for message in [state.taskbar, WM_APP + 1] {
+                    for message in [
+                        state.taskbar,
+                        WM_APP + 1,
+                        WM_DPICHANGED,
+                        WM_DISPLAYCHANGE,
+                        WM_CONTEXTMENU,
+                    ] {
                         let _ = ChangeWindowMessageFilterEx(hwnd, message, MSGFLT_ALLOW, None);
                     }
                     if add_icon(&mut state, false) == AddOutcome::Retry {
@@ -657,7 +772,18 @@ impl Drop for Tray {
             let _ = PostThreadMessageW(self.id, WM_QUIT, WPARAM(0), LPARAM(0));
         }
         if let Some(worker) = self.worker.take() {
-            let _ = worker.join();
+            // Bounded join, mirroring the host side's 2 s shutdown budget for the
+            // tray: a worker stuck past it is abandoned (detached), not joined
+            // without limit. The icon was already deleted above.
+            let started = Instant::now();
+            while !worker.is_finished() && started.elapsed() < Duration::from_secs(2) {
+                thread::sleep(Duration::from_millis(10));
+            }
+            if worker.is_finished() {
+                let _ = worker.join();
+            } else {
+                tracing::warn!("the tray thread did not end within 2 s; it is left running");
+            }
         }
     }
 }
@@ -707,7 +833,12 @@ pub fn open_web_page(port: u16, page: &str) -> Result<()> {
             PCWSTR(url.as_ptr()),
             None,
             None,
-            SW_SHOWNORMAL,
+            // The pairing QR fills a maximized window; the rest open as asked.
+            if page == PAGE_PAIR_QR {
+                SW_SHOWMAXIMIZED
+            } else {
+                SW_SHOWNORMAL
+            },
         )
     };
     if result.0 as usize <= 32 {

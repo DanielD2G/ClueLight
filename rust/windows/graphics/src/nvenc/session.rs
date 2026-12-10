@@ -142,6 +142,8 @@ impl Session {
             vbv_increase: 0,
             cap_requested: None,
             cap_refused: false,
+            bitrate_requested: None,
+            bitrate_changed_at: None,
             frame_cap_target: None,
             frame_cap_floor: 0,
             frame_cap_scaled: None,

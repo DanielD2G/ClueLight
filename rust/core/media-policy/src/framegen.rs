@@ -371,6 +371,10 @@ impl Policy {
             if matches!(config.get("capture", "auto"), "" | "auto") {
                 self.capture = "wgc".into();
             }
+        } else if requested && !virtual_display {
+            tracing::warn!(
+                "VRR low latency was requested for a physical display stream, but the 1000 Hz virtual display it needs does not exist here; the stream keeps the physical display's rate"
+            );
         }
         self
     }

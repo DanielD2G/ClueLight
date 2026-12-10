@@ -719,11 +719,19 @@ pub fn enobufs_frame_wait(frame: u32) -> Duration {
 /// Whether the software pacer can defer to the host NIC's hardware TX line-rate
 /// clock without introducing 500 µs Windows timer overshoot jitter: only on a
 /// confirmed wired route with no manual cap when the active pace is already at
-/// least 80% (`4/5`, matching `rate_bps_following_client`'s wired ceiling) of the
-/// host NIC's physical link speed (never on loopback, Wi-Fi, or when a slower
-/// client link or congestion latch caps below host line rate).
+/// least 95% (`19/20`) of the host NIC's physical link speed (never on loopback,
+/// Wi-Fi, or when a slower client link or congestion latch caps below host line
+/// rate).
+///
+/// The threshold must stay above the default wired ceiling: 800 Mbps is exactly
+/// 80% of a 1 GbE link, so the former 80% gate engaged the bypass for every
+/// hint-less stock client on a gigabit route, leaving its bursts unpaced. At
+/// 95% the bypass only engages for a pace that derives from a measured or
+/// client-reported link (PyroWave's follow-client ceiling is 95% of the slower
+/// link), preserving the #211 timer-jitter motivation where the NIC clock
+/// really is the binding constraint.
 pub fn is_line_rate(bps: u64, route_bps: u64, wireless: bool, configured_kbps: i64) -> bool {
-    !wireless && configured_kbps <= 0 && route_bps > 0 && bps >= route_bps.saturating_mul(4) / 5
+    !wireless && configured_kbps <= 0 && route_bps > 0 && bps >= route_bps.saturating_mul(19) / 20
 }
 
 pub struct Pacer {

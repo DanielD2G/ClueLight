@@ -212,16 +212,28 @@ pub fn poll_and_read_gpu_busy(h: &Shared, client: &str, gpu_adapter: &str) -> Op
         };
         let sent = if let Some(sender) = worker.as_ref() {
             sender.try_send(req())
-        } else if let Ok(sender) = spawn_worker(h) {
-            *worker = Some(sender.clone());
-            sender.try_send(req())
         } else {
-            Ok(())
+            match spawn_worker(h) {
+                Ok(sender) => {
+                    *worker = Some(sender.clone());
+                    sender.try_send(req())
+                }
+                Err((status, message)) => {
+                    tracing::warn!(status = %status, "hardware metrics worker did not start: {message}");
+                    Ok(())
+                }
+            }
         };
         if matches!(sent, Err(mpsc::TrySendError::Disconnected(_))) {
-            *worker = spawn_worker(h).ok();
-            if let Some(sender) = worker.as_ref() {
-                let _ = sender.try_send(req());
+            match spawn_worker(h) {
+                Ok(sender) => {
+                    *worker = Some(sender.clone());
+                    let _ = sender.try_send(req());
+                }
+                Err((status, message)) => {
+                    tracing::warn!(status = %status, "hardware metrics worker did not restart: {message}");
+                    *worker = None;
+                }
             }
         }
     }

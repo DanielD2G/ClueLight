@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from 'svelte';
   import Button from '../Button.svelte';
   import Field from '../Field.svelte';
   import AppCover from './AppCover.svelte';
@@ -74,6 +75,14 @@
   function toggleFinder() {
     open = !open;
     if (open && !query) query = name;
+    if (open) {
+      // The search field appears with the panel: bring it into view and focus it.
+      void tick().then(() => {
+        const input = document.getElementById(`${uid}-query`);
+        input?.scrollIntoView({ block: 'center' });
+        input?.focus({ preventScroll: true });
+      });
+    }
   }
 
   async function choose(candidate: CoverCandidate) {

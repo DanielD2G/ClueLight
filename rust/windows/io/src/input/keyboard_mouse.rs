@@ -62,12 +62,37 @@ impl Injector {
         if let Some(modifiers) = press.repeat
             && let Some(delay) = self.policy.repeat_delay
         {
+            // A second held key takes over repeating; the key it displaces
+            // stays held underneath and resumes when this one is released
+            // instead of repeat stopping for good.
+            self.repeat_stack.retain(|(key, ..)| *key != press.id);
+            if let Some(active) = self.repeat.take()
+                && active.0 != press.id
+            {
+                self.repeat_stack.push(active);
+            }
             self.repeat = Some((
                 press.id,
                 press.flags,
                 modifiers,
                 std::time::Instant::now() + delay,
             ));
+        }
+    }
+    /// A held key went away: forget it as a repeater, and when it was the
+    /// active one promote the most recently displaced held key, due one
+    /// repeat period from now (its own delay elapsed while it waited).
+    pub(super) fn repeat_released(&mut self, key: u32) {
+        self.repeat_stack.retain(|(held, ..)| *held != key);
+        if self.repeat.is_some_and(|(active, ..)| active == key) {
+            self.repeat = self.repeat_stack.pop().map(|(key, flags, modifiers, _)| {
+                (
+                    key,
+                    flags,
+                    modifiers,
+                    std::time::Instant::now() + self.policy.repeat_period,
+                )
+            });
         }
     }
     /// Whether a key (or button) press of the pass is still unsent: what
@@ -305,6 +330,7 @@ impl Injector {
         if !owned {
             return Ok(());
         }
+        self.repeat_released(entry.key);
         let input = self.key_scan(entry.key, false, entry.flags);
         self.held_locked(order, true, entry.key, false, true, input)
     }

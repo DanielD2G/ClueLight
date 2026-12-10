@@ -23,6 +23,12 @@
     (source === 'all' || game.source === source) && game.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())));
   const selectable = $derived(visible.filter(canAdd));
   const allSelected = $derived(selectable.length > 0 && selectable.every(game => selected.includes(key(game))));
+  const someSelected = $derived(selectable.some(game => selected.includes(key(game))));
+  /** The select-all box, showing the in-between state while only some shown games are chosen. */
+  let selectAllBox = $state<HTMLInputElement>();
+  $effect(() => {
+    if (selectAllBox) selectAllBox.indeterminate = someSelected && !allSelected;
+  });
   const added = $derived(results.filter(result => result.result === 'added').length);
   const existing = $derived(results.filter(result => result.result === 'already_present').length);
   const failures = $derived(results.filter(result => result.result === 'failed'));
@@ -106,7 +112,7 @@
   {/if}
   {#if catalog && !scanning}
     {#if visible.length}
-      <label class="select-all"><input type="checkbox" checked={allSelected} disabled={!selectable.length || importing} onchange={event => toggleVisible(event.currentTarget.checked)} />Select all available games shown<span class="muted">{visible.length} found</span></label>
+      <label class="select-all"><input type="checkbox" bind:this={selectAllBox} checked={allSelected} disabled={!selectable.length || importing} aria-label="Select all available games shown" onchange={event => toggleVisible(event.currentTarget.checked)} />Select all available games shown<span class="muted">{visible.length} found</span></label>
       <ul class="games">
         {#each visible as game (key(game))}
           <li class:unavailable={Boolean(game.unavailable_reason)} class:added={game.already_added}>

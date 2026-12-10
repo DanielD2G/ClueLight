@@ -541,3 +541,32 @@ fn running_guard_releases_flag_even_after_panic_and_watch_defers_while_streaming
     watch(&f.host);
     assert_eq!(f.host.apps.read().unwrap().len(), before);
 }
+
+#[test]
+fn artwork_conversion_waits_when_the_pass_budget_is_spent() {
+    let f = crate::state::test_support::Fixture::new();
+    // A 1x1 PNG: enough for the converter to prove a conversion happened.
+    const PNG_1X1: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F,
+        0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00,
+        0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB0, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+    let source = std::env::temp_dir().join(format!("rubylight-playnite-png-{}.png", uuid::Uuid::new_v4()));
+    std::fs::write(&source, PNG_1X1).unwrap();
+    std::fs::create_dir_all(f.host.directory.join("covers")).unwrap();
+    let spent = crate::steam::CoverBudget::new(0, Duration::from_secs(60));
+    assert!(
+        png(&f.host, source.to_str().unwrap(), "playnite_budget_test", &spent).is_none(),
+        "a spent budget defers the conversion"
+    );
+    assert!(
+        !f.host.directory.join("covers/playnite_budget_test.png").exists(),
+        "nothing was converted on the spent pass"
+    );
+    let budget = crate::steam::CoverBudget::new(1, Duration::from_secs(60));
+    let converted = png(&f.host, source.to_str().unwrap(), "playnite_budget_test", &budget);
+    assert!(converted.is_some_and(|path| path.is_file()), "the next pass converts");
+    let _ = std::fs::remove_file(&source);
+}

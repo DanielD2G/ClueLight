@@ -27,8 +27,9 @@ const AMD: u32 = 0x1002;
 pub struct Presented {
     /// `FrameIndex`: pictures the display presented since capture started.
     pub index: i64,
-    /// `FlipTimesamp` (sic): the driver's flip time, in AMF's 100 ns units.
-    pub flip: i64,
+    // `FlipTimesamp` is deliberately not read: the in-tree DisplayCapture.h
+    // documents it only as the "flip timestmap of presented frame", with no
+    // epoch or unit, and the captured time stays `Instant::now()` at the copy.
 }
 
 pub struct Session {
@@ -41,7 +42,7 @@ pub struct Session {
     held: *mut AMFSurface,
     pub(crate) owned: GpuPool,
     staging: Option<ID3D11Texture2D>,
-    /// The last picture's present index and flip time.
+    /// The last picture's present index.
     pub last: Option<Presented>,
     /// Presents the capture skipped (`FrameIndex` gaps).
     pub skipped: u64,
@@ -159,6 +160,7 @@ impl Session {
             if factory.is_null() {
                 bail!("AMF returned no factory");
             }
+            crate::amf::validate_factory(factory)?;
             let mut context = ptr::null_mut();
             check(((*(*factory).pVtbl).CreateContext.unwrap())(
                 factory,
@@ -175,6 +177,7 @@ impl Session {
                 last: None,
                 skipped: 0,
             };
+            crate::amf::validate_context(context)?;
             check(((*(*context).pVtbl).InitDX11.unwrap())(
                 context,
                 session.gpu.device.as_raw(),
@@ -191,6 +194,7 @@ impl Session {
             if session.component.is_null() {
                 bail!("AMF returned no display capture");
             }
+            crate::amf::validate_component(session.component, "AMD Direct Capture")?;
             let c = session.component;
             set(
                 c,
@@ -244,6 +248,13 @@ impl Session {
     /// The newest presented picture, copied into a texture the stream owns,
     /// or `None` when nothing was presented since the last call.
     pub fn next_gpu(&mut self, origin: u64) -> Result<Option<std::sync::Arc<GpuImage>>> {
+        // Backpressure (a full pool, or AMF with nothing new to hand over
+        // below) must not hide a removed device while consumers still own
+        // its snapshots: probe before either early return, as Desktop
+        // Duplication does under backpressure.
+        if let Some(loss) = crate::device_loss::DeviceLost::d3d11(&self.gpu.device) {
+            return Err(loss.into());
+        }
         if !self.owned.has_capacity() {
             return Ok(None);
         }
@@ -262,6 +273,9 @@ impl Session {
                 return Ok(None);
             }
             let mut queried = ptr::null_mut();
+            // Checked acquisition: a driver without these data slots
+            // fails the capture here instead of panicking mid-stream.
+            crate::amf::validate_data(data, "AMD Direct Capture output")?;
             let result = ((*(*data).pVtbl).QueryInterface.unwrap())(
                 data,
                 &crate::amf::focus::SURFACE_IID,
@@ -273,9 +287,9 @@ impl Session {
                 bail!("AMD Direct Capture returned no surface");
             }
             let surface: *mut AMFSurface = queried.cast();
+            crate::amf::validate_surface(surface, "AMD Direct Capture surface")?;
             let presented = Presented {
                 index: surface_int(surface, "FrameIndex").unwrap_or(0),
-                flip: surface_int(surface, "FlipTimesamp").unwrap_or(0),
             };
             if let Some(last) = self.last
                 && presented.index > last.index + 1
@@ -290,6 +304,7 @@ impl Session {
             if plane.is_null() {
                 bail!("AMD Direct Capture surface has no plane");
             }
+            crate::amf::validate_plane(plane, "AMD Direct Capture plane")?;
             let raw = ((*(*plane).pVtbl).GetNative.unwrap())(plane);
             let texture = ID3D11Texture2D::from_raw_borrowed(&raw)
                 .context("AMD Direct Capture surface has no D3D11 texture")?;
@@ -340,13 +355,25 @@ impl Drop for Session {
         // SAFETY: Self owns the component and context references; the component terminates
         // before the context, and the library outlives both.
         unsafe {
-            if !self.component.is_null() {
-                ((*(*self.component).pVtbl).Terminate.unwrap())(self.component);
-                ((*(*self.component).pVtbl).Release.unwrap())(self.component);
+            // A component that failed open-time vtable validation may lack
+            // these slots; leaking it beats panicking in Drop.
+            if !self.component.is_null() && !(*self.component).pVtbl.is_null() {
+                let vtable = &*(*self.component).pVtbl;
+                if let Some(terminate) = vtable.Terminate {
+                    terminate(self.component);
+                }
+                if let Some(release) = vtable.Release {
+                    release(self.component);
+                }
             }
-            if !self.context.is_null() {
-                ((*(*self.context).pVtbl).Terminate.unwrap())(self.context);
-                ((*(*self.context).pVtbl).Release.unwrap())(self.context);
+            if !self.context.is_null() && !(*self.context).pVtbl.is_null() {
+                let vtable = &*(*self.context).pVtbl;
+                if let Some(terminate) = vtable.Terminate {
+                    terminate(self.context);
+                }
+                if let Some(release) = vtable.Release {
+                    release(self.context);
+                }
             }
         }
     }

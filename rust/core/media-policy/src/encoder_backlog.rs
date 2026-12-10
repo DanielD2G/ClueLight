@@ -34,6 +34,26 @@ pub fn query_fits(now: Instant, deadline: Instant) -> bool {
     deadline.saturating_duration_since(now) >= QUERY_TIMEOUT
 }
 
+/// The least time between two applied encoder-bitrate increases.
+pub const BITRATE_INCREASE_MIN_INTERVAL: Duration = Duration::from_millis(250);
+
+/// Whether an encoder bitrate change is due now: a decrease or an unchanged
+/// rate always is, and an increase is due once it reaches 5% above the
+/// applied rate or the last applied change was at least
+/// [`BITRATE_INCREASE_MIN_INTERVAL`] ago. AIMD recovery otherwise asks for a
+/// new rate every feedback tick, and each ask costs the encoder a driver
+/// reconfiguration (AMF writes several properties; NVENC reconfigures, and
+/// without dynamic bitrate support drains and resets with a forced IDR).
+pub fn bitrate_increase_due(
+    applied_kbps: u32,
+    requested_kbps: u32,
+    since_applied: Duration,
+) -> bool {
+    requested_kbps <= applied_kbps
+        || since_applied >= BITRATE_INCREASE_MIN_INTERVAL
+        || u64::from(requested_kbps - applied_kbps) * 20 >= u64::from(applied_kbps.max(1))
+}
+
 /// One picture encoding and another queued or being sent.
 pub const DEFAULT_LIMIT: usize = 2;
 /// The native AMF adapter's existing bound on retained input surfaces.

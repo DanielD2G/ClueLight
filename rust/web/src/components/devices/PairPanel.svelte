@@ -51,6 +51,8 @@
 
   // The pairing moment: a device that wasn't in the list the panel saw before.
   let own = $state<Client[] | null>(null);
+  /** Why the panel's own device-list poll failed, shown instead of silently going stale. */
+  let clientsError = $state('');
   const list = $derived(clients === undefined ? own : clients);
   let known: Set<string> | null = null;
   let welcome = $state<Client | null>(null);
@@ -71,7 +73,16 @@
     refreshMetadata().catch(() => {});
     refreshPending().catch(() => {});
     if (clients !== undefined) return;
-    return poll(async () => { own = (await api.clients.list()).clients; }, 5000);
+    return poll(
+      async () => {
+        own = (await api.clients.list()).clients;
+        clientsError = '';
+      },
+      5000,
+      (error) => {
+        clientsError = error instanceof Error ? error.message : String(error);
+      },
+    );
   });
 
   // The PC's toast leads to the PIN field, its tray item to the code.
@@ -111,6 +122,7 @@
 
 {#snippet body()}
   <PairingCinema facts={{ welcome: welcome?.name, pending: session.pending.map((request) => request.name), off: pairingOff, qr }}>
+  {#if clientsError}<p class="notice warn" role="status">Couldn't refresh the paired-device list ({clientsError}); who has just paired may be out of date.</p>{/if}
   <!-- The choice is for the next device, so it waits while the new one's card shows. -->
   {#if choosing && !welcome}
     <div class="access">

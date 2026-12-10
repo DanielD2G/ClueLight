@@ -68,6 +68,17 @@
 
   let confirmQuit = $state(false);
 
+  // A native <dialog>: the browser traps Tab inside it and Escape fires cancel, which resumes the game.
+  let element = $state<HTMLDialogElement>();
+  $effect(() => {
+    box = element;
+    if (element && !element.open) element.showModal();
+  });
+  function cancel(event: Event) {
+    event.preventDefault();
+    onresume();
+  }
+
   function pressQuit() {
     if (!confirmQuit) {
       confirmQuit = true;
@@ -86,7 +97,7 @@
   </button>
 {/snippet}
 
-<div class="scrim" bind:this={box} role="dialog" aria-modal="true" aria-label="Stream menu">
+<dialog class="scrim" bind:this={element} aria-label="Stream menu" oncancel={cancel}>
   <!-- A click beside the dock goes back to the game, as Back does. -->
   <button class="away" tabindex="-1" aria-hidden="true" onclick={onresume}></button>
   <div class="dock">
@@ -143,14 +154,21 @@
     </div>
     <PlayGlyphBar {source} context="dock" />
   </div>
-</div>
+</dialog>
 
 <style>
   /* Dims the picture without blurring it. */
   .scrim {
-    position: absolute;
+    /* A top-layer <dialog>: fixed to the viewport, and no UA dialog chrome. */
+    position: fixed;
     inset: 0;
     z-index: var(--z-overlay);
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    border: 0;
     display: grid;
     align-items: end;
     justify-items: center;
@@ -158,6 +176,9 @@
     box-sizing: border-box;
     background: var(--media-scrim);
     overflow: auto;
+  }
+  .scrim::backdrop {
+    background: transparent;
   }
   .away {
     position: absolute;

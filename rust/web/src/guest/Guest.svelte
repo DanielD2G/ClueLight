@@ -17,6 +17,10 @@
   const NAME_KEY = 'rubylight.guest.name';
   /** How often a waiting page asks again whether the owner streams. */
   const WAIT_MS = 5000;
+  /** Rejoins after a lost connection before the page gives up and lets the guest tap Join. */
+  const REJOIN_MAX = 12;
+  /** The longest pause between rejoins. */
+  const REJOIN_MAX_MS = 30_000;
   /** How long the stream's bar stays without the pointer or the focus on it. */
   const BAR_MS = 4000;
   /** The strip at the top of the picture where the pointer brings the bar back. */
@@ -43,6 +47,8 @@
   let touchStartedInWakeBand = false;
   let barTimer: ReturnType<typeof setTimeout> | undefined;
   let stream: GuestStream | null = null;
+  /** Consecutive automatic rejoins since the picture last connected. */
+  let rejoins = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let frame = 0;
   let gone = false;
@@ -128,6 +134,7 @@
 
   function streaming(live: GuestStream) {
     if (stream !== live || gone) return;
+    rejoins = 0;
     joined = live.joined;
     permission = joined?.permission ?? permission;
     phase = 'streaming';
@@ -162,14 +169,27 @@
     if (video) video.srcObject = null;
   }
 
-  /** The host ended the stream or refused it; a link that still works waits for the next one. */
+  /**
+   * The host ended the stream or refused it. A link that still works waits for the next
+   * stream; a lost connection rejoins with backoff while the token works (a dead token
+   * answers `invalid-link`, which is final), bounded so a page left open does not hammer
+   * the host forever — after the bound, Join again is one tap away.
+   */
   function over(from: GuestStream, why: Ending) {
     if (stream !== from || gone) return;
     stopped();
     if (why.wait) {
+      rejoins++;
+      if (rejoins > REJOIN_MAX) {
+        rejoins = 0;
+        ended = why;
+        phase = 'ended';
+        return;
+      }
       waiting = why.message;
       phase = 'waiting';
-      retry = setTimeout(join, WAIT_MS);
+      const delay = Math.min(WAIT_MS * 2 ** (rejoins - 1), REJOIN_MAX_MS);
+      retry = setTimeout(join, delay);
       return;
     }
     ended = why;
@@ -178,6 +198,7 @@
 
   function leave() {
     clearTimeout(retry);
+    rejoins = 0;
     stream?.leave();
     stopped();
     ended = { code: 'left', message: 'You left the stream.', wait: false, final: false };
@@ -338,6 +359,9 @@
   }
 
   onMount(() => {
+    // Edge on Xbox hands the pad to the page only when asked; it moves a pointer otherwise.
+    const xbox = navigator as Navigator & { gamepadInputEmulation?: string };
+    if ('gamepadInputEmulation' in xbox) xbox.gamepadInputEmulation = 'gamepad';
     canPointerLock = typeof document.documentElement.requestPointerLock === 'function';
   });
 
@@ -395,7 +419,7 @@
         bind:this={surface}
         tabindex="0"
         role="application"
-        aria-label="Stream picture"
+        aria-label="Stream picture. Keys and the mouse go to the PC while it has the focus; Ctrl+Alt+Shift+Z gives the keyboard back."
         style:cursor={phase === 'streaming' && typing ? (pointerLocked ? 'none' : surfaceFocused && cursorCss ? cursorCss : null) : null}
         onfocus={() => (surfaceFocused = true)}
         onkeydown={(event) => key(event, true)}
@@ -421,6 +445,7 @@
           />
         {/if}
       </div>
+      {#if surfaceFocused && phase === 'streaming'}<p class="escape-hint" role="status">Ctrl+Alt+Shift+Z gives the keyboard back to this page</p>{/if}
       {#if paused}
         <div class="paused">
           <Button variant="primary" icon="play" onclick={() => video?.srcObject instanceof MediaStream && play(video.srcObject)}>Play</Button>
@@ -492,6 +517,30 @@
     overflow: hidden;
     outline: none;
     touch-action: none;
+  }
+  /* The picture swallows the keyboard, so its focus ring sits inside the picture where it is seen. */
+  .surface:focus-visible {
+    outline: none;
+    box-shadow: inset 0 0 0 3px var(--media-focus);
+  }
+  .escape-hint {
+    position: absolute;
+    bottom: max(3vh, env(safe-area-inset-bottom));
+    left: 50%;
+    z-index: var(--z-raised);
+    transform: translateX(-50%);
+    max-width: 90vw;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0.5em 1em;
+    border: 1px solid var(--media-line);
+    border-radius: var(--radius-pill);
+    background: var(--media-panel);
+    box-shadow: var(--media-shadow);
+    color: var(--media-ink);
+    font-size: 0.8em;
+    text-align: center;
+    pointer-events: none;
   }
   video {
     display: block;

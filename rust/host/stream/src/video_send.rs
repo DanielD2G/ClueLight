@@ -13,9 +13,15 @@ use butterpollo_media_policy::{
     packet::{ConventionalPlan, InlineBlocks, PacketBlock, VideoPacketizer},
     performance::{Claim, Claims},
 };
-use butterpollo_win_graphics::encoder::{Encoded, Unit};
+use butterpollo_win_graphics::{
+    encoder::{Encoded, Unit},
+    timing::Signal,
+};
 use butterpollo_win_io::net::ReplySocket;
-pub(crate) use mtu::{check_route_mtu, oversized_warning, reached_socket, report_oversized};
+pub(crate) use mtu::{
+    TUNNEL_OVERHEAD, check_route_mtu, oversized_warning, peer_wire_overhead, reached_socket,
+    report_oversized, tunnel_capped_packet_size,
+};
 #[cfg(test)]
 use mtu::{mtu_carries, mtu_warning};
 #[cfg(test)]
@@ -133,6 +139,15 @@ impl Sender {
             slices,
             ..
         } = handoff;
+        // A tunnelled peer's packets ride inside the tunnel sealing on a
+        // punched path with no PMTU discovery, and the route MTU check below
+        // sees only this PC's (loopback) side: cap the packetizer here so
+        // the outer packet fits (see `mtu::tunnel_capped_packet_size`).
+        packetizer.packet_size = tunnel_capped_packet_size(
+            packetizer.packet_size,
+            packetizer.key.is_some(),
+            s.launch.peer,
+        );
         let next_wire_frame = packetizer.frame;
         let sender = Self::spawn(s.launch.id.clone(), next_wire_frame, move |shared| {
             // `video-packetize` never spin-waits (it blocks on a Condvar when idle),
@@ -302,9 +317,7 @@ impl Sender {
                         return Ok(packetizer.frame);
                     }
                     let wire_per_packet = early::datagram(&wire)
-                        + butterpollo_media_policy::network_pacing::overhead(
-                            peer.ip().to_canonical().is_ipv6(),
-                        );
+                        + peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer);
                     let planned_packets: usize = counts.iter().sum();
                     let planned = Some((planned_packets, planned_packets * wire_per_packet));
                     tracing::trace!(target: "pacing", stream_id = %s.launch.id,
@@ -399,9 +412,7 @@ impl Sender {
                     s.launch.warnings.event("network_fec", "FEC was reduced or omitted for large video frames because they exceed Moonlight's four-block limit. Packet loss in those frames is harder to recover; lower bitrate or resolution to keep full FEC protection.", butterpollo_session::session::EVENT_PERIOD);
                 }
                 let wire_per_packet = early::datagram(&wire)
-                    + butterpollo_media_policy::network_pacing::overhead(
-                        peer.ip().to_canonical().is_ipv6(),
-                    );
+                    + peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer);
                 let planned_packets: usize = counts.iter().sum();
                 let planned = Some((planned_packets, planned_packets * wire_per_packet));
                 tracing::trace!(target: "pacing", stream_id = %s.launch.id,
@@ -447,6 +458,7 @@ impl Sender {
             changed: Condvar::new(),
             ready_changed: Condvar::new(),
             stop: AtomicBool::new(false),
+            stop_signal: Signal::new()?,
             stream_id,
         });
         let shared = slot.clone();

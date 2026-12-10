@@ -80,6 +80,10 @@ pub struct View {
     pub reason: Option<String>,
     pub message: Option<String>,
     pub gpus: Vec<Gpu>,
+    /// Each listed setting's driver label, by setting id: the wire `Setting`
+    /// carries no label, but the couch menu draws rows by label. Empty when
+    /// the panel was not read (recovering, unsupported, driver busy).
+    pub labels: BTreeMap<String, String>,
 }
 
 /// A reading of the panel, when it was taken and the revision it carries.
@@ -486,6 +490,7 @@ fn empty(state: ControlState, reason: &str, message: impl Into<String>) -> View 
         reason: Some(reason.into()),
         message: Some(message.into()),
         gpus: vec![],
+        labels: BTreeMap::new(),
     }
 }
 
@@ -601,6 +606,14 @@ pub fn panel_view(
         state: panel_state(&settings),
         reason: message.as_ref().map(|_| "restore_failed".into()),
         message,
+        // The labels the wire settings dropped, for the couch menu's rows:
+        // every setting the panel lists (actions have no row).
+        labels: panel
+            .settings
+            .iter()
+            .filter(|setting| setting.kind != model::Kind::Action)
+            .map(|setting| (setting.id.to_owned(), setting.label.to_owned()))
+            .collect(),
         gpus: vec![api::Gpu {
             id: gpu,
             name: panel.gpu.name.clone(),

@@ -18,13 +18,43 @@ static ROTATED_CSRF: LazyLock<Mutex<RotatedCsrfBuckets>> =
 static CREDENTIALS_RELOAD_AT: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
+/// Last time each app library file path was taken up from disk, so hot paths that
+/// call [`Host::reload_apps`] do a full reload at most once per
+/// [`CREDENTIALS_RELOAD_INTERVAL`], as the credentials reload does.
+static APPS_RELOAD_AT: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
 impl Host {
     /// Write the app library and remember the file as written, so [`Host::reload_apps`] does
     /// not read the host's own save back. Call it with [`Host::apps`] write-locked.
     pub fn save_apps(&self, document: &Value) -> Result<()> {
         butterpollo_session::state::write_json(&self.apps_path, document)?;
         *self.apps_stamp.lock().unwrap() = file_stamp(&self.apps_path);
+        APPS_RELOAD_AT.lock().unwrap().remove(&self.apps_path);
         Ok(())
+    }
+
+    /// Whether a full app-library reload should run now for this host, mirroring
+    /// [`Host::credentials_reload_due`]: at most once per
+    /// [`CREDENTIALS_RELOAD_INTERVAL`]. A failed read still stamps the file (see
+    /// [`Host::reload_apps`]), so an unreadable library keeps the negative-caching
+    /// semantics: it is retried only once it changes, not on every throttled call.
+    pub fn apps_reload_due(&self) -> bool {
+        let now = Instant::now();
+        let mut cache = APPS_RELOAD_AT.lock().unwrap();
+        if let Some(last) = cache.get(&self.apps_path)
+            && now.saturating_duration_since(*last) < CREDENTIALS_RELOAD_INTERVAL
+        {
+            return false;
+        }
+        if cache.len() >= CREDENTIALS_RELOAD_CACHE_MAX && !cache.contains_key(&self.apps_path) {
+            cache.retain(|_, at| now.saturating_duration_since(*at) < CREDENTIALS_RELOAD_INTERVAL);
+            if cache.len() >= CREDENTIALS_RELOAD_CACHE_MAX {
+                cache.clear();
+            }
+        }
+        cache.insert(self.apps_path.clone(), now);
+        true
     }
 
     /// Take up an app library another program changed on disk (ApolloSync, MoonDeckBuddy or a
@@ -36,12 +66,26 @@ impl Host {
         if *self.apps_stamp.lock().unwrap() == current {
             return;
         }
-        // The saves' lock order: apps, then the stamp.
-        let mut apps = self.apps.write().unwrap();
-        let current = file_stamp(&self.apps_path);
-        if *self.apps_stamp.lock().unwrap() == current {
+        if !self.apps_reload_due() {
             return;
         }
+        // The saves' lock order: apps, then the stamp.
+        let mut apps = self.apps.write().unwrap();
+        let mut seen = self.apps_stamp.lock().unwrap();
+        let read_stamp = file_stamp(&self.apps_path);
+        if *seen == read_stamp {
+            return;
+        }
+        let before = seen.clone();
+        // The stamp is not held across the read: a normalization save
+        // stamps the file itself, under the same lock.
+        drop(seen);
+        // Stamp the file as it was before the read, not as it is after: a
+        // write landing mid-read then differs from the stamp and is taken
+        // up by the next reload instead of being silently skipped (the
+        // credentials reload's order). A file that cannot be read stamps
+        // the failed read too, so every call does not re-read, re-parse
+        // and re-warn until the file changes again.
         let loaded = (|| -> Result<(Value, Vec<App>)> {
             let bytes = std::fs::read(&self.apps_path)?;
             let json = butterpollo_session::state::json_bytes(&bytes)
@@ -57,18 +101,31 @@ impl Host {
         })();
         match loaded {
             Ok((document, next)) => {
-                *self.apps_stamp.lock().unwrap() = file_stamp(&self.apps_path);
+                // A normalization save already stamped the file it wrote;
+                // only stamp the pre-read stamp when nothing else did.
+                let mut seen = self.apps_stamp.lock().unwrap();
+                if *seen == before {
+                    *seen = read_stamp;
+                }
+                drop(seen);
                 *apps = next;
                 *self.app_document.write().unwrap() = document;
                 self.config_version
                     .fetch_add(1, std::sync::atomic::Ordering::Release);
                 tracing::info!(apps = apps.len(), "took up the app library changed on disk");
             }
-            Err(error) => tracing::warn!(
-                error = %format!("{error:#}"),
-                file = %self.apps_path.display(),
-                "the app library changed on disk but cannot be read; the current apps stay"
-            ),
+            Err(error) => {
+                let mut seen = self.apps_stamp.lock().unwrap();
+                if *seen == before {
+                    *seen = read_stamp;
+                }
+                drop(seen);
+                tracing::warn!(
+                    error = %format!("{error:#}"),
+                    file = %self.apps_path.display(),
+                    "the app library changed on disk but cannot be read; the current apps stay"
+                );
+            }
         }
     }
 
@@ -80,7 +137,12 @@ impl Host {
             &mut next,
             self.assets.parent().unwrap_or(&self.assets),
         )?;
-        butterpollo_session::state::write_json(&self.aliases_path, &next)?;
+        // Read-compare first: a reload that recomputes the same aliases the file
+        // already holds does not rewrite it (and does not churn its stamp).
+        let on_disk = butterpollo_session::state::load_json(&self.aliases_path, Value::Null).ok();
+        if on_disk.as_ref() != Some(&next) {
+            butterpollo_session::state::write_json(&self.aliases_path, &next)?;
+        }
         *aliases = next;
         crate::host_warnings::network_covers(&self.warnings, apps);
         Ok(())
@@ -152,6 +214,10 @@ impl Host {
                     loaded
                 }
                 Err(error) => {
+                    // Stamp the failed read too: an unreadable file is
+                    // retried only once it changes, not re-warned on every
+                    // call.
+                    *seen = current;
                     tracing::warn!(
                         error = %format!("{error:#}"),
                         "the console sign-in file is unreadable; the current sign-in stays"

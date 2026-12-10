@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, type Component } from 'svelte';
   import Icon from './components/Icon.svelte';
   import Button from './components/Button.svelte';
   import AuthLayout from './components/AuthLayout.svelte';
@@ -20,23 +20,29 @@
   import { checkSession, heartbeat, session, signedOut } from './lib/session.svelte';
   import { liveBadge } from './lib/shell';
   import { applyTheme, storedTheme, type Theme } from './lib/theme';
-  import Overview from './pages/Overview.svelte';
-  import Library from './pages/Library.svelte';
-  import LibraryImport from './pages/LibraryImport.svelte';
-  import Stream from './pages/Stream.svelte';
-  import Devices from './pages/Devices.svelte';
-  import Settings from './pages/Settings.svelte';
-  import SettingsHome from './pages/SettingsHome.svelte';
-  import Logs from './pages/Logs.svelte';
-  import Sessions from './pages/Sessions.svelte';
-  import Clips from './pages/Clips.svelte';
-  import Help from './pages/Help.svelte';
-  import Troubleshoot from './pages/Troubleshoot.svelte';
-  import Tokens from './pages/Tokens.svelte';
-  import Webhooks from './pages/Webhooks.svelte';
-  import Login from './pages/Login.svelte';
-  import Setup from './pages/Setup.svelte';
-  import NotFound from './pages/NotFound.svelte';
+  // Pages load as their own chunks, on the navigation that needs them: the shell (and the
+  // first paint of Home) no longer carries every page's code. The loaders below key by page
+  // name; `pageName` picks the key for the current address, exactly as the old static map did.
+  type PageModule = { default: Component<any> };
+  const loaders: Record<string, () => Promise<PageModule>> = {
+    Overview: () => import('./pages/Overview.svelte'),
+    Library: () => import('./pages/Library.svelte'),
+    LibraryImport: () => import('./pages/LibraryImport.svelte'),
+    Stream: () => import('./pages/Stream.svelte'),
+    Devices: () => import('./pages/Devices.svelte'),
+    Settings: () => import('./pages/Settings.svelte'),
+    SettingsHome: () => import('./pages/SettingsHome.svelte'),
+    Logs: () => import('./pages/Logs.svelte'),
+    Sessions: () => import('./pages/Sessions.svelte'),
+    Clips: () => import('./pages/Clips.svelte'),
+    Help: () => import('./pages/Help.svelte'),
+    Troubleshoot: () => import('./pages/Troubleshoot.svelte'),
+    Tokens: () => import('./pages/Tokens.svelte'),
+    Webhooks: () => import('./pages/Webhooks.svelte'),
+    Login: () => import('./pages/Login.svelte'),
+    Setup: () => import('./pages/Setup.svelte'),
+    NotFound: () => import('./pages/NotFound.svelte'),
+  };
 
   // The sidebar: the everyday pages, Help last; everything else in Advanced, folded (lib/navigation.ts).
   let theme = $state<Theme>(storedTheme());
@@ -59,24 +65,36 @@
   const inAdvanced = $derived(advanced.some(current));
   let advancedOpen = $state(false);
 
-  const Page = $derived.by(() => {
-    if (session.state === 'needs-setup' || route.path === '/setup') return Setup;
-    if (session.state === 'signed-out' || route.path === '/login') return Login;
-    if (route.path === '/') return Overview;
-    if (route.path === '/library/import') return LibraryImport;
-    if (match('/library') || match('/library/:uuid')) return Library;
-    if (route.path === '/stream') return Stream;
-    if (route.path === '/devices') return Devices;
-    if (route.path === '/settings') return SettingsHome;
-    if (match('/settings/:section')) return Settings;
-    if (route.path === '/logs') return Logs;
-    if (route.path === '/help') return Help;
-    if (route.path === '/troubleshoot') return Troubleshoot;
-    if (route.path === '/sessions') return Sessions;
-    if (route.path === '/clips') return Clips;
-    if (route.path === '/tokens') return Tokens;
-    if (route.path === '/webhooks') return Webhooks;
-    return NotFound;
+  const pageName = $derived.by(() => {
+    if (session.state === 'needs-setup' || route.path === '/setup') return 'Setup';
+    if (session.state === 'signed-out' || route.path === '/login') return 'Login';
+    if (route.path === '/') return 'Overview';
+    if (route.path === '/library/import') return 'LibraryImport';
+    if (match('/library') || match('/library/:uuid')) return 'Library';
+    if (route.path === '/stream') return 'Stream';
+    if (route.path === '/devices') return 'Devices';
+    if (route.path === '/settings') return 'SettingsHome';
+    if (match('/settings/:section')) return 'Settings';
+    if (route.path === '/logs') return 'Logs';
+    if (route.path === '/help') return 'Help';
+    if (route.path === '/troubleshoot') return 'Troubleshoot';
+    if (route.path === '/sessions') return 'Sessions';
+    if (route.path === '/clips') return 'Clips';
+    if (route.path === '/tokens') return 'Tokens';
+    if (route.path === '/webhooks') return 'Webhooks';
+    return 'NotFound';
+  });
+  let LoadedPage = $state<Component<any> | null>(null);
+  $effect(() => {
+    const load = loaders[pageName];
+    let stale = false;
+    LoadedPage = null;
+    void load().then((module) => {
+      if (!stale) LoadedPage = module.default;
+    });
+    return () => {
+      stale = true;
+    };
   });
   const bare = $derived(route.path === '/login' || route.path === '/setup' || session.state !== 'signed-in');
 
@@ -170,6 +188,15 @@
   }}
 />
 
+{#snippet page()}
+  {#if LoadedPage}
+    {@const Page = LoadedPage}
+    <Page />
+  {:else}
+    <p class="loading-page" role="status">Loading page…</p>
+  {/if}
+{/snippet}
+
 {#snippet cannotConnect()}
   <AuthLayout>
     <h1>Cannot connect to Rubylight</h1>
@@ -196,11 +223,11 @@
 {/snippet}
 
 {#if session.state === 'checking'}
-  <div class="loading" aria-busy="true"></div>
+  <div class="loading" aria-busy="true"><p role="status">Loading Rubylight…</p></div>
 {:else if session.state === 'unavailable'}
   {@render cannotConnect()}
 {:else if bare}
-  <Page />
+  {@render page()}
 {:else}
   <!-- The host stopped answering: the notice covers the page, which keeps its unsaved edits until the host is back. -->
   {#if session.reconnecting}<div class="reconnecting">{@render cannotConnect()}</div>{/if}
@@ -271,7 +298,7 @@
         {#if session.guestStatus?.waiting.length && route.path !== '/'}
           <GuestJoinBanner status={session.guestStatus} />
         {/if}
-        {#key pageKey}<Page />{/key}
+        {#key pageKey}{@render page()}{/key}
       </main>
     </div>
   </div>
@@ -301,6 +328,15 @@
   }
   .loading {
     min-height: 100vh;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    font-size: var(--text-sm);
+  }
+  .loading-page {
+    padding: var(--space-6) 0;
+    color: var(--muted);
+    font-size: var(--text-sm);
   }
   .reconnecting {
     position: fixed;

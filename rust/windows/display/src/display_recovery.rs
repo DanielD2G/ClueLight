@@ -25,7 +25,10 @@ pub use dpi::{DpiBaseline, settle_scale, while_leasing};
 pub use hooks::{RecoveryHooks, initialize_with, set_hooks, wait_and_recover_with};
 use restore::{RecoverScope, recover, recover_with_scope};
 #[cfg(test)]
-use restore::{restore_mode_needed, restore_scale_needed, restored, restored_all};
+use restore::{
+    ABSENT_EXPIRY_GRACE, expired_absent, restore_mode_needed, restore_scale_needed,
+    retain_drifted_baseline, restored, restored_all,
+};
 pub use watcher::wait_and_recover;
 #[cfg(test)]
 use watcher::{KILLED_WATCH_EXIT_MS, stop_watch, wait_for_watch, watch_done};
@@ -88,6 +91,17 @@ struct Entry {
     /// Inherited from a prior crashed host while this process already started streaming.
     #[serde(default, skip_serializing_if = "is_false")]
     stale: bool,
+    /// Recorded for a Rubylight virtual display: the driver removes it with
+    /// its host, so an absent virtual entry expires at the next recovery
+    /// instead of being kept for a display that will never return as-is.
+    #[serde(default, skip_serializing_if = "is_false")]
+    virtual_display: bool,
+    /// Unix-epoch millis when recovery first found this display absent from
+    /// every available target. A physical entry absent this long
+    /// ([`restore::ABSENT_EXPIRY_GRACE`]) is quarantined aside and dropped,
+    /// so a display unplugged for good cannot pend recovery forever.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    absent_since_unix_ms: Option<u64>,
 }
 fn is_false(value: &bool) -> bool {
     !*value
@@ -113,6 +127,8 @@ impl Entry {
             scale: self.scale,
             scale_requested: self.scale_requested,
             dpi_baseline: self.dpi_baseline.clone(),
+            virtual_display: self.virtual_display,
+            absent_since_unix_ms: self.absent_since_unix_ms,
             ..Default::default()
         }
     }
@@ -323,7 +339,22 @@ fn change(id: &str, output: &str, update: impl FnOnce(&mut Entry)) -> Result<()>
         let entry = journal.entries.entry(id.into()).or_default();
         entry.output = output.into();
         entry.stale = false;
+        // Recording a change for a display that is here now ends any
+        // absent-everywhere window recovery had counted against it.
+        entry.absent_since_unix_ms = None;
         update(entry);
+    })
+}
+
+/// Mark `id` as a Rubylight virtual display, so recovery expires its entry
+/// at once when the device is absent instead of keeping a driver-owned
+/// display that departed with its host. Call alongside the change that
+/// makes the entry pending (the retain in `change_journal` keeps it then).
+pub fn mark_virtual(id: &str) -> Result<()> {
+    change_journal(|journal| {
+        if let Some(entry) = journal.entries.get_mut(id) {
+            entry.virtual_display = true;
+        }
     })
 }
 

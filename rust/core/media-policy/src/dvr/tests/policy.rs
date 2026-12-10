@@ -223,6 +223,28 @@ fn quota_plan_keeps_the_disk_floor() {
 }
 
 #[test]
+fn quota_plan_counts_synthetic_open_in_flight_entries() {
+    const GIB: u64 = 1 << 30;
+    // A recording still being written is invisible to the on-disk listing (its bytes are in a
+    // `.tmp` file), so the caller adds it as a synthetic open entry. Without it 4 GiB stored +
+    // 4 GiB incoming would fit a 10 GiB limit and nothing would be evicted; with the 6 GiB
+    // in flight the oldest replay must go, and the open entry itself is never evicted.
+    let clips = [
+        clip("replay-a", 4 * GIB, 1, ClipKind::Replay, false),
+        clip("manual-in-flight", 6 * GIB, 0, ClipKind::Manual, true),
+    ];
+    assert_eq!(
+        plan(&clips, 4 * GIB, 10 * GIB, None, GIB),
+        Ok(vec!["replay-a".to_string()])
+    );
+    // In flight alone can also exhaust the quota: nothing evictable remains.
+    assert_eq!(
+        plan(&clips, 5 * GIB, 10 * GIB, None, GIB),
+        Err(Refusal::QuotaExceeded)
+    );
+}
+
+#[test]
 fn codecs_map_from_the_negotiated_value() {
     assert_eq!(VideoCodec::from_negotiated(0), Some(VideoCodec::H264));
     assert_eq!(VideoCodec::from_negotiated(1), Some(VideoCodec::Hevc));

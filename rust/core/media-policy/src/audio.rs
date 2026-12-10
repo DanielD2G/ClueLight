@@ -234,11 +234,27 @@ impl Resampler {
         if self.queue.len() > limit {
             let excess = self.queue.len() - limit;
             self.queue.drain(..excess);
+            // Same 2 ms fade-in as `bound` at the trim boundary, so dropping
+            // the oldest audio here does not click either.
+            self.fade_head();
             self.tail.clear();
             self.phase = 0.;
             return excess / self.channels;
         }
         0
+    }
+    /// Fades the first 2 ms of the queue in from zero, over at most half of
+    /// what is queued.
+    fn fade_head(&mut self) {
+        let remaining = self.queue.len() / self.channels;
+        let fade_frames = ((self.rate as usize) / 500).min(remaining / 2);
+        for frame in 0..fade_frames {
+            let gain = frame as f32 / fade_frames as f32;
+            let base = frame * self.channels;
+            for ch in 0..self.channels {
+                self.queue[base + ch] *= gain;
+            }
+        }
     }
     /// Drop the oldest queued audio back to `target_ms` once more than
     /// `limit_ms` is queued. A late tick leaves extra audio behind, and
@@ -255,15 +271,7 @@ impl Resampler {
         self.queue.drain(..excess * self.channels);
         // Apply a brief 2 ms fade-in at the trim boundary to avoid an audible click/pop
         // when discarding buffered audio after a late tick or clock drift.
-        let remaining = self.queue.len() / self.channels;
-        let fade_frames = ((self.rate as usize) / 500).min(remaining / 2);
-        for frame in 0..fade_frames {
-            let gain = frame as f32 / fade_frames as f32;
-            let base = frame * self.channels;
-            for ch in 0..self.channels {
-                self.queue[base + ch] *= gain;
-            }
-        }
+        self.fade_head();
         self.tail.clear();
         self.phase = 0.;
         excess

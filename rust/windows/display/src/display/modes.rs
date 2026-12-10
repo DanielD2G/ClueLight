@@ -96,16 +96,61 @@ pub fn output_scale(output: &str) -> Result<u32> {
         .context("display is unavailable for reading its scale")?;
     dpi_scale(monitor)
 }
-pub fn virtual_scale(output: &str, configured: i64, width: u32, height: u32) -> Result<()> {
+/// The scale a virtual display is put on: the configured percent, or, when
+/// none is configured (0), Windows' recommended scale for this size (the
+/// negative-configuration nearest-step rule), so a fresh virtual display
+/// starts from the default instead of a scale Windows recalled for it.
+fn virtual_scale_target(configured: i64, width: u32, height: u32) -> Result<u32> {
     if configured == 0 {
+        scale_percent(-1, width, height)
+    } else {
+        scale_percent(configured, width, height)
+    }
+}
+
+/// Journal and apply `percent` on a virtual display, as a physical stream
+/// leases its scale: the requested value before the set, the landed one
+/// after, keyed by the virtual device id, so crash recovery can put the
+/// original back. Already at the scale: nothing to journal or restore.
+fn journaled_virtual_scale(monitor: &Monitor, percent: u32) -> Result<()> {
+    let current = dpi_scale(monitor)?;
+    if current == percent {
         return Ok(());
     }
-    let monitors = monitors()?;
-    let monitor = monitors
-        .iter()
-        .find(|m| m.display_name == output)
-        .context("virtual display is unavailable for scaling")?;
-    set_dpi_scale(monitor, scale_percent(configured, width, height)?)
+    crate::display_recovery::scale_requested(
+        &monitor.device_id,
+        &monitor.display_name,
+        current,
+        percent,
+    )?;
+    set_dpi_scale(monitor, percent)?;
+    let landed = dpi_scale(monitor).unwrap_or(percent);
+    crate::display_recovery::scale(&monitor.device_id, &monitor.display_name, current, landed)?;
+    crate::display_recovery::mark_virtual(&monitor.device_id)?;
+    Ok(())
+}
+
+pub fn virtual_scale(output: &str, configured: i64, width: u32, height: u32) -> Result<()> {
+    let percent = virtual_scale_target(configured, width, height)?;
+    let apply = |output: &str| -> Result<()> {
+        let monitors = monitors()?;
+        let monitor = monitors
+            .iter()
+            .find(|m| m.display_name == output)
+            .context("virtual display is unavailable for scaling")?;
+        journaled_virtual_scale(monitor, percent)
+    };
+    if configured == 0 {
+        // The reset to Windows' default is best-effort: a display whose
+        // scale cannot be read keeps the scale Windows shows, as before,
+        // rather than failing every unconfigured virtual stream.
+        if let Err(error) = apply(output) {
+            tracing::warn!(error = %format!("{error:#}"), "the virtual display's scale was not reset to the Windows default");
+        }
+        Ok(())
+    } else {
+        apply(output)
+    }
 }
 /// The percent `dd_virtual_display_scale` asks of a display of this size: the
 /// value itself, or for a negative one the scale nearest to what Windows
@@ -510,6 +555,15 @@ mod tests {
         );
         // No matching mode at all still bails.
         assert!(highest_refresh_in(&modes, Some((2560, 1600)), (3840, 2160)).is_err());
+    }
+    #[test]
+    fn an_unconfigured_virtual_display_resets_to_the_windows_default_scale() {
+        // 1080p: recommended 125 %; 4K: 250 % (nearest step to min-side/864).
+        assert_eq!(virtual_scale_target(0, 1920, 1080).unwrap(), 125);
+        assert_eq!(virtual_scale_target(0, 3840, 2160).unwrap(), 250);
+        // An explicit configuration is untouched by the reset rule.
+        assert_eq!(virtual_scale_target(150, 1920, 1080).unwrap(), 150);
+        assert_eq!(virtual_scale_target(-1, 1920, 1080).unwrap(), 125);
     }
     #[test]
     fn ccd_rotation_maps_to_inverse_gdi_devmode_orientation() {

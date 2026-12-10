@@ -2,7 +2,11 @@
 
 use super::{Entry, Journal, Mode, dpi, hooks, put_back};
 use anyhow::{Context, Result, bail};
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 /// Keep the original value until restoration succeeds (or the operation
 /// establishes that the user has since changed it).
@@ -10,6 +14,65 @@ pub(super) fn restored<T>(pending: &mut Option<T>, result: Result<()>) -> Result
     result?;
     *pending = None;
     Ok(())
+}
+
+/// How long a physical display may be absent from every available target
+/// before its journal entry expires. Connected-but-off displays stay
+/// available targets and keep their entries indefinitely; only a display
+/// gone from all of them (unplugged for good) expires, after this grace.
+pub(super) const ABSENT_EXPIRY_GRACE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// Whether an entry for a display absent from all available targets has
+/// expired: immediately for a Rubylight virtual display (its driver removes
+/// it with the host), after [`ABSENT_EXPIRY_GRACE`] for a physical one.
+pub(super) fn expired_absent(
+    virtual_display: bool,
+    absent_since_unix_ms: Option<u64>,
+    now_unix_ms: u64,
+) -> bool {
+    if virtual_display {
+        return true;
+    }
+    let Some(since) = absent_since_unix_ms else {
+        return false;
+    };
+    let grace_ms = u64::try_from(ABSENT_EXPIRY_GRACE.as_millis()).unwrap_or(u64::MAX);
+    now_unix_ms.saturating_sub(since) >= grace_ms
+}
+
+fn now_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+/// Whether an entry carries per-display settings (as opposed to the global
+/// limiter/audio/arrangement/baseline entries recovery also keeps).
+fn is_display_entry(entry: &Entry) -> bool {
+    entry.profile.is_some()
+        || entry.hdr.is_some()
+        || entry.mode.is_some()
+        || entry.mode_rate.is_some()
+        || entry.position.is_some()
+        || entry.rotation.is_some()
+        || entry.scale.is_some()
+}
+
+/// Keep only the drifted displays in a DPI baseline: a baseline whose
+/// scales settled is cleared, one still drifting stays for the next retry,
+/// like every other entry a failed restore keeps.
+pub(crate) fn retain_drifted_baseline(
+    baseline: &mut Option<BTreeMap<String, u32>>,
+    drifted: &[String],
+) {
+    let Some(map) = baseline else {
+        return;
+    };
+    map.retain(|id, _| drifted.iter().any(|drifted| drifted == id));
+    if map.is_empty() {
+        *baseline = None;
+    }
 }
 
 /// The same for a restore that covers every entry at once, such as the
@@ -133,6 +196,21 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
         step("display list", Err(error));
         Vec::new()
     });
+    // Every available target (connected, switched off or not), so a display
+    // that is merely off keeps its entry while one gone from all targets
+    // can expire. A failed query expires nothing this round.
+    let available_ids: Option<BTreeSet<String>> = crate::display::Topology::query_all()
+        .ok()
+        .map(|topology| {
+            topology
+                .available_basic_monitors()
+                .into_iter()
+                .map(|monitor| monitor.device_id)
+                .collect()
+        });
+    // Entries expired this round, quarantined aside below instead of
+    // silently vanishing from the rewritten journal.
+    let mut expired: Vec<(String, Entry)> = Vec::new();
     // Scales put back below, checked once the layout is restored.
     let mut scales = BTreeMap::new();
     for (id, (arrangement, stale)) in pending_arrangements {
@@ -157,11 +235,40 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
         .filter(|(_, e)| !stale_only || e.stale)
     {
         let Some(m) = monitors.iter().find(|m| &m.device_id == id) else {
-            // Each setting is restored later only if the display still has
-            // the value the stream applied.
+            // Absent from the active displays. Kept while it is still an
+            // available target (connected but off), and for a grace after
+            // it vanishes from all of them; expired entries are quarantined
+            // aside below, never silently dropped. A virtual display's
+            // entry expires at once: the driver took the device with it.
+            if is_display_entry(entry)
+                && let Some(available) = &available_ids
+                && !available.contains(id)
+            {
+                let absent_since = kept
+                    .entries
+                    .get(id)
+                    .and_then(|pending| pending.absent_since_unix_ms);
+                if expired_absent(entry.virtual_display, absent_since, now_unix_ms()) {
+                    tracing::warn!(
+                        display = %entry.output,
+                        device_id = %id,
+                        virtual_display = entry.virtual_display,
+                        "display recovery entry expired: the display is absent from every available target"
+                    );
+                    expired.push((id.clone(), entry.clone()));
+                    kept.entries.remove(id);
+                } else if absent_since.is_none()
+                    && let Some(pending) = kept.entries.get_mut(id)
+                {
+                    pending.absent_since_unix_ms = Some(now_unix_ms());
+                }
+            }
+            // Each other setting is restored later only if the display still
+            // has the value the stream applied.
             continue;
         };
         let pending = kept.entries.get_mut(id).expect("copied display entry");
+        pending.absent_since_unix_ms = None;
         let what = |setting: &str| format!("{} {setting}", m.display_name);
         if let Some((previous, applied, system)) = &entry.profile {
             step(
@@ -324,7 +431,11 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
         .iter()
         .filter(|(_, e)| !stale_only || e.stale)
     {
-        let pending = kept.entries.get_mut(id).expect("copied display entry");
+        // An entry expired above is no longer kept; its activation/baseline
+        // steps are not replayed for a display that is gone for good.
+        let Some(pending) = kept.entries.get_mut(id) else {
+            continue;
+        };
         if let Some((before, applied)) = &entry.activation {
             step(
                 "display activation",
@@ -362,10 +473,10 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
             dpi::wait_for_virtual_displays(dpi::LEAVE_AFTER_CRASH, || false);
         }
         let outcome = dpi::settle(&scales, |_, set| set());
-        // One attempt: a scale that will not stay is reported, not set again
-        // at every start.
+        // Settled scales clear their baseline; a scale that drifted keeps
+        // its entry for the next recovery, like every other failed restore.
         for entry in kept.entries.values_mut().filter(|e| !stale_only || e.stale) {
-            entry.dpi_baseline = None;
+            retain_drifted_baseline(&mut entry.dpi_baseline, &outcome.drifted);
         }
         if !outcome.drifted.is_empty() {
             step(
@@ -384,6 +495,26 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
     if !stale_only {
         for entry in kept.entries.values_mut() {
             entry.stale = false;
+        }
+    }
+    // Quarantine expired entries beside the journal, as corrupt journals
+    // are, instead of losing them with the rewrite. If the copy cannot be
+    // written the entries stay in the journal for a later recovery.
+    if !expired.is_empty() {
+        let aside = directory.join("display-recovery.expired.json");
+        let quarantined: BTreeMap<String, Entry> = expired.iter().cloned().collect();
+        match butterpollo_session::state::write_json(&aside, &quarantined) {
+            Ok(()) => tracing::warn!(
+                quarantined = %aside.display(),
+                displays = expired.len(),
+                "expired display recovery entries quarantined"
+            ),
+            Err(error) => {
+                tracing::warn!(error = %format!("{error:#}"), "could not quarantine expired display recovery entries; keeping them in the journal");
+                for (id, entry) in expired {
+                    kept.entries.entry(id).or_insert(entry);
+                }
+            }
         }
     }
     butterpollo_session::state::write_json(path, &kept)?;

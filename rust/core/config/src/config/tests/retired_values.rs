@@ -158,12 +158,28 @@ fn a_saved_child_session_mode_becomes_nucleus_with_one_report() {
 }
 
 #[test]
-fn the_child_session_settings_go_without_a_report() {
+fn the_child_session_settings_are_reported_as_removed() {
     let (config, retired) = Config::parse_retiring(
             "child_session_resolution = 2560x1440\nchild_session_scale = 150\nchild_session_port = 48289\nchild_session_host = true\nport = 48123\n",
         )
         .unwrap();
-    assert!(retired.is_empty());
+    assert_eq!(
+        retired
+            .iter()
+            .map(|r| (r.key.as_str(), r.current))
+            .collect::<Vec<_>>(),
+        [
+            ("child_session_resolution", ""),
+            ("child_session_scale", ""),
+            ("child_session_port", ""),
+            ("child_session_host", ""),
+        ]
+    );
+    let warning = retired_warning(&retired).unwrap();
+    assert!(
+        warning.contains("child_session_resolution 2560x1440 was removed"),
+        "{warning}"
+    );
     for key in [
         "child_session_resolution",
         "child_session_scale",
@@ -177,7 +193,7 @@ fn the_child_session_settings_go_without_a_report() {
 }
 
 #[test]
-fn the_permanent_virtual_display_settings_go_without_a_report() {
+fn the_permanent_virtual_display_settings_are_reported_as_removed() {
     // Both names the removed permanent virtual displays were saved under.
     let names = [
         "dd_vdd_static_monitor_count",
@@ -187,7 +203,13 @@ fn the_permanent_virtual_display_settings_go_without_a_report() {
         "dd_vdd_static_monitor_count = \"2\"\ndd_virtual_display_permanent_count = 1\nport = 48123\n",
     )
     .unwrap();
-    assert!(retired.is_empty());
+    assert_eq!(
+        retired.iter().map(|r| r.key.as_str()).collect::<Vec<_>>(),
+        [
+            "dd_vdd_static_monitor_count",
+            "dd_virtual_display_permanent_count"
+        ]
+    );
     for key in names {
         assert!(super::removed(key), "{key}");
         assert!(!super::override_allowed(key), "{key}");
@@ -219,14 +241,24 @@ fn removed_encoders_migrate_with_one_report_and_removed_limiter_provider_drops()
     // RTSS's Reflex mode came back with NVENC, so it stays.
     assert_eq!(config.get("rtss_frame_limit_type", ""), "nvidia-reflex");
     assert_eq!(config.port().unwrap(), 48123);
-    // The removed encoders' and retired provider settings go quietly.
+    // The removed encoders migrate; the removed limiter and thread settings
+    // are reported as removed (no current value).
     assert_eq!(config.values.len(), 3, "{:?}", config.values);
     assert_eq!(
         retired
             .iter()
             .map(|r| (r.key.as_str(), r.value.as_str(), r.current))
             .collect::<Vec<_>>(),
-        [("encoder", "quicksync", "auto"),]
+        [
+            ("encoder", "quicksync", "auto"),
+            ("frame_limiter_provider", "nvidia-control-panel", ""),
+            ("qsv_preset", "slow", ""),
+            ("sw_preset", "fast", ""),
+            ("min_threads", "4", ""),
+            ("frame_limiter_disable_vsync", "true", ""),
+            ("rtss_disable_vsync_ullm", "true", ""),
+            ("dd_wa_dummy_plug_hdr10", "true", ""),
+        ]
     );
     let warning = retired_warning(&retired).unwrap();
     assert!(
@@ -567,7 +599,14 @@ host_adaptive_pacing = true
 "
         );
         let (c, retired) = Config::parse_retiring(&text).unwrap();
-        assert!(retired.is_empty(), "{value}");
+        assert_eq!(
+            retired
+                .iter()
+                .map(|r| (r.key.as_str(), r.value.as_str(), r.current))
+                .collect::<Vec<_>>(),
+            [("host_adaptive_bitrate", value, "")],
+            "{value}"
+        );
         assert!(!c.values.contains_key("host_adaptive_bitrate"), "{value}");
         assert!(!c.text().contains("host_adaptive_bitrate"), "{value}");
         assert!(!c.link_rate_adaptation(), "{value}");

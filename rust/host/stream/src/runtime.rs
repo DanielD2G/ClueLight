@@ -25,6 +25,16 @@ fn streaming(h: &Shared) -> bool {
         .values()
         .any(|session| session.launch.role == Role::Stream && !session.stopping())
 }
+/// Whether a monitor or input-only session is live: it holds no app, so
+/// the tray icon stays Ready, but the tooltip says a session is there.
+fn monitor_or_input(h: &Shared) -> bool {
+    h.sessions
+        .lock()
+        .unwrap()
+        .active
+        .values()
+        .any(|session| session.launch.role != Role::Stream && !session.stopping())
+}
 fn application_finished(h: &Shared) -> Option<AppStop<'static>> {
     application_finished_with(
         h,
@@ -346,14 +356,24 @@ fn show_app(h: &Shared, tray: &mut butterpollo_session::tray::Tracker) {
         None
     };
     butterpollo_win_io::tray::set_live_bitrate(live_bitrate);
+    let extra = monitor_or_input(h);
     let current = butterpollo_session::tray::Status {
         app,
         streaming: is_streaming,
+        active: is_streaming || extra,
     };
     let Some(_) = tray.update(current) else {
         return;
     };
-    butterpollo_win_io::tray::show_app(tray.icon(), tray.app(), tray.summary().as_deref());
+    // A monitor/input session surfaces in the tooltip only: the tracker's
+    // streaming flag (and its pause notices) still means a Stream role.
+    let summary = match (tray.summary(), extra) {
+        (Some(summary), true) => Some(format!("{summary} (+ monitor/input)")),
+        (Some(summary), false) => Some(summary),
+        (None, true) => Some("Monitor or input session".to_owned()),
+        (None, false) => None,
+    };
+    butterpollo_win_io::tray::show_app(tray.icon(), tray.app(), summary.as_deref());
 }
 /// End every stream and remote monitor and release the displays they held,
 /// which removes the virtual displays and restores the layout.

@@ -8,6 +8,7 @@ use super::{
 use crate::text::from_wide;
 use anyhow::{Context, Result, bail};
 use butterpollo_media_policy::encoder_gpu;
+use std::time::{Duration, Instant};
 use windows::{
     Win32::{
         Foundation::HMODULE,
@@ -17,7 +18,7 @@ use windows::{
             Dxgi::{Common::*, *},
         },
     },
-    core::Interface,
+    core::{HRESULT, Interface},
 };
 
 #[derive(Clone)]
@@ -344,17 +345,35 @@ impl Device {
         unsafe {
             let mut device = None;
             let mut context = None;
-            D3D11CreateDevice(
-                adapter,
-                D3D_DRIVER_TYPE_UNKNOWN,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )?;
+            // A device or driver reset can still be settling when capture
+            // (re)opens: retry device-creation losses for about 2 s
+            // instead of failing the capture at once. Permanent errors
+            // (bad adapter, unsupported feature level) fail immediately.
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                device = None;
+                context = None;
+                match D3D11CreateDevice(
+                    adapter,
+                    D3D_DRIVER_TYPE_UNKNOWN,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                ) {
+                    Ok(()) => break,
+                    Err(error)
+                        if device_create_retryable(error.code())
+                            && Instant::now() + Duration::from_millis(100) < deadline =>
+                    {
+                        std::thread::sleep(Duration::from_millis(100));
+                    }
+                    Err(error) => return Err(error.into()),
+                }
+            }
             let device = device.unwrap();
             let context = context.unwrap();
             let multithread: ID3D11Multithread = context.cast()?;
@@ -380,6 +399,14 @@ impl Device {
         }
     }
 }
+/// Whether a `D3D11CreateDevice` failure is worth retrying briefly: a
+/// device that is being removed or reset while the driver settles
+/// ([`crate::device_loss::DeviceLost::from_code`]'s set), never a
+/// permanent refusal such as `E_INVALIDARG` or `DXGI_ERROR_NOT_FOUND`.
+fn device_create_retryable(code: HRESULT) -> bool {
+    crate::device_loss::DeviceLost::from_code(code).is_some()
+}
+
 /// Raise the D3D11 device's GPU thread priority best-effort so a saturated 3D
 /// game queue does not starve capture or colour-conversion submissions.
 fn elevate_gpu_thread_priority(device: &ID3D11Device) {
@@ -477,6 +504,25 @@ pub(super) fn duplication_device<D>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_creation_retries_only_device_loss_codes() {
+        for code in [
+            DXGI_ERROR_DEVICE_REMOVED,
+            DXGI_ERROR_DEVICE_RESET,
+            DXGI_ERROR_DEVICE_HUNG,
+            DXGI_ERROR_DRIVER_INTERNAL_ERROR,
+        ] {
+            assert!(device_create_retryable(code), "{code:?}");
+        }
+        for code in [
+            windows::Win32::Foundation::E_INVALIDARG,
+            windows::Win32::Foundation::E_FAIL,
+            DXGI_ERROR_NOT_FOUND,
+        ] {
+            assert!(!device_create_retryable(code), "{code:?}");
+        }
+    }
 
     #[test]
     fn created_device_elevates_gpu_thread_priority_best_effort() {

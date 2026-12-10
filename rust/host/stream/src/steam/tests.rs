@@ -272,7 +272,11 @@ fn steam_watch_fingerprint_detects_manifest_and_settings_changes_without_waiting
     let mut settings = Settings::from_config(&Config::default());
     let first = fingerprint(&settings, &roots);
     assert_eq!(fingerprint(&settings, &roots), first);
+    // A download rewriting the manifest's content is not a library change.
     std::fs::write(&manifest, "changed size").unwrap();
+    assert_eq!(fingerprint(&settings, &roots), first);
+    // A manifest appearing (an install) is.
+    std::fs::write(library.join("appmanifest_730.acf"), "new game").unwrap();
     let changed = fingerprint(&settings, &roots);
     assert_ne!(changed, first);
     settings.sync_all_installed = !settings.sync_all_installed;
@@ -280,7 +284,18 @@ fn steam_watch_fingerprint_detects_manifest_and_settings_changes_without_waiting
 }
 
 #[test]
-fn a_library_folder_that_appears_later_is_listed_with_the_vdf_unchanged() {
+fn a_cover_budget_spends_its_downloads_and_stops_at_its_deadline() {
+    let budget = CoverBudget::new(1, Duration::from_secs(60));
+    assert!(!budget.expired());
+    assert!(budget.allow_download(), "the one download goes ahead");
+    assert!(!budget.allow_download(), "the pass's cap is spent");
+    let lapsed = CoverBudget::new(8, Duration::ZERO);
+    assert!(lapsed.expired());
+    assert!(!lapsed.allow_download(), "nothing starts past the deadline");
+}
+
+#[test]
+fn a_library_folder_that_appears_later_moves_the_fingerprint_with_the_vdf_unchanged() {
     let f = Fixture::new();
     let apps = f.host.directory.join("steamapps");
     std::fs::create_dir(&apps).unwrap();
@@ -293,10 +308,13 @@ fn a_library_folder_that_appears_later_is_listed_with_the_vdf_unchanged() {
         ),
     )
     .unwrap();
-    assert!(vdf_libraries(&apps).is_empty());
-    // The drive appears; the file is not rewritten.
+    let roots = [f.host.directory.clone()];
+    let settings = Settings::from_config(&Config::default());
+    let before = fingerprint(&settings, &roots);
+    // The drive appears, with a game in it; the file is not rewritten.
     std::fs::create_dir_all(missing.join("steamapps")).unwrap();
-    assert_eq!(vdf_libraries(&apps), [missing.join("steamapps")]);
+    std::fs::write(missing.join("steamapps").join("appmanifest_570.acf"), "game").unwrap();
+    assert_ne!(fingerprint(&settings, &roots), before);
 }
 
 #[test]

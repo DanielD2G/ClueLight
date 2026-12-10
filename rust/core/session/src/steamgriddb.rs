@@ -243,18 +243,34 @@ pub fn matching_game(body: &[u8], name: &str) -> Option<u64> {
     if wanted.is_empty() {
         return None;
     }
-    let named: Vec<(u64, String, String)> = games
+    let words = |text: &str| -> Vec<String> {
+        normalized(text)
+            .split(' ')
+            .filter(|word| !word.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let named: Vec<(u64, String, Vec<String>)> = games
         .iter()
         .filter_map(|game| {
             let raw = game.get("name")?.as_str()?;
-            Some((game.get("id")?.as_u64()?, raw.to_owned(), normalized(raw)))
+            Some((game.get("id")?.as_u64()?, raw.to_owned(), words(raw)))
         })
         .collect();
-    let starts = |long_raw: &str, long: &str, short: &str| {
-        let Some(rest) = long.strip_prefix(short).and_then(|s| s.strip_prefix(' ')) else {
+    let wanted_words = words(name);
+    // A prefix match must end on a whole word: the longer title's first extra word is
+    // the first token after the shorter title, so "The Witch" never starts-match
+    // "The Witcher 3" and a sequel number or bare year as that word is a different
+    // title, not this one's subtitle. A parenthesized release year is the exception.
+    // Tightening this further (requiring a `:`/`-` subtitle separator in the raw long
+    // title) would also refuse space-separated subtitles and suffixes the sync
+    // accepts today ("The Witcher 3: Wild Hunt GOTY" for "The Witcher 3: Wild
+    // Hunt"), so the extra word is only required to be a whole, non-sequel word.
+    let starts = |long_raw: &str, long: &[String], short: &[String]| {
+        if long.len() <= short.len() || !long.starts_with(short) {
             return false;
-        };
-        let first = rest.split_whitespace().next().unwrap_or("");
+        }
+        let first = long[short.len()].as_str();
         let is_parenthesized_year = first.len() == 4
             && first
                 .parse::<u16>()
@@ -270,10 +286,10 @@ pub fn matching_game(body: &[u8], name: &str) -> Option<u64> {
     };
     named
         .iter()
-        .find(|(_, _, found)| *found == wanted)
+        .find(|(_, _, found)| *found == wanted_words)
         .or_else(|| {
             named.iter().find(|(_, raw_found, found)| {
-                starts(raw_found, found, &wanted) || starts(name, &wanted, found)
+                starts(raw_found, found, &wanted_words) || starts(name, &wanted_words, found)
             })
         })
         .map(|(id, _, _)| *id)
@@ -497,6 +513,15 @@ mod tests {
             None
         );
         assert_eq!(matching_game(&payload("Game"), "Game 1969"), None);
+        // A prefix must end on a whole word, in either direction: "war" is not
+        // "wars", and the shorter title does not inherit the longer one's cover
+        // across a partial word.
+        assert_eq!(matching_game(&payload("Star Wars Jedi"), "Star War"), None);
+        assert_eq!(matching_game(&payload("Star War"), "Star Wars Jedi"), None);
+        assert_eq!(
+            matching_game(&payload("The Witcher 3: Wild Hunt"), "The Witcher 3 Wild Hun"),
+            None
+        );
     }
 
     #[test]

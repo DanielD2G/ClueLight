@@ -92,7 +92,15 @@ pub fn run(
                     left_disabled.set(true);
                 }
             }
-            install::register(&install, &entries)?;
+            // The new files are in place and the host started: listing the
+            // installation in Apps failing afterwards must not roll the
+            // finished update back, so it is only a note (the console
+            // record has no notes channel, so the setup log carries it).
+            if let Err(error) = install::register(&install, &entries) {
+                line(format!(
+                    "note: Rubylight could not be listed in Apps: {error:#}"
+                ));
+            }
             Ok(())
         },
         || {

@@ -91,8 +91,38 @@ impl Credentials {
             salt,
         })
     }
+    /// Run the PBKDF2 work a wrong password for the right username costs, and
+    /// discard it: a wrong username must not be answered sooner than a wrong
+    /// password, or sign-in becomes a username oracle.
+    fn dummy_kdf(&self, password: &str) {
+        let iterations = self
+            .password
+            .strip_prefix(&format!("{PBKDF2_PREFIX}$"))
+            .and_then(|rest| rest.split_once('$'))
+            .and_then(|(iters, _)| iters.parse::<u32>().ok())
+            .filter(|n| *n > 0 && *n <= MAX_PBKDF2_ITERATIONS)
+            .unwrap_or(PBKDF2_ITERATIONS);
+        let Some(iterations) = std::num::NonZeroU32::new(iterations) else {
+            return;
+        };
+        let salt = hex::decode(&self.salt)
+            .ok()
+            .filter(|salt| !salt.is_empty())
+            .unwrap_or_else(|| vec![0u8; 16]);
+        let mut derived = [0u8; 32];
+        ring::pbkdf2::derive(
+            ring::pbkdf2::PBKDF2_HMAC_SHA256,
+            iterations,
+            &salt,
+            password.as_bytes(),
+            &mut derived,
+        );
+        std::hint::black_box(derived);
+    }
+
     pub fn verifies(&self, username: &str, password: &str) -> bool {
         if !self.username.trim().eq_ignore_ascii_case(username.trim()) {
+            self.dummy_kdf(password);
             return false;
         }
         if let Some(rest) = self.password.strip_prefix(&format!("{PBKDF2_PREFIX}$")) {

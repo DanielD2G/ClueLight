@@ -292,6 +292,7 @@ fn status(app: Option<&str>, streaming: bool) -> Status {
     Status {
         app: app.map(str::to_owned),
         streaming,
+        active: streaming,
     }
 }
 fn title(change: Option<Option<Notice>>) -> Option<&'static str> {
@@ -334,6 +335,23 @@ fn launch_connect_pause_resume_and_stop() {
     );
     assert_eq!(tray.icon(), Icon::Idle);
     assert_eq!(tray.app(), None);
+}
+#[test]
+fn a_monitor_or_input_session_without_an_app_shows_the_streaming_icon() {
+    let mut tray = Tracker::default();
+    // No app runs, but a monitor or input-only session is live.
+    let live = Status {
+        app: None,
+        streaming: false,
+        active: true,
+    };
+    assert_eq!(tray.update(live), Some(None));
+    assert_eq!(tray.icon(), Icon::Streaming);
+    assert_eq!(tray.summary(), None, "there is no app to name");
+    assert_eq!(tray.update(live), None, "unchanged");
+    // It ends: the icon goes idle again, with no app-stop notice.
+    assert_eq!(tray.update(Status::default()), Some(None));
+    assert_eq!(tray.icon(), Icon::Idle);
 }
 #[test]
 fn switching_apps_announces_the_new_one_and_clears_the_pause() {

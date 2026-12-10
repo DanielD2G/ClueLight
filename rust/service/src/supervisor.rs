@@ -34,24 +34,127 @@ pub const RESTART_EXIT_CODE: u32 = 75;
 struct RestartPolicy {
     failures: std::collections::VecDeque<Instant>,
 }
+/// How long failures count toward the restart cap: five failures inside
+/// it mean the host cannot start (or stay up) and restarting it again
+/// only churns. A session change resets the count (the user signing in
+/// may have fixed what ailed the previous session's host).
+const FAILURE_WINDOW: Duration = Duration::from_secs(300);
+const FAILURE_CAP: usize = 5;
 impl RestartPolicy {
-    fn exited(&mut self, code: u32, now: Instant) -> Option<Duration> {
-        match code {
-            0 => None,
-            RESTART_EXIT_CODE => Some(Duration::ZERO),
-            code if code == DBG_TERMINATE_PROCESS.0 as u32 => Some(Duration::from_secs(1)),
-            _ => {
-                self.failures
-                    .retain(|failure| now.duration_since(*failure) < Duration::from_secs(60));
-                self.failures.push_back(now);
-                Some(if self.failures.len() >= 3 {
-                    Duration::from_secs(30)
-                } else {
-                    Duration::from_secs(1)
-                })
-            }
+    /// Count one failure (a crash, a Windows termination, a wedged host
+    /// the watchdog ended, a launch that failed): the delay before the
+    /// next start, or `None` when the cap is reached and restarting
+    /// stops. The first failures retry in a second, a run of them in
+    /// thirty.
+    fn failure(&mut self, now: Instant) -> Option<Duration> {
+        self.failures
+            .retain(|failure| now.duration_since(*failure) < FAILURE_WINDOW);
+        self.failures.push_back(now);
+        if self.failures.len() >= FAILURE_CAP {
+            None
+        } else if self.failures.len() >= 3 {
+            Some(Duration::from_secs(30))
+        } else {
+            Some(Duration::from_secs(1))
         }
     }
+    fn exited(&mut self, code: u32, now: Instant) -> Option<Duration> {
+        match code {
+            // A clean exit stops the service, as it always has.
+            0 => None,
+            // The host asked for this restart itself; it is not a failure.
+            RESTART_EXIT_CODE => Some(Duration::ZERO),
+            // Every other ending - a crash or Windows terminating the
+            // host - counts the same way toward the cap.
+            _ => self.failure(now),
+        }
+    }
+}
+
+/// Why restarting stopped, recorded for the tray/console to surface: the
+/// marker file in the profile directory says how often the host failed.
+/// (Surfacing it is the tray's, outside this crate's remit here.)
+fn record_restart_limit(config: &std::path::Path, failures: usize, cause: &str) {
+    tracing::error!(
+        failures,
+        cause,
+        "the service host kept failing; the service stops restarting it until the service restarts or the console session changes"
+    );
+    let marker = config.join("service-restart-limit.json");
+    let body = format!("{{\"failures\":{failures},\"cause\":{cause:?},\"restarted\":false}}\n");
+    if let Err(error) = std::fs::write(&marker, body) {
+        tracing::error!(%error, "the restart-limit marker could not be written");
+    }
+}
+
+/// How long the host's session journal may go without a heartbeat before
+/// the host counts as wedged: three of its 60 s beats
+/// (`session_state::HEARTBEAT_MS` in the host crate), so a host merely
+/// busy for a minute is left alone.
+const HEARTBEAT_STALE_MS: u64 = 180_000;
+
+/// The supervisor's view of the host's journal heartbeat: watches the
+/// `last_seen_unix_ms` a live session's journal beats with, through the
+/// session file the host already writes. Only the states in which the
+/// host ticks while a session runs are watched (preparing, launching,
+/// streaming, stopping); a suspended or idle host beats nothing and is
+/// never declared wedged, and neither is a host with no journal at all.
+#[derive(Default)]
+struct HeartbeatWatch {
+    beat: Option<u64>,
+    unchanged_since: Option<Instant>,
+}
+impl HeartbeatWatch {
+    fn restarted(&mut self) {
+        *self = Self::default();
+    }
+    /// Notes the journal's current beat (`None` for no journal, a journal
+    /// without a beat yet, or an unwatched state) and whether the host is
+    /// wedged: the same beat, already old, unchanged for the whole stale
+    /// window. `now` is the loop's clock, `now_ms` the wall clock the
+    /// beat itself uses.
+    fn stale(&mut self, beat: Option<u64>, watched: bool, now_ms: u64, now: Instant) -> bool {
+        let Some(beat) = beat.filter(|beat| *beat > 0) else {
+            self.beat = None;
+            self.unchanged_since = None;
+            return false;
+        };
+        if !watched {
+            self.beat = Some(beat);
+            self.unchanged_since = None;
+            return false;
+        }
+        if self.beat != Some(beat) {
+            self.beat = Some(beat);
+            self.unchanged_since = Some(now);
+            return false;
+        }
+        let unchanged = self
+            .unchanged_since
+            .is_some_and(|since| now.duration_since(since) > Duration::from_millis(HEARTBEAT_STALE_MS));
+        unchanged && now_ms.saturating_sub(beat) > HEARTBEAT_STALE_MS
+    }
+}
+
+/// The host journal's last heartbeat and whether its state is one whose
+/// host ticks (`None` when there is no readable journal).
+fn journal_beat(config: &std::path::Path) -> Option<(u64, bool)> {
+    let bytes = std::fs::read(config.join("session.json")).ok()?;
+    let journal: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    let beat = journal.get("last_seen_unix_ms")?.as_u64()?;
+    let watched = matches!(
+        journal.get("state")?.as_str()?,
+        "preparing" | "launching" | "streaming" | "stopping"
+    );
+    Some((beat, watched))
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| {
+            u64::try_from(elapsed.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 fn shutdown_child(process: Process) {
@@ -233,6 +336,7 @@ fn supervise() -> Result<()> {
     let mut child: Option<Process> = None;
     let mut session = u32::MAX;
     let mut restart = RestartPolicy::default();
+    let mut heartbeat = HeartbeatWatch::default();
     let mut retry_at = Instant::now();
     let mut due = RestoreDue::default();
     // The restore's worker, and whether it still runs: it clears the flag,
@@ -259,6 +363,11 @@ fn supervise() -> Result<()> {
             child = None;
             let now = Instant::now();
             let Some(delay) = restart.exited(code, now) else {
+                // A clean exit stops the service; any other ending that
+                // reaches here exhausted the restart cap.
+                if code != 0 {
+                    record_restart_limit(&config, restart.failures.len(), "host exit");
+                }
                 stop.store(true, Ordering::Release);
                 break;
             };
@@ -278,6 +387,35 @@ fn supervise() -> Result<()> {
                 );
             }
             retry_at = now + delay;
+        }
+        // A live-but-wedged host never exits, so the exit check above
+        // cannot see it: its session journal stops beating instead. End
+        // it (the journal makes the restart safe: the next host reports
+        // the interrupted session) and count it as a failure.
+        if let Some(process) = &child {
+            let beat = journal_beat(&config);
+            let wedged = heartbeat.stale(
+                beat.map(|(beat, _)| beat),
+                beat.is_some_and(|(_, watched)| watched),
+                now_ms(),
+                Instant::now(),
+            );
+            if wedged {
+                tracing::error!(
+                    pid = process.pid,
+                    "the host's session journal stopped beating; it is wedged and will be restarted"
+                );
+                let process = child.take().expect("child checked above");
+                shutdown_child(process);
+                match restart.failure(Instant::now()) {
+                    Some(delay) => retry_at = Instant::now() + delay,
+                    None => {
+                        record_restart_limit(&config, restart.failures.len(), "wedged host");
+                        stop.store(true, Ordering::Release);
+                        break;
+                    }
+                }
+            }
         }
         // As the user signs in while a host runs: a session it runs holds its
         // file's lock, and the restore skips it. Without a host, the next one
@@ -310,18 +448,38 @@ fn supervise() -> Result<()> {
                 Ok(process) => {
                     tracing::info!(pid = process.pid, session, "service host launched");
                     child = Some(process);
+                    heartbeat.restarted();
                     due.launched();
                 }
                 Err(e) => {
                     tracing::warn!(error=%e,"service host launch failed");
-                    retry_at = Instant::now() + Duration::from_secs(5);
+                    // A host that cannot even start counts toward the same
+                    // cap as one that crashes: five in the window and the
+                    // service stops restarting it instead of churning.
+                    match restart.failure(Instant::now()) {
+                        Some(delay) => {
+                            retry_at = Instant::now() + delay.max(Duration::from_secs(5))
+                        }
+                        None => {
+                            record_restart_limit(
+                                &config,
+                                restart.failures.len(),
+                                "host launch",
+                            );
+                            stop.store(true, Ordering::Release);
+                            break;
+                        }
+                    }
                 }
             }
         }
         let mut handles = vec![wake.raw()];
         let timeout = if let Some(process) = &child {
             handles.push(process.handle());
-            u32::MAX
+            // Not infinite: the loop must wake to check the host's
+            // heartbeat (a wedged host never exits, so its handle alone
+            // would wait forever).
+            5_000
         } else if session == u32::MAX {
             1000
         } else {
@@ -408,33 +566,29 @@ mod tests {
         assert!(!due.start(true, false));
     }
     #[test]
-    fn windows_termination_does_not_trigger_or_reset_crash_backoff() {
+    fn windows_termination_counts_toward_the_same_cap_as_a_crash() {
         let mut policy = RestartPolicy::default();
         let now = Instant::now();
-        for second in 0..5 {
+        // A Windows termination is a failure like any crash: quick
+        // retries first, then the backoff, then the cap stops restarts.
+        let expected = [
+            Some(Duration::from_secs(1)),
+            Some(Duration::from_secs(1)),
+            Some(Duration::from_secs(30)),
+            Some(Duration::from_secs(30)),
+            None,
+        ];
+        for (second, want) in expected.iter().enumerate() {
             assert_eq!(
                 policy.exited(
                     DBG_TERMINATE_PROCESS.0 as u32,
-                    now + Duration::from_secs(second)
+                    now + Duration::from_secs(second as u64)
                 ),
-                Some(Duration::from_secs(1))
+                *want,
+                "termination {second}"
             );
         }
-        assert!(policy.failures.is_empty());
-        for second in 5..7 {
-            assert_eq!(
-                policy.exited(1, now + Duration::from_secs(second)),
-                Some(Duration::from_secs(1))
-            );
-        }
-        assert_eq!(
-            policy.exited(DBG_TERMINATE_PROCESS.0 as u32, now + Duration::from_secs(7)),
-            Some(Duration::from_secs(1))
-        );
-        assert_eq!(
-            policy.exited(1, now + Duration::from_secs(8)),
-            Some(Duration::from_secs(30))
-        );
+        assert_eq!(policy.failures.len(), FAILURE_CAP);
     }
     #[test]
     fn requested_restarts_do_not_trigger_crash_backoff_or_stop_the_service() {
@@ -469,10 +623,48 @@ mod tests {
             Some(Duration::ZERO)
         );
         assert_eq!(policy.failures.len(), 3);
+        // Within the five-minute window the failures still count (and a
+        // fourth backs off without yet reaching the cap).
         assert_eq!(
             policy.exited(1, now + Duration::from_secs(62)),
+            Some(Duration::from_secs(30))
+        );
+        assert_eq!(policy.failures.len(), 4);
+        // Once every failure is older than the window, the count restarts.
+        assert_eq!(
+            policy.exited(1, now + Duration::from_secs(62 + 301)),
             Some(Duration::from_secs(1))
         );
         assert_eq!(policy.failures.len(), 1);
+    }
+    #[test]
+    fn a_wedged_hosts_beat_is_stale_only_when_watched_and_unchanged() {
+        let mut watch = HeartbeatWatch::default();
+        let started = Instant::now();
+        let beat = 1_000_000u64;
+        // First sighting: never stale, however old the beat already is.
+        assert!(!watch.stale(Some(beat), true, beat + 10 * HEARTBEAT_STALE_MS, started));
+        // The same beat, unchanged past the window and itself old: stale.
+        assert!(watch.stale(
+            Some(beat),
+            true,
+            beat + HEARTBEAT_STALE_MS + 1,
+            started + Duration::from_millis(HEARTBEAT_STALE_MS + 1)
+        ));
+        // A new beat clears it.
+        assert!(!watch.stale(Some(beat + 60_000), true, beat + 120_000, started));
+        // An unwatched state (suspended, say) beats nothing and is never
+        // stale, however old its journal's last beat is.
+        let mut suspended = HeartbeatWatch::default();
+        assert!(!suspended.stale(Some(beat), false, beat + 10 * HEARTBEAT_STALE_MS, started));
+        assert!(!suspended.stale(
+            Some(beat),
+            false,
+            beat + 20 * HEARTBEAT_STALE_MS,
+            started + Duration::from_secs(3600)
+        ));
+        // No journal at all: nothing to watch.
+        assert!(!suspended.stale(None, false, beat, started));
+        assert!(!suspended.stale(Some(0), true, beat, started));
     }
 }

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
+  import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
   import Field from '../Field.svelte';
   import Toggle from '../Toggle.svelte';
@@ -14,7 +15,7 @@
   import { accessOf, coopJoinAfterAccess, coopJoinAfterSwitch, withAccess, type Access } from './access';
   import { api, PERM, type ArrangeDisplayItem, type Client, type DisplayDevice } from '../../lib/api';
   import { joinsCoop } from '../../lib/coop-view';
-  import { failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed, notify } from '../../lib/feedback.svelte';
   import {
     changes,
     COUCH_KEYBOARD_CHORDS,
@@ -254,6 +255,9 @@
   $effect(() => {
     if (gamepadUnknown) controllerOpen = true;
   });
+  $effect(() => {
+    if (cascadeInvalid) streamOpen = true;
+  });
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -274,15 +278,36 @@
     }
   }
 
-  function discard() {
+  async function discard() {
+    const name = saved.name.trim() || client.name || 'this device';
+    const ok = await confirm({
+      title: `Discard changes to ${name}?`,
+      message: `Your unsaved edits to ${name} are lost. Rubylight keeps ${name} as it is saved now.`,
+      confirm: 'Discard',
+      danger: true,
+    });
+    if (!ok) return;
     customPicked = false;
     cascadeInvalid = false;
     cascadeReset += 1;
     draft = $state.snapshot(saved);
   }
+
+  /** Why Save is off, counted where the user can see it instead of a silently disabled button. */
+  const problems = $derived([nameMissing, modeInvalid, couchInvalid, cascadeInvalid].filter(Boolean).length);
+  let editorForm = $state<HTMLFormElement>();
+  async function reviewProblems() {
+    if (modeInvalid) displayOpen = true;
+    if (couchInvalid) couchOpen = true;
+    if (cascadeInvalid) streamOpen = true;
+    await tick();
+    const target = editorForm?.querySelector<HTMLElement>('.error, [aria-invalid="true"]');
+    target?.scrollIntoView({ block: 'center' });
+    editorForm?.querySelector<HTMLElement>('input[aria-invalid="true"], select[aria-invalid="true"]')?.focus({ preventScroll: true });
+  }
 </script>
 
-<form class="editor" onsubmit={save} aria-label="Edit {client.name}">
+<form class="editor" bind:this={editorForm} onsubmit={save} aria-label="Edit {client.name}">
   <section>
     <h3>General</h3>
     <div class="form-grid">
@@ -326,13 +351,13 @@
   </section>
   </details>
 
-  <details class="override" bind:open={displayOpen}><summary>Display overrides</summary>
+  <details class="override" bind:open={displayOpen}><summary>Display overrides {#if modeInvalid}<Badge tone="danger">Needs fixing</Badge>{/if}</summary>
   <section>
     <DeviceDisplayOverrides {uid} bind:draft {displays} {displaysError} {hostLayout} {modeInvalid} onarrange={applyDisplayArrangement} />
   </section>
   </details>
 
-  <details class="override" bind:open={streamOpen}><summary>Stream settings</summary>
+  <details class="override" bind:open={streamOpen}><summary>Stream settings {#if cascadeInvalid}<Badge tone="danger">Needs fixing</Badge>{/if}</summary>
   <section>
     <p class="note">What this device sets for itself. A game’s own setting wins over these; “Inherit” follows the host.</p>
     {#key cascadeReset}
@@ -422,13 +447,13 @@
   </section>
   </details>
 
-  <details class="override" bind:open={couchOpen}><summary>Couch menu</summary>
+  <details class="override" bind:open={couchOpen}><summary>Couch menu {#if couchInvalid}<Badge tone="danger">Needs fixing</Badge>{/if}</summary>
   <section>
     <DeviceCouchOverrides {uid} bind:draft {openWithUnknown} {chordUnknown} {holdInvalid} {cornerInvalid} />
   </section>
   </details>
 
-  <details class="override" bind:open={controllerOpen}><summary>Controller</summary>
+  <details class="override" bind:open={controllerOpen}><summary>Controller {#if gamepadUnknown}<Badge tone="danger">Needs fixing</Badge>{/if}</summary>
   <section>
     <div class="form-grid">
       <Field
@@ -451,7 +476,7 @@
   </section>
   </details>
 
-  <details class="override" bind:open={presetOpen}><summary>Stream preset</summary>
+  <details class="override" bind:open={presetOpen}><summary>Stream preset {#if presetUnknown}<Badge tone="danger">Needs fixing</Badge>{/if}</summary>
   <section>
     <div class="form-grid">
       <Field
@@ -546,7 +571,9 @@
     <Button type="submit" variant="primary" busy={saving} disabled={!changed || nameMissing || modeInvalid || couchInvalid || cascadeInvalid || disabled}>Save</Button>
     <Button disabled={!hasEdits || saving} onclick={discard}>Discard</Button>
     <span class="status muted">
-      {#if savingEndsStream(client.connected, saved, draft)}
+      {#if problems > 0}
+        <span class="problem" role="alert">{problems} {problems === 1 ? 'problem' : 'problems'} — <button type="button" class="review" onclick={reviewProblems}>Review</button></span>
+      {:else if savingEndsStream(client.connected, saved, draft)}
         Saving ends this device's current stream.
       {:else if hasEdits}
         Unsaved changes
@@ -603,7 +630,25 @@
   }
   .status {
     font-size: var(--text-xs);
-    margin-left: var(--space-2);
+    margin-inline-start: var(--space-2);
+  }
+  .problem {
+    color: var(--danger);
+    font-weight: var(--weight-medium);
+  }
+  .review {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .override > summary :global(.badge) {
+    margin-inline-start: var(--space-2);
+    vertical-align: middle;
   }
   @media (max-width: 900px) {
     .command-lists {

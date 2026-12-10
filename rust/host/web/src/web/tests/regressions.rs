@@ -10,7 +10,10 @@ async fn log_in(f: &Fixture) -> Value {
         f,
         "POST",
         "/api/auth/login",
-        &[],
+        &[
+            ("Cookie", "__Host-apollo_anon_csrf=anon-token"),
+            ("X-CSRF-Token", "anon-token"),
+        ],
         Some(json!({"username": "user", "password": "password1"})),
     )
     .await;
@@ -198,7 +201,10 @@ async fn credentials_reload_is_throttled_but_login_reloads_updated_credentials_i
         &f,
         "POST",
         "/api/auth/login",
-        &[],
+        &[
+            ("Cookie", "__Host-apollo_anon_csrf=anon-token"),
+            ("X-CSRF-Token", "anon-token"),
+        ],
         Some(json!({"username": "updated-user", "password": "new-password-2"})),
     )
     .await;

@@ -230,6 +230,9 @@ pub(super) struct Slot {
     /// packetizer for room.
     pub(super) ready_changed: Condvar,
     pub(super) stop: AtomicBool,
+    /// Set with `stop`, so the paced sender's timer wait ends at once instead
+    /// of sleeping out its pace after a stop (the PyroWave sender's signal).
+    pub(super) stop_signal: Signal,
     pub(super) stream_id: String,
 }
 
@@ -277,6 +280,7 @@ impl Slot {
                 state.error.get_or_insert_with(|| format!("{error:#}"));
             }
             self.stop.store(true, Ordering::Release);
+            let _ = self.stop_signal.set();
             state.pending = None;
             state.ready = None;
             state.sending = false;
@@ -356,6 +360,7 @@ impl Slot {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         self.stop.store(true, Ordering::Release);
+        let _ = self.stop_signal.set();
         self.changed.notify_all();
         self.ready_changed.notify_all();
     }

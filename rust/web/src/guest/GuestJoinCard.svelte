@@ -70,15 +70,16 @@
     <form onsubmit={submit}>
       <h1 id="guest-title">Join the stream</h1>
       <p class="muted">You’re invited to a game on someone’s PC. The host sees the name you pick.</p>
-      <Field label="Your name" id="guest-name">
-        <Input id="guest-name" bind:value={name} maxlength={32} autocomplete="nickname" placeholder="Guest" />
+      <Field label="Your name" id="guest-name" hint="Required — the host sees this name.">
+        <Input id="guest-name" bind:value={name} maxlength={32} autocomplete="nickname" placeholder="Guest" required />
       </Field>
-      <Button variant="primary" type="submit" icon="play">Join</Button>
+      <Button variant="primary" type="submit" icon="play" disabled={!String(name ?? '').trim()}>Join</Button>
     </form>
   {:else if phase === 'joining'}
     <div class="wait">
       <span class="rings" aria-hidden="true"></span>
       <h1 id="guest-title" role="status">Joining…</h1>
+      <Button variant="secondary" onclick={onleave}>Cancel</Button>
     </div>
   {:else if phase === 'waiting'}
     <div class="wait">

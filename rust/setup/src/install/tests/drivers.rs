@@ -437,7 +437,20 @@ fn only_a_drivers_own_notes_fail_the_repair() {
 #[test]
 fn a_person_is_told_which_drivers_were_set_up_again() {
     use Driver::*;
-    let told = |repaired: Vec<Driver>, restart| DriverRepair { restart, repaired }.text();
+    let told = |repaired: Vec<Driver>, restart| DriverRepair {
+        restart,
+        repaired,
+        skipped: Vec::new(),
+    }
+    .text();
+    let skipped = DriverRepair {
+        restart: false,
+        repaired: Vec::new(),
+        skipped: vec![Display],
+    }
+    .text();
+    assert!(skipped.contains("skipped"), "{skipped}");
+    assert!(!skipped.contains("set up again."), "{skipped}");
     assert_eq!(
         told(vec![Display], false),
         "The virtual display driver was set up again."
@@ -548,18 +561,25 @@ fn virtual_display_driver_is_gated_on_windows_11_23h2_build_22631() {
     let temp = tempfile::tempdir().unwrap();
     let mut notes = Vec::new();
     crate::ui::progress("test", "test", true, move |progress| {
+        // Below 23H2 the step is a reported skip now, not a silent one:
+        // one note carrying the install script's own words.
         assert_eq!(
             display_step_for_build(temp.path(), &progress, &mut notes, Some(19045)),
-            (false, 0)
+            (false, 1)
         );
-        assert!(notes.is_empty());
+        assert_eq!(notes.len(), 1);
+        assert!(
+            notes[0].contains("requires Windows 11 23H2 or later (IddCx 1.10, build 22631; this PC is on build 19045), so streams use a physical display."),
+            "{}",
+            notes[0]
+        );
         assert!(!rubylight_display_driver_for_build(
             temp.path(),
             &progress,
             &mut notes,
             Some(22621)
         ));
-        assert!(notes.is_empty());
+        assert_eq!(notes.len(), 2, "{notes:?}");
     });
 }
 #[test]
@@ -640,6 +660,7 @@ fn repair_record_is_written_only_for_executed_driver_steps() -> Result<()> {
                 restart: false,
                 own_notes: 1,
                 executed: false,
+                unsupported: false,
             }
         },
     )
@@ -662,6 +683,7 @@ fn repair_record_is_written_only_for_executed_driver_steps() -> Result<()> {
             restart: false,
             own_notes: 0,
             executed: true,
+            unsupported: false,
         },
     )?;
     assert_eq!(repair.repaired, vec![Driver::Gamepad]);
@@ -676,5 +698,39 @@ fn repair_record_is_written_only_for_executed_driver_steps() -> Result<()> {
         ),
         Some("this version already tried today")
     );
+    Ok(())
+}
+#[test]
+fn an_unsupported_display_driver_is_a_reported_skip_not_a_repair() -> Result<()> {
+    // Below IddCx 1.10 no script executes: the step must not count as
+    // repaired, must not start the daily cooldown, and must say it was
+    // skipped rather than reporting success.
+    let temp = tempfile::tempdir()?;
+    let record_path = temp.path().join(REPAIR_RECORD);
+    let repair = run_repair_steps(
+        &record_path,
+        &[Driver::Display],
+        serde_json::Value::default(),
+        "1.0.0",
+        1_700_000_000,
+        |_, notes| {
+            notes.push(
+                "The virtual display driver was not installed: requires Windows 11 23H2"
+                    .to_owned(),
+            );
+            DriverStepOutcome {
+                restart: false,
+                own_notes: 1,
+                executed: false,
+                unsupported: true,
+            }
+        },
+    )?;
+    assert!(repair.repaired.is_empty(), "{repair:?}");
+    assert_eq!(repair.skipped, vec![Driver::Display]);
+    let text = repair.text();
+    assert!(text.contains("skipped"), "{text}");
+    assert!(!text.contains("was set up again"), "{text}");
+    assert!(!record_path.exists(), "a skip writes no repair record");
     Ok(())
 }

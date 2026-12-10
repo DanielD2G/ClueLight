@@ -48,6 +48,9 @@ pub enum AppStop<'a> {
     Exited,
     /// Every stream disconnected while `terminate-on-pause` is enabled.
     Paused,
+    /// A stream teardown wedged past its bound and was reaped by the
+    /// session tick; the app it streamed is stopped so the session settles.
+    TeardownWedged,
     /// The deferred app failed to start.
     LaunchFailed,
     /// The host shuts down; `deadline` is the end of its stop wait, less the
@@ -68,6 +71,7 @@ impl<'a> AppStop<'a> {
             Self::Tray => "tray",
             Self::Exited => "exited",
             Self::Paused => "paused",
+            Self::TeardownWedged => "wedged stream teardown",
             Self::LaunchFailed => "launch failed",
             Self::Shutdown { .. } => "shutdown",
             #[cfg(any(test, feature = "test-support"))]

@@ -716,7 +716,7 @@ fn ice_restart_edits_offer_prevents_overlap_and_survives_transient_connected_and
 }
 
 #[test]
-fn second_ice_restart_replaces_unanswered_pending_offer_after_cooldown() {
+fn second_ice_restart_trigger_is_skipped_while_first_unanswered() {
     let mut link = Link::connected(spec(VideoCodec::H264, false));
     link.host_events.clear();
 
@@ -739,27 +739,23 @@ fn second_ice_restart_replaces_unanswered_pending_offer_after_cooldown() {
         .to_owned();
 
     // First offer goes unanswered; after ICE_RESTART_COOLDOWN the second rate-limited trigger
-    // must replace the unanswered pending offer with a fresh one.
+    // must not overwrite the pending offer the client may still be answering: it is skipped.
     link.now += crate::ice_resilience::ICE_RESTART_COOLDOWN;
     let _ = link.host.advance(link.now).unwrap();
-    let second_offer = link
-        .host
-        .take_events()
-        .into_iter()
-        .find_map(|event| match event {
-            TransportEvent::IceRestartNeeded { offer_sdp } => Some(offer_sdp),
-            _ => None,
-        })
-        .expect("expected second ICE restart offer after cooldown");
-    let second_ufrag = second_offer
-        .lines()
-        .find_map(|l| l.strip_prefix("a=ice-ufrag:"))
-        .unwrap()
-        .to_owned();
-    assert_ne!(second_ufrag, first_ufrag);
+    let events = link.host.take_events();
+    assert!(
+        events.iter().all(|e| !matches!(e, TransportEvent::IceRestartNeeded { .. })),
+        "a second trigger while unanswered must be skipped, got {events:?}"
+    );
+    assert!(
+        link.host.begin_ice_restart().unwrap().is_none(),
+        "the first offer is still the pending one"
+    );
+    let _ = first_ufrag;
 
-    let second_answer = answer(&mut link.client, &second_offer);
-    assert!(link.host.accept_ice_restart_answer(&second_answer).unwrap());
+    // The answer to the first (still pending) offer is the one accepted.
+    let first_answer = answer(&mut link.client, &first_offer);
+    assert!(link.host.accept_ice_restart_answer(&first_answer).unwrap());
 }
 
 #[test]

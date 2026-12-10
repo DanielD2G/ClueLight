@@ -34,6 +34,39 @@ fn the_queue_delay_is_measured_from_receipt_to_the_injector() {
 }
 
 #[test]
+fn silence_past_a_second_releases_held_keys_and_neutralizes_pads_without_unplugging() {
+    let mut r = rig(u32::MAX);
+    r.pad(0, 0);
+    r.state(0, 1, A, 0., 10);
+    r.input(r#"{"v":1,"type":"key","code":"KeyW","down":true}"#);
+    assert!(!r.core.channel.held().is_empty());
+    r.rec.clear();
+
+    // Inside the second: nothing is let go.
+    assert!(r.core.poll(r.at(500)));
+    assert!(r.events().is_empty(), "still fresh: {:?}", r.events());
+
+    // Past it: the key is released and the pad neutralized, but the pad stays plugged in,
+    // so the client's next keepalive resumes it instead of needing a re-announcement.
+    assert!(r.core.poll(r.at(1500)));
+    let events = r.events();
+    assert!(events.contains(&key_up(0x57)), "key released: {events:?}");
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Input::Controller { active: 1, buttons: 0, .. })),
+        "pad neutralized with its bit still set: {events:?}"
+    );
+    assert!(r.core.channel.held().is_empty());
+    assert_eq!(r.core.pads.active_mask(), 1, "neutralized, not unplugged");
+
+    // The watchdog fires once: polling again releases nothing more.
+    r.rec.clear();
+    assert!(r.core.poll(r.at(3000)));
+    assert!(r.events().is_empty(), "no second release: {:?}", r.events());
+}
+
+#[test]
 fn a_slow_injector_call_is_not_the_hosts_queue_delay() {
     // SendInput can take milliseconds for a click (Windows' own handling, not the host's). That is
     // reported as the injector's time, not as the queue's.

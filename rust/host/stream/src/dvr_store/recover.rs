@@ -10,7 +10,7 @@ use butterpollo_media_policy::dvr::{quota, recover::salvage};
 use rubylight_native_api::dvr::{ClipKind, ClipSummary};
 use std::io::{Seek, SeekFrom, Write};
 use std::path::Path;
-use std::time::SystemTime;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What [`recover`] did.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -21,6 +21,11 @@ pub struct Recovered {
     pub salvaged: u32,
     /// Torn files deleted.
     pub deleted: u32,
+    /// Orphan videos and sidecars deleted (a video with no sidecar, a sidecar whose video and
+    /// `.tmp` are gone).
+    pub swept: u32,
+    /// Bytes the swept orphans took, so the room the sweep freed is visible in the log.
+    pub swept_bytes: u64,
 }
 
 /// Resolves every `.tmp` file in `dir`; see the module documentation.
@@ -82,11 +87,47 @@ pub fn recover_before(dir: &Path, cutoff: SystemTime) -> Recovered {
             let _ = std::fs::remove_file(draft_path(dir, id));
         }
     }
+    // Orphans the write order can still leave behind: a video whose sidecar never landed and
+    // a sidecar whose video (and the `.tmp` it was about to be renamed from) is gone — a
+    // replay write that failed between writing its sidecar and renaming its video leaves the
+    // latter. A sidecar beside a live `.tmp` is a write in progress and stays. Only files
+    // older than the cutoff go, so a running writer's files are never swept.
+    for name in &names {
+        let swept_path = if let Some(id) = name.strip_suffix(".mp4")
+            && quota::valid_clip_id(id)
+            && !sidecar_path(dir, id).exists()
+        {
+            Some(video_path(dir, id))
+        } else if let Some(id) = name.strip_suffix(".json")
+            && quota::valid_clip_id(id)
+            && !video_path(dir, id).exists()
+            && !temp_path(dir, id).exists()
+        {
+            Some(sidecar_path(dir, id))
+        } else {
+            None
+        };
+        let Some(path) = swept_path.filter(|path| old(path)) else {
+            continue;
+        };
+        let bytes = std::fs::metadata(&path).map_or(0, |meta| meta.len());
+        match std::fs::remove_file(&path) {
+            Ok(()) => {
+                done.swept += 1;
+                done.swept_bytes = done.swept_bytes.saturating_add(bytes);
+            }
+            Err(error) => {
+                tracing::warn!(path = %path.display(), %error, "stream dvr: an orphaned clip file could not be swept")
+            }
+        }
+    }
     if done != Recovered::default() {
         tracing::info!(
             completed = done.completed,
             salvaged = done.salvaged,
             deleted = done.deleted,
+            swept = done.swept,
+            swept_bytes = done.swept_bytes,
             "stream dvr: clips left by an unexpected stop resolved"
         );
     }
@@ -142,10 +183,30 @@ fn salvage_one(dir: &Path, id: &str) -> bool {
     summary.recovered = true;
     summary.duration_ms = duration_us / 1000;
     summary.size_bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-    if let Err(error) = std::fs::rename(&path, video_path(dir, &recovered))
-        .and_then(|()| write_sidecar(dir, &summary))
-    {
+    if summary.created_unix_ms == 0 {
+        // No draft named when this was written; the `.tmp` file's own time is the best stamp
+        // there is (an epoch-0 clip would sort oldest and be evicted first).
+        summary.created_unix_ms = std::fs::metadata(&path)
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |age| age.as_millis() as u64);
+    }
+    if summary.app_title.is_empty() {
+        summary.app_title = "Unknown".into();
+    }
+    if summary.container.is_empty() {
+        summary.container = "mp4".into();
+    }
+    // Sidecar first, then the rename — the same order every writer uses, so a stop between
+    // the two leaves an orphan sidecar for the sweep above, never a video no clip names.
+    if let Err(error) = write_sidecar(dir, &summary) {
         tracing::warn!(clip = id, %error, "stream dvr: a cut-short clip could not be kept");
+        return false;
+    }
+    if let Err(error) = std::fs::rename(&path, video_path(dir, &recovered)) {
+        tracing::warn!(clip = id, %error, "stream dvr: a cut-short clip could not be kept");
+        let _ = std::fs::remove_file(sidecar_path(dir, &recovered));
         return false;
     }
     tracing::info!(clip = %recovered, duration_ms = summary.duration_ms, "stream dvr: kept the complete part of a cut-short clip");

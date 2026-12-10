@@ -53,9 +53,44 @@ pub(in super::super) struct InlineSender {
     pub(super) send_drop: Option<butterpollo_media_policy::stream_policy::SendDrop>,
     pub(super) batch_kb: usize,
     pub(super) pacing_config: crate::video_send::recovery::PacingConfig,
+    /// Wakes a paced wait early once a stop has been observed, as the
+    /// sender thread's slot signal does; `None` when the event could not
+    /// be created (the wait then polls the stop flags between slices).
+    pub(super) stop_signal: Option<butterpollo_win_graphics::timing::Signal>,
 }
 
+/// How long one paced wait runs before the stop flags are checked again:
+/// a session stop noticed only at the pacer's deadline would hold the
+/// send (and the teardown joining it) for the whole remaining wait.
+const PACING_SLICE: Duration = Duration::from_millis(2);
+
 impl InlineSender {
+    /// Wait for the pacer's `due`, in slices, so a stop is honoured
+    /// within [`PACING_SLICE`] instead of at the deadline: true when the
+    /// session is stopping (the signal is set for any later wait, as the
+    /// sender thread's slot does on stop). The final slice lands on
+    /// `due`, so the paced rate is unchanged.
+    pub(super) fn wait_paced(&self, ctx: &SendContext<'_>, due: Instant) -> Result<bool> {
+        loop {
+            if ctx.s.stopping() || ctx.h.stop.load(Ordering::Acquire) {
+                if let Some(signal) = &self.stop_signal {
+                    let _ = signal.set();
+                }
+                return Ok(true);
+            }
+            let now = Instant::now();
+            if due <= now {
+                return Ok(false);
+            }
+            let wake = due.min(now + PACING_SLICE);
+            match &self.stop_signal {
+                Some(signal) => {
+                    ctx.timer.until_paced_or_signal(wake, signal)?;
+                }
+                None => ctx.timer.until_paced(wake),
+            }
+        }
+    }
     #[allow(clippy::too_many_arguments)]
     pub(super) fn new(
         s: &Session,
@@ -106,6 +141,13 @@ impl InlineSender {
             slice_blocks = delivery.blocks(),
             "video slice delivery"
         );
+        let stop_signal = match butterpollo_win_graphics::timing::Signal::new() {
+            Ok(signal) => Some(signal),
+            Err(error) => {
+                tracing::warn!(%error, "the inline pacer's stop signal is unavailable; pacing polls the stop flags instead");
+                None
+            }
+        };
         Self {
             packetizer,
             next_wire_frame,
@@ -138,6 +180,7 @@ impl InlineSender {
             send_drop: butterpollo_media_policy::stream_policy::SendDrop::from_env(),
             batch_kb: 64,
             pacing_config: crate::video_send::recovery::PacingConfig::from_config(c, false),
+            stop_signal,
         }
     }
 
@@ -361,14 +404,41 @@ impl InlineSender {
 
 /// Returns `(frame_bytes, wire_bytes)` for the `sent_packets` actually
 /// attempted (excluding unreached abandoned blocks), matching `sliced` and `whole`.
+/// Wire bytes count each datagram's headers for this peer, tunnel sealing
+/// included ([`crate::video_send::peer_wire_overhead`]).
 pub(super) fn attempted_wire_bytes(
     sent_packets: usize,
     packet_bytes: usize,
-    ipv6: bool,
+    peer: SocketAddr,
 ) -> (u64, u64) {
     let frame_bytes = (sent_packets * packet_bytes) as u64;
-    let overhead = (sent_packets * butterpollo_media_policy::network_pacing::overhead(ipv6)) as u64;
-    (frame_bytes, frame_bytes.saturating_add(overhead))
+    let overhead = peer_wire_overhead(peer);
+    let wire = frame_bytes.saturating_add((sent_packets as u64).saturating_mul(overhead as u64));
+    (frame_bytes, wire)
+}
+
+/// Per-datagram header bytes for `peer` on the outer wire.
+fn peer_wire_overhead(peer: SocketAddr) -> usize {
+    crate::video_send::peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer)
+}
+
+/// What of a frame reached the socket for link-rate accounting, with this
+/// peer's wire overhead (tunnel sealing included) per packet, where
+/// [`crate::video_send::reached_socket`] counts the plain IP/UDP overhead.
+pub(super) fn link_sent(
+    peer: SocketAddr,
+    offered: usize,
+    refused: u64,
+    bytes: usize,
+) -> (usize, u64) {
+    let ipv6 = peer.ip().to_canonical().is_ipv6();
+    let (packets, wire) = crate::video_send::reached_socket(offered, refused, bytes, ipv6);
+    let extra = peer_wire_overhead(peer)
+        .saturating_sub(butterpollo_media_policy::network_pacing::overhead(ipv6));
+    (
+        packets,
+        wire.saturating_add((packets as u64).saturating_mul(extra as u64)),
+    )
 }
 
 /// Records only the packets that actually reached the socket (identified by
@@ -463,8 +533,9 @@ mod tests {
 
     #[test]
     fn attempted_wire_bytes_excludes_abandoned_tail_packets() {
-        let overhead_v4 = butterpollo_media_policy::network_pacing::overhead(false) as u64;
-        let (frame_bytes, wire_bytes) = attempted_wire_bytes(3, 1040, false);
+        let peer = SocketAddr::new(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST), 0);
+        let overhead_v4 = peer_wire_overhead(peer) as u64;
+        let (frame_bytes, wire_bytes) = attempted_wire_bytes(3, 1040, peer);
         assert_eq!(frame_bytes, 3 * 1040);
         assert_eq!(wire_bytes, 3 * (1040 + overhead_v4));
     }

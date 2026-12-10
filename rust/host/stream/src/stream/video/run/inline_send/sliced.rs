@@ -172,9 +172,20 @@ impl InlineSender {
                             stopped = true;
                             return Ok(());
                         }
-                        let now = Instant::now();
-                        if self.network_pacer.due() > now {
-                            ctx.timer.until_paced(self.network_pacer.due());
+                        if self.network_pacer.due() > Instant::now() {
+                            // Sliced waits, so a stop is honoured promptly
+                            // instead of at the pacer's deadline.
+                            match self.wait_paced(ctx, self.network_pacer.due()) {
+                                Ok(true) => {
+                                    stopped = true;
+                                    return Ok(());
+                                }
+                                Ok(false) => {}
+                                Err(error) => {
+                                    fatal = Some(error);
+                                    return Ok(());
+                                }
+                            }
                         }
                         let max_batch =
                             butterpollo_media_policy::network_pacing::recv_buf_batch_cap(
@@ -339,12 +350,8 @@ impl InlineSender {
         let frame_drops = self.batch.drops_since(sent.drops_at_start);
         let non_route_unrecoverable = sent.lost.unrecoverable();
         let unrecoverable = non_route_unrecoverable || frame_drops.route_unavailable > 0;
-        let (link_packets, link_bytes) = crate::video_send::reached_socket(
-            sent.packets,
-            frame_drops.dropped,
-            sent.bytes,
-            peer.ip().to_canonical().is_ipv6(),
-        );
+        let (link_packets, link_bytes) =
+            super::link_sent(peer, sent.packets, frame_drops.dropped, sent.bytes);
         ctx.s.record_link_sent(wire_frame, link_packets, link_bytes);
         crate::video_send::recovery::finish_frame_drops(
             ctx.s,
@@ -380,11 +387,8 @@ impl InlineSender {
         ctx.s.stats.frames.fetch_add(1, Ordering::Relaxed);
         let packet_bytes =
             self.packetizer.packet_size + 16 + if self.packetizer.key.is_some() { 32 } else { 0 };
-        let (frame_bytes, wire_bytes) = super::attempted_wire_bytes(
-            sent.packets,
-            packet_bytes,
-            peer.ip().to_canonical().is_ipv6(),
-        );
+        let (frame_bytes, wire_bytes) =
+            super::attempted_wire_bytes(sent.packets, packet_bytes, peer);
         let finished = Instant::now();
         crate::video_send::recovery::report(
             ctx.s,

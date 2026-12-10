@@ -1339,6 +1339,32 @@
       "advanced": "高级"
     }
   },
+  "couch_menu": {
+    "title": "主机菜单",
+    "back_to_game": "返回游戏",
+    "radeon": "Radeon 设置",
+    "restore_radeon": "恢复 Radeon 设置",
+    "back": "返回",
+    "profile": "配置文件：",
+    "disconnect": "断开连接（游戏继续运行）",
+    "end_session": "结束会话",
+    "close_game": "退出游戏",
+    "run": "运行",
+    "next_stream": "从下一次串流起生效",
+    "confirm": "在 5 秒内再按一次以确认",
+    "working": "处理中...",
+    "failed": "失败：",
+    "needs_host_control": "需要主机控制",
+    "on": "开",
+    "off": "关",
+    "hint": "Enter/A：选择  Esc/B：返回",
+    "items": {
+      "audio_night_mode": "夜间模式",
+      "audio_headphone_surround": "耳机环绕声",
+      "encoder_focus": "编码器焦点",
+      "sleep_after_idle_minutes": "空闲时睡眠"
+    }
+},
   "support": {
     "bundle_desc": "支持包包含用于排查问题的主机日志和诊断信息，其中的地址、用户名和设备名以及游戏名称已替换为标记。",
     "bundle_download": "下载支持包",

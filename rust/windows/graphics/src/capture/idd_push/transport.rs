@@ -175,6 +175,16 @@ impl Session {
                 return renewed;
             }
             Verdict::Reshape(width, height, format) => return self.reshape(width, height, format),
+            Verdict::DeviceLost => {
+                // The driver lost its own device even where this process's
+                // host devices above still probe healthy: report the same
+                // typed loss, so recovery does not treat it as a generic
+                // reopen that skips device-loss handling.
+                return Err(crate::device_loss::DeviceLost(
+                    windows::Win32::Graphics::Dxgi::DXGI_ERROR_DEVICE_REMOVED.0,
+                )
+                .into());
+            }
             Verdict::Fail(message) => bail!(message),
         }
         let counters = header.counters();

@@ -463,6 +463,7 @@ pub(crate) unsafe fn attach(
                 ))
                 .context("AMF ROI map surface")?;
                 anyhow::ensure!(!map.is_null(), "AMF returned no ROI map surface");
+                validate_surface(map, "AMF ROI map surface")?;
                 Ok(map)
             },
             |map| {
@@ -481,6 +482,7 @@ pub(crate) unsafe fn attach(
             }
             let plane = (sv.GetPlaneAt.unwrap())(map, 0);
             anyhow::ensure!(!plane.is_null(), "AMF ROI map surface has no plane");
+            validate_plane(plane, "AMF ROI map plane")?;
             let v = &*(*plane).pVtbl;
             let native = (v.GetNative.unwrap())(plane).cast::<u8>();
             let pitch = (v.GetHPitch.unwrap())(plane) as usize;
@@ -521,6 +523,7 @@ unsafe fn read_grid(buffer: *mut AMFBuffer, name: &'static str) -> Result<Option
     // is released once; QueryInterface adds the surface's own, released after
     // its host plane, converted first if needed, has been copied out.
     unsafe {
+        validate_buffer(buffer, name)?;
         let mut value: AMFVariantStruct = std::mem::zeroed();
         let found = ((*(*buffer).pVtbl).GetProperty.unwrap())(
             buffer,
@@ -546,6 +549,7 @@ unsafe fn read_grid(buffer: *mut AMFBuffer, name: &'static str) -> Result<Option
         check(result).with_context(|| format!("{name} is not a surface"))?;
         let surface = queried.cast::<AMFSurface>();
         anyhow::ensure!(!surface.is_null(), "{name} returned no surface");
+        validate_surface(surface, name)?;
         let read = (|| -> Result<Grid> {
             let v = &*(*surface).pVtbl;
             if (v.GetMemoryType.unwrap())(surface) != AMF_MEMORY_TYPE_AMF_MEMORY_HOST {
@@ -557,6 +561,7 @@ unsafe fn read_grid(buffer: *mut AMFBuffer, name: &'static str) -> Result<Option
             }
             let plane = (v.GetPlaneAt.unwrap())(surface, 0);
             anyhow::ensure!(!plane.is_null(), "{name} has no plane");
+            validate_plane(plane, name)?;
             let p = &*(*plane).pVtbl;
             let (width, height) = ((p.GetWidth.unwrap())(plane), (p.GetHeight.unwrap())(plane));
             let pitch = (p.GetHPitch.unwrap())(plane) as usize;

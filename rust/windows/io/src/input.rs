@@ -61,6 +61,7 @@ use keyboard_mouse::{
 use touch_pen::{inject_pointer, refresh_due};
 pub use usbip_pad::UsbipDriver;
 pub use usbip_pad::invalidate_usbip_cache;
+pub use virtual_hid::recover_mouse_keys;
 pub(crate) use usbip_pad::usbip_exe;
 
 static HELD: std::sync::Mutex<BTreeMap<(bool, u32), usize>> =
@@ -175,6 +176,9 @@ pub struct Injector {
     /// Repeating key, its flags, the modifiers pressed around it at key-down
     /// and when it repeats.
     repeat: Option<(u32, u8, u8, std::time::Instant)>,
+    /// Repeatable keys held below the active repeater, oldest first: the last
+    /// resumes repeating when the active key is released.
+    repeat_stack: Vec<(u32, u8, u8, std::time::Instant)>,
     scroll: [i32; 2],
     haptics: bool,
     /// The display absolute input maps onto, and when its rectangle was read.
@@ -344,6 +348,7 @@ impl Injector {
             next_layout: None,
             key_flags: BTreeMap::new(),
             repeat: None,
+            repeat_stack: Vec::new(),
             scroll: [0; 2],
             haptics: true,
             rect: None,
@@ -423,6 +428,7 @@ impl Injector {
     /// virtual and `SendInput` routes.
     pub fn flush_suspended(&mut self) -> Result<()> {
         self.repeat = None;
+        self.repeat_stack.clear();
         let mut first = None;
         if self
             .left_release
@@ -655,6 +661,7 @@ impl Injector {
         self.scroll = [0; 2];
         if release_keys {
             self.repeat = None;
+            self.repeat_stack.clear();
             // Every deferred key is still present in `self.keys` and `HELD` and will be
             // released in the loop below.
             self.deferred_key_releases.clear();

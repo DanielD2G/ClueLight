@@ -293,7 +293,7 @@ test('the global close-on-disconnect default saves and survives a reload', async
   await page.reload();
   await toggle.waitFor();
   assert.equal(await toggle.isChecked(), true);
-  assert.equal(await page.title(), 'Rubylight');
+  assert.equal(await page.title(), 'All settings · Rubylight');
   assert.equal(page.url(), base + '/settings/games');
   if (process.env.BUTTERPOLLO_TEST_ARTIFACTS) {
     await page.screenshot({ path: path.join(process.env.BUTTERPOLLO_TEST_ARTIFACTS, 'disconnect-global-desktop.png') });
@@ -746,16 +746,22 @@ test('API tokens can select every offered permission beyond 64 paths, clear and 
   const consoleErrors = [];
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) consoleErrors.push(message.text()); });
   await page.goto(base + '/tokens');
-  const all = page.getByRole('button', { name: 'Select all permissions', exact: true });
+  const all = page.getByRole('button', { name: 'Select all shown', exact: true });
   const clear = page.getByRole('button', { name: 'Clear selection', exact: true });
   const create = page.getByRole('button', { name: 'Create token', exact: true });
   await all.waitFor();
   assert.equal(await create.isDisabled(), true);
-  await page.getByRole('searchbox', { name: 'Search API paths' }).fill('/api/fixture/79');
+  await page.getByRole('searchbox', { name: 'Search what a token can do' }).fill('/api/fixture/79');
   assert.equal(await page.getByRole('checkbox').count(), 2);
   await all.click();
-  await page.getByText('160 permissions on 80 paths', { exact: true }).waitFor();
+  // Select-all-shown stops at the search filter: hidden paths stay unselected.
+  await page.getByText('2 permissions on 1 path', { exact: true }).waitFor();
   assert.equal(await create.isEnabled(), true);
+  assert.equal(await all.isDisabled(), true);
+  await page.getByRole('searchbox', { name: 'Search what a token can do' }).fill('');
+  assert.equal(await all.isEnabled(), true);
+  await all.click();
+  await page.getByText('160 permissions on 80 paths', { exact: true }).waitFor();
   assert.equal(await all.isDisabled(), true);
   await clear.click();
   assert.equal(await create.isDisabled(), true);
@@ -775,7 +781,7 @@ test('API tokens can select every offered permission beyond 64 paths, clear and 
   await create.click();
   await page.getByLabel('New token', { exact: true }).waitFor();
   assert.deepEqual(writes, [{ path: '/api/token', body: { scopes: routes } }]);
-  assert.equal(await page.title(), 'Rubylight');
+  assert.equal(await page.title(), 'API tokens · Rubylight');
   assert.equal(await page.locator('vite-error-overlay').count(), 0);
   assert.deepEqual(consoleErrors, []);
 });
@@ -893,8 +899,8 @@ test('a host with no token paths says so instead of a search with no words, and 
   assert.doesNotMatch(await create.getAttribute('class'), /\bprimary\b/);
   await page.getByRole('checkbox', { name: 'GET /api/apps', exact: true }).check();
   assert.match(await create.getAttribute('class'), /\bprimary\b/);
-  await page.getByPlaceholder('Search API paths').fill('zzz');
-  await page.getByText('No API paths match “zzz”. Search looks at paths and methods.', { exact: true }).waitFor();
+  await page.getByPlaceholder(/Search — for example games/).fill('zzz');
+  await page.getByText('No API paths match “zzz”. Search looks at names, groups, paths and methods.', { exact: true }).waitFor();
 });
 
 test('Return to console is offered only when Windows allows it, and the reason shows when it does not', async t => {

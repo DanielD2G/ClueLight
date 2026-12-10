@@ -23,7 +23,7 @@ hardware_metrics = [
   "gpu_vram_usage_percent",
 ]
 settings_30_order = ["pen_barrel_roll", "touch_mode", "touch_sensitivity", "touch_gestures", "client_cursor", "webhooks", "dd_rotation_option", "dd_manual_rotation", "nucleus_path", "nucleus_coop_players"]
-override_order = ["controller", "gamepad", "ds4_back_as_touchpad_click", "guide_button_hotkey", "motion_as_ds4", "touchpad_as_ds4", "back_grip_r4", "back_grip_l4", "back_grip_r5", "back_grip_l5", "steam_deck_controller", "keyboard", "key_repeat_delay", "key_repeat_frequency", "always_send_scancodes", "key_rightalt_to_key_win", "mouse", "high_resolution_scrolling", "native_pen_touch", "mouse_mode", "native_touchpad", "keybindings", "couch_menu", "couch_menu_open_with", "couch_menu_controller_chord", "couch_menu_hold_ms", "couch_menu_corner_hold_ms", "couch_menu_keyboard_chord", "audio_haptics", "audio_haptics_strength", "audio_sink", "audio_capture_mode", "audio_sink_capture_only", "audio_night_mode", "audio_headphone_surround", "virtual_sink", "stream_audio", "play_audio_on_pc", "stream_mic", "adapter_name", "adapter_pnp_id", "dd_configuration_option", "dd_resolution_option", "dd_manual_resolution", "dd_refresh_rate_option", "dd_manual_refresh_rate", "dd_hdr_option", "dd_config_revert_delay", "dd_disconnect_behavior", "dd_hold_layout_while_paused", "dd_paused_virtual_display_timeout_secs", "dd_snapshot_exclude_devices", "dd_snapshot_restore_hotkey", "dd_snapshot_restore_hotkey_modifiers", "dd_activate_virtual_display", "dd_virtual_display_scale", "virtual_display_d3d12", "max_bitrate", "phase_lock", "minimum_fps_target", "stream_preset", "fec_percentage", "packet_pacing", "bitrate_adaptation", "pyrowave_critical_fec_percentage", "hevc_mode", "av1_mode", "capture", "capture_window", "capture_window_exe", "capture_window_title", "capture_window_closed", "capture_window_frame", "encoder", "frame_limiter_enable", "frame_limiter_fps_limit", "virtual_display_refresh", "rtss_frame_limit_type", "amd_quality", "amd_realtime_gpu_priority", "nvenc_preset", "nvenc_realtime_hags", "encoder_focus", "hdr_peak_brightness", "rtx_hdr", "rtx_hdr_sdr_brightness", "rtx_hdr_contrast", "rtx_hdr_saturation", "rtx_hdr_middle_gray", "rtx_video", "rtx_video_intensity", "rtx_video_scale", "hdr_dynamic_metadata", "hdr_sdr_tone_map", "keyboard_follows_focus", "text_input_surrounding_text", "keyboard_layout", "touch_mode", "touch_sensitivity", "touch_gestures", "client_cursor", "dd_rotation_option", "dd_manual_rotation", "privacy_curtain_mode", "privacy_curtain_image", "steam_big_picture"]
+override_order = ["controller", "gamepad", "ds4_back_as_touchpad_click", "guide_button_hotkey", "motion_as_ds4", "touchpad_as_ds4", "back_grip_r4", "back_grip_l4", "back_grip_r5", "back_grip_l5", "steam_deck_controller", "keyboard", "key_repeat_delay", "key_repeat_frequency", "always_send_scancodes", "key_rightalt_to_key_win", "mouse", "high_resolution_scrolling", "native_pen_touch", "mouse_mode", "native_touchpad", "keybindings", "couch_menu", "couch_menu_open_with", "couch_menu_controller_chord", "couch_menu_hold_ms", "couch_menu_corner_hold_ms", "couch_menu_keyboard_chord", "couch_menu_text_scale", "audio_haptics", "audio_haptics_strength", "audio_sink", "audio_capture_mode", "audio_sink_capture_only", "audio_night_mode", "audio_headphone_surround", "virtual_sink", "stream_audio", "play_audio_on_pc", "stream_mic", "adapter_name", "adapter_pnp_id", "dd_configuration_option", "dd_resolution_option", "dd_manual_resolution", "dd_refresh_rate_option", "dd_manual_refresh_rate", "dd_hdr_option", "dd_config_revert_delay", "dd_disconnect_behavior", "dd_hold_layout_while_paused", "dd_paused_virtual_display_timeout_secs", "dd_snapshot_exclude_devices", "dd_snapshot_restore_hotkey", "dd_snapshot_restore_hotkey_modifiers", "dd_activate_virtual_display", "dd_virtual_display_scale", "virtual_display_d3d12", "max_bitrate", "phase_lock", "minimum_fps_target", "stream_preset", "fec_percentage", "packet_pacing", "bitrate_adaptation", "pyrowave_critical_fec_percentage", "hevc_mode", "av1_mode", "capture", "capture_window", "capture_window_exe", "capture_window_title", "capture_window_closed", "capture_window_frame", "encoder", "frame_limiter_enable", "frame_limiter_fps_limit", "virtual_display_refresh", "rtss_frame_limit_type", "amd_quality", "amd_realtime_gpu_priority", "nvenc_preset", "nvenc_realtime_hags", "encoder_focus", "hdr_peak_brightness", "rtx_hdr", "rtx_hdr_sdr_brightness", "rtx_hdr_contrast", "rtx_hdr_saturation", "rtx_hdr_middle_gray", "rtx_video", "rtx_video_intensity", "rtx_video_scale", "hdr_dynamic_metadata", "hdr_sdr_tone_map", "keyboard_follows_focus", "text_input_surrounding_text", "keyboard_layout", "touch_mode", "touch_sensitivity", "touch_gestures", "client_cursor", "dd_rotation_option", "dd_manual_rotation", "privacy_curtain_mode", "privacy_curtain_image", "steam_big_picture"]
 restart_order = ["port", "address_family", "bind_address", "enable_discovery", "sunshine_name", "upnp", "stream_mic", "origin_web_ui_allowed", "internet_play", "internet_play_stun_servers", "webrtc_server", "webrtc_port", "webrtc_media_port", "enable_dsu_server", "dsu_server_port", "dsu_server_lan", "system_tray", "hide_tray_controls", "log_path", "hevc_mode", "av1_mode", "encoder", "adapter_name", "adapter_pnp_id", "output_name", "file_state", "credentials_file", "file_apps", "cert", "pkey"]
 
 [web]
@@ -361,6 +361,7 @@ keys = [
   "couch_menu_hold_ms",
   "couch_menu_corner_hold_ms",
   "couch_menu_keyboard_chord",
+  "couch_menu_text_scale",
   "steam_deck_controller",
   "back_grip_l4",
   "back_grip_r4",
@@ -646,8 +647,8 @@ type = "enum"
 default = "en"
 category = "general"
 group = "Name and language"
-label = "Console language"
-description = "Language for the fallback HTML console and connected tools. The main web console is English only."
+label = "Couch-menu and fallback console language"
+description = "Language for the Couch Menu and the fallback HTML console and connected tools. The main web console is English only."
 control = { kind = "select", options_ref = "locales" }
 aliases = { match = "dash" }
 
@@ -1953,6 +1954,22 @@ doc_default = "`ctrl+alt+backspace`"
 doc_summary = "Keyboard shortcut for the couch menu (`ctrl+alt+backspace`, `ctrl+alt+home`, `ctrl+alt+end`, or `ctrl+alt+insert`)."
 
 [[setting]]
+key = "couch_menu_text_scale"
+part = "basics_io"
+type = "enum"
+default = "auto"
+override_allowed = true
+category = "input"
+group = "Couch menu"
+label = "Couch menu text size"
+description = "Size of the couch menu's text: Automatic follows the stream size, and Small, Normal and Large force a fixed step (the menu still steps down when the stream cannot fit it)."
+details = "A change applies the next time the couch menu is drawn. A per-device override applies the same way; a per-app override applies from the next stream."
+inactive_hint = "Enable Couch menu to use this setting."
+control = { kind = "select", options = [{ value = "auto", label = "Automatic" }, { value = "small", label = "Small" }, { value = "normal", label = "Normal" }, { value = "large", label = "Large" }] }
+visible_when = { ref = "couchMenuOn" }
+doc_summary = "Couch menu text size (`auto`, `small`, `normal` or `large`); Automatic follows the stream size."
+
+[[setting]]
 key = "steam_deck_controller"
 part = "basics_io"
 type = "enum"
@@ -2072,7 +2089,7 @@ category = "video"
 group = "Preset"
 label = "Stream preset"
 description = "Choose between lowest latency, balanced defaults, or maximum keyframe quality. Any individual setting changed below overrides the preset."
-details = "Balanced uses Rubylight's defaults. Lowest latency caps every frame (including recovery keyframes) to a single frame's bitrate budget and enables NVENC split-frame encoding. Reference quality removes recovery keyframe size caps for fast, stable links. Can be overridden per app or device."
+details = "Balanced is Rubylight's defaults. Lowest latency holds every frame, recovery keyframes included, to one frame's bitrate share, turns off NVENC two-pass and spatial AQ, splits NVENC frames across engines, and keeps one frame in flight. Reference quality removes the recovery-keyframe size limit on AMD and loosens NVENC's VBV to five frames. The preset also fills the AMD quality and NVENC preset choices it covers when nobody set them; both already default to the fastest. Can be overridden per app or device."
 control = { kind = "select", options_ref = "stream_presets" }
 aliases = { match = "dash" }
 
@@ -2180,6 +2197,7 @@ description = "Allow clients to stream with HEVC (H.265) and HDR over HEVC when 
 details = "Profiles that fail the startup GPU probe are never advertised. Off disables HEVC completely."
 control = { kind = "select", options = [{ value = "0", label = "Enabled" }, { value = "1", label = "Off" }] }
 aliases = { spellings = { "2" = "0", "3" = "0" } }
+validate = { kind = "int_range", min = 0, max = 3, error = "hevc_mode must be between 0 and 3" }
 
 [[setting]]
 key = "av1_mode"
@@ -2195,6 +2213,7 @@ description = "Allow clients to stream with AV1 and HDR over AV1 when your GPU s
 details = "Profiles that fail the startup GPU probe are never advertised. Off disables AV1 completely."
 control = { kind = "select", options = [{ value = "0", label = "Enabled" }, { value = "1", label = "Off" }] }
 aliases = { spellings = { "2" = "0", "3" = "0" } }
+validate = { kind = "int_range", min = 0, max = 3, error = "av1_mode must be between 0 and 3" }
 
 [[setting]]
 key = "rtx_video"
@@ -2353,6 +2372,7 @@ group = "Bitrate and network"
 label = "Maximum bitrate"
 description = "Upper bitrate limit in Kbps (for example, 50000 for 50 Mbps). Set to 0 to let each client choose freely."
 control = { kind = "number", min = 0, step = 1, unit = "Kbps" }
+validate = { kind = "int_range", min = 0, max = 9223372036854775807, error = "max_bitrate must be 0 or more" }
 
 [[setting]]
 key = "fec_percentage"
@@ -2364,8 +2384,9 @@ category = "video"
 group = "Bitrate and network"
 label = "Error correction (FEC)"
 description = "Extra recovery data sent to repair lost network packets. Higher values handle packet loss better but reduce video quality at the same bitrate."
-details = "Percentage of each frame's video packets. Applies to every codec, PyroWave included. Clients like Nightjar can request up to 50%."
-control = { kind = "number", min = 0, max = 100, step = 1, unit = "%" }
+details = "Percentage of each frame's video packets sent as recovery data instead of picture. Applies to every codec, PyroWave included. The host-wide limit is 80%: above it the encoder's share of the bitrate would leave too little picture, so saves above 80% are refused. Clients like Nightjar can request up to 50% for one stream. PyroWave's critical-layer share below is separate: it counts parity against the critical layer only, so it may exceed this wire share."
+control = { kind = "number", min = 0, max = 80, step = 1, unit = "%" }
+validate = { kind = "int_range", min = 0, max = 80, error = "fec_percentage must be between 0 and 80" }
 
 [[setting]]
 key = "pyrowave_critical_fec_percentage"
@@ -2377,8 +2398,9 @@ category = "video"
 group = "Bitrate and network"
 label = "PyroWave error correction"
 description = "Legacy separate error correction value for PyroWave. Reset to default to follow Error correction (FEC)."
-details = "Protects critical low-frequency image data on newer clients or full frames on older ones. Set to 0 to disable."
+details = "Protects critical low-frequency image data on newer clients or full frames on older ones. Set to 0 to disable. Unlike Error correction (FEC), this counts parity against the critical layer only, not the whole wire budget, so its range is the protocol's 0 to 255 percent; the PyroWave sender still keeps the picture inside the stream's bitrate."
 control = { kind = "number", min = 0, max = 255, step = 1, unit = "%" }
+validate = { kind = "int_range", min = 0, max = 255, error = "pyrowave_critical_fec_percentage must be between 0 and 255" }
 visible_when = { ref = "pyrowaveCustomFec" }
 doc_default = "follows `fec_percentage`"
 doc_summary = "Legacy PyroWave error correction override; reset to follow Error correction (FEC)."
@@ -3048,6 +3070,7 @@ label = "Virtual display peak brightness"
 description = "HDR peak brightness (in nits) reported by virtual displays. Match your client screen's maximum brightness."
 details = "Overridden by a client's HDR color profile unless set per device or app. Also used as the target peak for RTX HDR."
 control = { kind = "number", min = 400, max = 2000, step = 1, unit = "nits" }
+validate = { kind = "int_range", min = 400, max = 2000, error = "hdr_peak_brightness must be between 400 and 2000" }
 
 [[setting]]
 key = "rtx_hdr"
@@ -3084,6 +3107,7 @@ visible_when = { ref = "rtxHdr" }
 host_gated = "nvidia"
 host_reason = "rtx_hdr"
 doc_summary = "Boost SDR brightness in RTX HDR streams (0-100)."
+validate = { kind = "int_range", min = 0, max = 100, error = "rtx_hdr_sdr_brightness must be between 0 and 100" }
 
 [[setting]]
 key = "rtx_hdr_contrast"
@@ -3101,6 +3125,7 @@ visible_when = { ref = "rtxHdr" }
 host_gated = "nvidia"
 host_reason = "rtx_hdr"
 doc_summary = "RTX HDR contrast (-100 to 100; per-game NVIDIA profile overrides)."
+validate = { kind = "int_range", min = -100, max = 100, error = "rtx_hdr_contrast must be between -100 and 100" }
 
 [[setting]]
 key = "rtx_hdr_saturation"
@@ -3118,6 +3143,7 @@ visible_when = { ref = "rtxHdr" }
 host_gated = "nvidia"
 host_reason = "rtx_hdr"
 doc_summary = "RTX HDR saturation (-100 to 100; per-game NVIDIA profile overrides)."
+validate = { kind = "int_range", min = -100, max = 100, error = "rtx_hdr_saturation must be between -100 and 100" }
 
 [[setting]]
 key = "rtx_hdr_middle_gray"
@@ -3135,6 +3161,7 @@ visible_when = { ref = "rtxHdr" }
 host_gated = "nvidia"
 host_reason = "rtx_hdr"
 doc_summary = "RTX HDR mid-tone brightness (10-100; per-game NVIDIA profile overrides)."
+validate = { kind = "int_range", min = 10, max = 100, error = "rtx_hdr_middle_gray must be between 10 and 100" }
 
 [[setting]]
 key = "fallback_mode"
@@ -3781,6 +3808,7 @@ group = "Mouse, pen and touch"
 label = "Touch sensitivity"
 description = "Pointer and two-finger scroll speed percentage in Trackpad touch mode."
 control = { kind = "number", min = 25, max = 400, step = 1, unit = "%" }
+validate = { kind = "int_range", min = 25, max = 400, error = "touch_sensitivity must be between 25 and 400" }
 visible_when = { raw_neq = "touch_mode", default = "client", value = "client" }
 rust_accessor = { kind = "ranged_int", method = "touch_sensitivity", ret = "u16", min = 25, max = 400, doc = "Pointer movement for a swipe in mouse or trackpad mode, in percent (25 to 400, 100 by default)." }
 
@@ -3926,3 +3954,63 @@ part = "outside_console"
 type = "string"
 default = "credentials/cakey.pem"
 restart = true
+
+[[setting]]
+key = "wgc_compute_copy"
+part = "outside_console"
+type = "bool"
+default = true
+
+[[setting]]
+key = "wgc_high_rate_capture"
+part = "outside_console"
+type = "bool"
+default = false
+
+[[setting]]
+key = "wgc_drain_to_newest"
+part = "outside_console"
+type = "bool"
+default = false
+
+[[setting]]
+key = "wgc_cursor_capture"
+part = "outside_console"
+type = "bool"
+default = true
+
+[[setting]]
+key = "wgc_helper_streaming_scope"
+part = "outside_console"
+type = "bool"
+default = false
+
+[[setting]]
+key = "wgc_helper_zero_copy"
+part = "outside_console"
+type = "bool"
+default = true
+
+[[setting]]
+key = "wgc_user_helper"
+part = "outside_console"
+type = "bool"
+default = false
+
+[[setting]]
+key = "idd_push_zero_copy"
+part = "outside_console"
+type = "bool"
+default = true
+
+[[setting]]
+key = "frame_pacing_predictive"
+part = "outside_console"
+type = "bool"
+default = true
+
+[[setting]]
+key = "video_send_thread"
+part = "outside_console"
+type = "bool"
+default = true

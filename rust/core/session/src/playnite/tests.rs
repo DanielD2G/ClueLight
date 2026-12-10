@@ -302,6 +302,67 @@ fn sync_selects_recent_games_and_keeps_user_apps() {
     assert_eq!(apps[2]["name"], "Renamed");
 }
 #[test]
+fn an_owned_app_renamed_outside_the_console_is_handed_over_not_renamed_back() {
+    let now = 100 * 86400;
+    let mut settings = Settings::from_config(&Config::default());
+    settings.sync_all_installed = true;
+    let mut games = vec![game("aa", "Kart", Some(now)), game("bb", "Party", Some(now))];
+    let mut apps = vec![];
+    assert!(reconcile(
+        &mut apps,
+        &games,
+        &settings,
+        now,
+        &Artwork::new(),
+        true,
+        &[]
+    ));
+    assert_eq!(apps[0][PLAYNITE_NAME], "Kart");
+    // Edited on disk: the sync hands the app over instead of rewriting its name, and
+    // hands it over only once (the stamp is gone, so nothing later removes it either).
+    apps[0]["name"] = json!("My Kart");
+    assert!(reconcile(
+        &mut apps,
+        &games,
+        &settings,
+        now,
+        &Artwork::new(),
+        true,
+        &[]
+    ));
+    assert_eq!(apps[0]["name"], "My Kart");
+    assert!(apps[0].get("synced-by").is_none());
+    assert_eq!(apps[0]["playnite-managed"], "manual");
+    // The other owned app still follows the game's rename while it carries the baseline.
+    games[1].name = "Party Night".into();
+    assert!(reconcile(
+        &mut apps,
+        &games,
+        &settings,
+        now,
+        &Artwork::new(),
+        true,
+        &[]
+    ));
+    assert_eq!(apps[1]["name"], "Party Night");
+    assert_eq!(apps[1][PLAYNITE_NAME], "Party Night");
+    // An owned app from before the baseline existed keeps its name.
+    apps[1].as_object_mut().unwrap().remove(PLAYNITE_NAME);
+    apps[1]["name"] = json!("Mine");
+    let games = vec![game("aa", "Kart", Some(now)), game("bb", "Party Night", Some(now))];
+    let _ = reconcile(
+        &mut apps,
+        &games,
+        &settings,
+        now,
+        &Artwork::new(),
+        true,
+        &[],
+    );
+    assert_eq!(apps[1]["name"], "Mine");
+    assert!(apps[1].get(PLAYNITE_NAME).is_none());
+}
+#[test]
 fn the_sync_leaves_apps_it_did_not_stamp_and_games_deleted_from_the_library() {
     let now = 100 * 86400;
     let mut settings = Settings::from_config(&Config::default());

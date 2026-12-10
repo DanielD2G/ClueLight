@@ -42,6 +42,23 @@ fn the_fec_and_audio_share_of_the_client_bitrate_is_not_a_warning() {
 }
 
 #[test]
+fn fec_percentage_clamps_at_eighty_instead_of_dropping_to_zero() {
+    // A hand-edited file above the host-wide 80% limit (saves refuse it)
+    // streams at 80, the share the budget and the packetizer both read.
+    for (text, expected) in [
+        ("fec_percentage=20", 20u8),
+        ("fec_percentage=80", 80),
+        ("fec_percentage=100", 80),
+        ("fec_percentage=-5", 0),
+    ] {
+        let config = Config::parse(text).unwrap();
+        let mut stream = Negotiated::default();
+        apply(&mut stream, 0, &config);
+        assert_eq!(stream.launch_fec, expected, "{text}");
+    }
+}
+
+#[test]
 fn bitrate_clamps_are_reported_with_requested_and_applied_values() {
     let warnings = crate::TestWarnings::default();
     let config = Config::parse("max_bitrate=25000\n").unwrap();

@@ -96,21 +96,51 @@ pub fn composite(pixels: &mut [u8], width: usize, height: usize, status: Status)
     let size = width.min(height);
     let (diameter, light, dark) = badge_geometry(size);
     let radius = diameter / 2.0;
-    let inside_light = radius - light;
-    let fill_radius = inside_light - dark;
     let (cx, cy) = (width as f32 - radius, height as f32 - radius);
     let fill = status.color();
-    // Fraction of the pixel at `distance` inside a circle of `r`: a one-pixel ramp.
-    let within = |r: f32, distance: f32| (r - distance + 0.5).clamp(0.0, 1.0);
+    // The badge's shape differs per status, so colour is not the only
+    // signal: Streaming a circle, Attention a triangle, Error a diamond.
+    // `signed` is the distance to the shape's edge, negative inside.
+    let signed = |px: f32, py: f32| -> f32 {
+        let (dx, dy) = (px - cx, py - cy);
+        match status {
+            Status::Streaming => dx.hypot(dy) - radius,
+            Status::Error => (dx.abs() + dy.abs()) * std::f32::consts::FRAC_1_SQRT_2 - radius,
+            _ => {
+                // Triangle: apex up, base below the centre.
+                let apex = [cx, cy - radius];
+                let left = [cx - radius * 0.9, cy + radius * 0.8];
+                let right = [cx + radius * 0.9, cy + radius * 0.8];
+                let edge = |a: [f32; 2], b: [f32; 2]| {
+                    let (vx, vy) = (b[0] - a[0], b[1] - a[1]);
+                    let t = (((px - a[0]) * vx + (py - a[1]) * vy) / (vx * vx + vy * vy))
+                        .clamp(0.0, 1.0);
+                    ((px - (a[0] + t * vx)).powi(2) + (py - (a[1] + t * vy)).powi(2)).sqrt()
+                };
+                let inside = {
+                    let sign = |a: [f32; 2], b: [f32; 2]| {
+                        (px - b[0]) * (a[1] - b[1]) - (a[0] - b[0]) * (py - b[1])
+                    };
+                    let (d1, d2, d3) = (sign(apex, left), sign(left, right), sign(right, apex));
+                    (d1 >= 0.0) == (d2 >= 0.0) && (d2 >= 0.0) == (d3 >= 0.0)
+                };
+                let nearest = edge(apex, left).min(edge(left, right)).min(edge(right, apex));
+                if inside { -nearest } else { nearest }
+            }
+        }
+    };
+    // Fraction of the pixel at signed distance `s` from the edge: a
+    // one-pixel ramp. `offset` walks in from the edge for each ring band.
+    let within = |offset: f32, s: f32| (0.5 - (s + offset)).clamp(0.0, 1.0);
     for y in 0..height {
         for x in 0..width {
-            let distance = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
-            let coverage = within(radius, distance);
+            let s = signed(x as f32 + 0.5, y as f32 + 0.5);
+            let coverage = within(0.0, s);
             if coverage == 0.0 {
                 continue;
             }
-            let in_dark = within(inside_light, distance);
-            let in_fill = within(fill_radius, distance);
+            let in_dark = within(light, s);
+            let in_fill = within(light + dark, s);
             let mut color = [0f32; 3];
             for (c, value) in color.iter_mut().enumerate() {
                 *value = f32::from(RING_LIGHT[c]) * (1.0 - in_dark)
@@ -328,8 +358,9 @@ pub fn menu_with_bitrate(
         {
             items.push(bitrate_submenu(live));
         }
+        // Quit the app first, then the streams: a separator keeps the
+        // destructive app quit away from the stream stop under it.
         items.extend([
-            entry(Action::StopSessions, "Stop streams and restore displays"),
             Item::Entry {
                 action: Action::QuitApp,
                 label: match app {
@@ -337,6 +368,14 @@ pub fn menu_with_bitrate(
                     None => "No app running".to_owned(),
                 },
                 enabled: app.is_some(),
+                checked: false,
+            },
+            Item::Separator,
+            Item::Entry {
+                action: Action::StopSessions,
+                label: "Stop streams and restore displays".to_owned(),
+                // Nothing to stop while idle: grey it, like Quit app.
+                enabled: status != Status::Idle,
                 checked: false,
             },
         ]);

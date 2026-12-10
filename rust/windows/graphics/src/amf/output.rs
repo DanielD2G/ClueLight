@@ -249,6 +249,10 @@ impl Encoder {
                         return Ok(more);
                     }
                     let buffer = data as *mut AMFBuffer;
+                    // Checked acquisition before the data/buffer slots
+                    // below are called.
+                    validate_data(data, "AMF encoder output")?;
+                    validate_buffer(buffer, "AMF encoder output")?;
                     let pts = ((*(*data).pVtbl).GetPts.unwrap())(data);
                     if self.unit_log.is_some() && self.log_unit(buffer, pts) {
                         return Ok(more);

@@ -205,13 +205,26 @@ impl Watch {
         }))
     }
 }
+/// How long a dropped watch waits for its thread before abandoning it.
+const WATCH_JOIN_BUDGET: Duration = Duration::from_secs(2);
+
 impl Drop for Watch {
     fn drop(&mut self) {
         self.stop.store(true, std::sync::atomic::Ordering::Release);
         if let Some(thread) = self.thread.take() {
             thread.thread().unpark();
-            if thread.join().is_err() {
-                tracing::error!("the co-op stream watch panicked");
+            // Bounded join, as the supervisor's workers: a watch stuck past the
+            // budget is abandoned (and detached) rather than hanging its dropper.
+            let started = Instant::now();
+            while !thread.is_finished() && started.elapsed() < WATCH_JOIN_BUDGET {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            if thread.is_finished() {
+                if thread.join().is_err() {
+                    tracing::error!("the co-op stream watch panicked");
+                }
+            } else {
+                tracing::warn!("the co-op stream watch did not end within {:?}; it is left running", WATCH_JOIN_BUDGET);
             }
         }
     }

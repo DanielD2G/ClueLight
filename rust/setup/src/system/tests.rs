@@ -466,6 +466,22 @@ fn system_tasks_run_from_folders_with_spaces_and_unicode() -> Result<()> {
 }
 
 #[test]
+fn leftover_setup_tasks_are_named_and_the_setup_lock_knows_contention() {
+    let output = "\"\\ButterpolloSetup-0123abcd\",\r\n\"\\Microsoft\\Windows\\Defrag\",\r\n\"\\ButterpolloSetup-4567ef01\",\r\n\"TaskName\"\r\n";
+    assert_eq!(
+        setup_task_names(output),
+        ["ButterpolloSetup-0123abcd", "ButterpolloSetup-4567ef01"]
+    );
+    assert!(setup_task_names("").is_empty());
+    for contended in [32, 33] {
+        assert!(setup_lock_contended(&std::io::Error::from_raw_os_error(contended)));
+    }
+    for other in [2, 3, 5] {
+        assert!(!setup_lock_contended(&std::io::Error::from_raw_os_error(other)));
+    }
+}
+
+#[test]
 fn system_tasks_use_random_ids_create_new_files_and_refuse_untrusted_roots() -> Result<()> {
     // Task identifiers must be random 128-bit hex (never PID + counter).
     let first = random_task_id()?;

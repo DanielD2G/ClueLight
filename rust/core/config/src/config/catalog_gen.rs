@@ -58,6 +58,7 @@ pub const OVERRIDE_ALLOWED: &[&str] = &[
     "couch_menu_hold_ms",
     "couch_menu_corner_hold_ms",
     "couch_menu_keyboard_chord",
+    "couch_menu_text_scale",
     "audio_haptics",
     "audio_haptics_strength",
     "audio_sink",
@@ -245,14 +246,77 @@ pub(super) fn validate_changed(next: &Config, changed: &dyn Fn(&str) -> bool) ->
     {
         bail!("dsu_server_port must be between 1024 and 65535");
     }
+    if changed("hevc_mode")
+        && !parse_integer(&next.values["hevc_mode"]).is_some_and(|n| (0..=3).contains(&n))
+    {
+        bail!("hevc_mode must be between 0 and 3");
+    }
+    if changed("av1_mode")
+        && !parse_integer(&next.values["av1_mode"]).is_some_and(|n| (0..=3).contains(&n))
+    {
+        bail!("av1_mode must be between 0 and 3");
+    }
     if changed("phase_lock") && parse_boolean(&next.values["phase_lock"]).is_none() {
         bail!("phase_lock must be true or false");
+    }
+    if changed("max_bitrate")
+        && !parse_integer(&next.values["max_bitrate"])
+            .is_some_and(|n| (0..=9223372036854775807).contains(&n))
+    {
+        bail!("max_bitrate must be 0 or more");
+    }
+    if changed("fec_percentage")
+        && !parse_integer(&next.values["fec_percentage"]).is_some_and(|n| (0..=80).contains(&n))
+    {
+        bail!("fec_percentage must be between 0 and 80");
+    }
+    if changed("pyrowave_critical_fec_percentage")
+        && !parse_integer(&next.values["pyrowave_critical_fec_percentage"])
+            .is_some_and(|n| (0..=255).contains(&n))
+    {
+        bail!("pyrowave_critical_fec_percentage must be between 0 and 255");
+    }
+    if changed("hdr_peak_brightness")
+        && !parse_integer(&next.values["hdr_peak_brightness"])
+            .is_some_and(|n| (400..=2000).contains(&n))
+    {
+        bail!("hdr_peak_brightness must be between 400 and 2000");
+    }
+    if changed("rtx_hdr_sdr_brightness")
+        && !parse_integer(&next.values["rtx_hdr_sdr_brightness"])
+            .is_some_and(|n| (0..=100).contains(&n))
+    {
+        bail!("rtx_hdr_sdr_brightness must be between 0 and 100");
+    }
+    if changed("rtx_hdr_contrast")
+        && !parse_integer(&next.values["rtx_hdr_contrast"])
+            .is_some_and(|n| (-100..=100).contains(&n))
+    {
+        bail!("rtx_hdr_contrast must be between -100 and 100");
+    }
+    if changed("rtx_hdr_saturation")
+        && !parse_integer(&next.values["rtx_hdr_saturation"])
+            .is_some_and(|n| (-100..=100).contains(&n))
+    {
+        bail!("rtx_hdr_saturation must be between -100 and 100");
+    }
+    if changed("rtx_hdr_middle_gray")
+        && !parse_integer(&next.values["rtx_hdr_middle_gray"])
+            .is_some_and(|n| (10..=100).contains(&n))
+    {
+        bail!("rtx_hdr_middle_gray must be between 10 and 100");
     }
     if changed(MAX_STREAM_RESOLUTION) {
         parse_max_stream_resolution(&next.values[MAX_STREAM_RESOLUTION])?;
     }
     if changed("steam_big_picture") && parse_boolean(&next.values["steam_big_picture"]).is_none() {
         bail!("steam_big_picture must be true or false");
+    }
+    if changed("touch_sensitivity")
+        && !parse_integer(&next.values["touch_sensitivity"])
+            .is_some_and(|n| (25..=400).contains(&n))
+    {
+        bail!("touch_sensitivity must be between 25 and 400");
     }
     Ok(())
 }

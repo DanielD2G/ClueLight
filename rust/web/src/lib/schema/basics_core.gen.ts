@@ -16,8 +16,8 @@ export const settings: Setting[] = [
   },
   {
     key: 'locale',
-    label: 'Console language',
-    description: 'Language for the fallback HTML console and connected tools. The main web console is English only.',
+    label: 'Couch-menu and fallback console language',
+    description: 'Language for the Couch Menu and the fallback HTML console and connected tools. The main web console is English only.',
     category: 'general',
     group: 'Name and language',
     control: { kind: 'select', options: locales },

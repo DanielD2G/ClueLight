@@ -21,7 +21,7 @@
     type GuestReach,
     type GuestsStatus,
   } from '../../lib/api';
-  import { failed, notify } from '../../lib/feedback.svelte';
+  import { confirm, failed, notify } from '../../lib/feedback.svelte';
   import { marked, poll } from '../../lib/format';
   import {
     CODECS,
@@ -317,6 +317,16 @@
   }
 
   async function revoke(invite: GuestInvite) {
+    const watching = joinedWith(invite);
+    if (watching > 0) {
+      const ok = await confirm({
+        title: 'Revoke this link?',
+        message: `${watching} ${watching === 1 ? 'guest is' : 'guests are'} watching through this link right now. Revoking it disconnects ${watching === 1 ? 'them' : 'them all'} from the stream.`,
+        confirm: 'Revoke link',
+        danger: true,
+      });
+      if (!ok) return;
+    }
     try {
       await api.guests.revoke(invite.id);
       notify('Link revoked.', 'ok');

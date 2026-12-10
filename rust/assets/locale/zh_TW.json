@@ -1339,6 +1339,32 @@
       "advanced": "進階"
     }
   },
+  "couch_menu": {
+    "title": "主機選單",
+    "back_to_game": "回到遊戲",
+    "radeon": "Radeon 設定",
+    "restore_radeon": "還原 Radeon 設定",
+    "back": "返回",
+    "profile": "設定檔：",
+    "disconnect": "中斷連線（遊戲繼續執行）",
+    "end_session": "結束工作階段",
+    "close_game": "結束遊戲",
+    "run": "執行",
+    "next_stream": "從下一次串流開始生效",
+    "confirm": "在 5 秒內再按一次以確認",
+    "working": "處理中...",
+    "failed": "失敗：",
+    "needs_host_control": "需要主機控制",
+    "on": "開",
+    "off": "關",
+    "hint": "Enter/A：選擇  Esc/B：返回",
+    "items": {
+      "audio_night_mode": "夜間模式",
+      "audio_headphone_surround": "耳機環繞音效",
+      "encoder_focus": "編碼器焦點",
+      "sleep_after_idle_minutes": "閒置時睡眠"
+    }
+},
   "support": {
     "bundle_desc": "支援套件包含用於疑難排解的主機記錄和診斷資訊，其中的位址、使用者與裝置名稱以及遊戲名稱已替換為標記。",
     "bundle_download": "下載支援套件",

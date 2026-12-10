@@ -6,11 +6,13 @@
 //! would take a mouse `INPUT`, [`hid_ops`] turns it into the virtual mouse's reports, so a
 //! game reads it as a USB mouse's raw input instead of injected input.
 use super::usbip_pad::{UsbPad, usbip_exe};
+use anyhow::{Result, bail};
 use butterpollo_input_policy::{
     usbip::Device,
     virtual_hid::{self, HidMouse, POLL, PrecisionTouchpad},
 };
 use std::{
+    path::{Path, PathBuf},
     sync::{
         Mutex, OnceLock,
         atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
@@ -469,6 +471,99 @@ static LAST_CURSOR_WAKE_MS: AtomicU64 = AtomicU64::new(0);
 static CURSOR_WAKE_USERS: AtomicUsize = AtomicUsize::new(0);
 static SAVED_MOUSE_KEYS: Mutex<Option<MOUSEKEYS>> = Mutex::new(None);
 
+/// The host configuration directory holding the Mouse Keys recovery journal,
+/// set by [`recover_mouse_keys`] at startup. Until then persistence is a no-op
+/// and the in-process saved slot above is the only restore.
+static MOUSE_KEYS_DIRECTORY: OnceLock<PathBuf> = OnceLock::new();
+/// Recovery journal file name beside the other `*-recovery.json` journals.
+const MOUSE_KEYS_JOURNAL: &str = "mouse-keys-recovery.json";
+
+/// The Mouse Keys settings in force before the fallback turned them on,
+/// journalled so a crash (which never reaches the in-process restore) still
+/// leaves a way back at the next startup.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+struct MouseKeysJournal {
+    version: u32,
+    flags: u32,
+    max_speed: u32,
+    time_to_max_speed: u32,
+    time_2_max_speed: u32,
+}
+
+fn persist_mouse_keys(saved: &MOUSEKEYS) {
+    let Some(directory) = MOUSE_KEYS_DIRECTORY.get() else {
+        return;
+    };
+    let journal = MouseKeysJournal {
+        version: 1,
+        flags: saved.dwFlags,
+        max_speed: saved.iMaxSpeed,
+        time_to_max_speed: saved.iTimeToMaxSpeed,
+        time_2_max_speed: saved.iTime2MaxSpeed,
+    };
+    if let Err(error) =
+        butterpollo_session::state::write_json(&directory.join(MOUSE_KEYS_JOURNAL), &journal)
+    {
+        tracing::warn!(%error, "Mouse Keys recovery journal could not be written; a crash would leave Mouse Keys on");
+    }
+}
+
+fn clear_mouse_keys_journal() {
+    if let Some(directory) = MOUSE_KEYS_DIRECTORY.get() {
+        let _ = std::fs::remove_file(directory.join(MOUSE_KEYS_JOURNAL));
+    }
+}
+
+/// Restores Mouse Keys settings a crashed host left behind in
+/// `mouse-keys-recovery.json` under `directory`, and remembers the directory
+/// for later journal writes. The startup recovery call passes it in.
+pub(crate) fn recover_mouse_keys(directory: &Path) -> Result<bool> {
+    let _ = MOUSE_KEYS_DIRECTORY.set(directory.to_path_buf());
+    let path = directory.join(MOUSE_KEYS_JOURNAL);
+    if !path.exists() {
+        return Ok(false);
+    }
+    let bytes = std::fs::read(&path)?;
+    let journal: MouseKeysJournal = match serde_json::from_slice(&bytes) {
+        Ok(journal) if journal.version == 1 => journal,
+        Ok(_) => {
+            tracing::warn!("ignoring unsupported Mouse Keys recovery journal");
+            let _ = std::fs::remove_file(&path);
+            return Ok(false);
+        }
+        Err(error) => {
+            tracing::warn!(%error, "ignoring unreadable Mouse Keys recovery journal");
+            let _ = std::fs::remove_file(&path);
+            return Ok(false);
+        }
+    };
+    let mut saved = MOUSEKEYS {
+        cbSize: size_of::<MOUSEKEYS>() as u32,
+        iMaxSpeed: journal.max_speed,
+        iTimeToMaxSpeed: journal.time_to_max_speed,
+        iTime2MaxSpeed: journal.time_2_max_speed,
+        dwFlags: journal.flags,
+        ..Default::default()
+    };
+    // SAFETY: `saved` is a valid initialized `MOUSEKEYS` struct with `cbSize` set.
+    // No `SPIF_SENDCHANGE`, as in `restore_mouse_keys_if_saved`.
+    let applied = unsafe {
+        SystemParametersInfoW(
+            SPI_SETMOUSEKEYS,
+            saved.cbSize,
+            Some((&mut saved as *mut MOUSEKEYS).cast()),
+            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+        )
+    }
+    .is_ok();
+    if !applied {
+        bail!("saved Mouse Keys settings could not be restored; journal kept for the next startup");
+    }
+    let _ = std::fs::remove_file(&path);
+    tracing::info!("restored Mouse Keys settings left by a previous host");
+    Ok(true)
+}
+
 /// Pending state for waking a cursor hidden by Windows' "hide pointer while typing"
 /// (`SPI_GETMOUSEVANISH`) on absolute-only pointer streams.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -603,17 +698,17 @@ pub(super) fn release_cursor_wake() {
 fn restore_mouse_keys_in(
     saved_slot: &Mutex<Option<MOUSEKEYS>>,
     mut set_mouse_keys: impl FnMut(&mut MOUSEKEYS) -> bool,
-) {
+) -> bool {
     let mut guard = saved_slot.lock().unwrap();
     let Some(mut saved) = guard.take() else {
-        return;
+        return false;
     };
     saved.cbSize = size_of::<MOUSEKEYS>() as u32;
-    let _ = set_mouse_keys(&mut saved);
+    set_mouse_keys(&mut saved)
 }
 
 fn restore_mouse_keys_if_saved() {
-    restore_mouse_keys_in(&SAVED_MOUSE_KEYS, |saved| {
+    let restored = restore_mouse_keys_in(&SAVED_MOUSE_KEYS, |saved| {
         // SAFETY: `saved` is a valid initialized `MOUSEKEYS` struct with `cbSize` set.
         // Do not pass `SPIF_SENDCHANGE`: broadcasting synchronous `WM_SETTINGCHANGE`
         // to every top-level HWND can stall the ENet control thread for 5+ seconds.
@@ -627,6 +722,9 @@ fn restore_mouse_keys_if_saved() {
         }
         .is_ok()
     });
+    if restored {
+        clear_mouse_keys_journal();
+    }
 }
 
 fn enable_mouse_keys_fallback_in(
@@ -634,6 +732,7 @@ fn enable_mouse_keys_fallback_in(
     wake_users: &AtomicUsize,
     mut get_mouse_keys: impl FnMut(&mut MOUSEKEYS) -> bool,
     mut set_mouse_keys: impl FnMut(&mut MOUSEKEYS) -> bool,
+    persist: impl FnOnce(&MOUSEKEYS),
 ) {
     let mut guard = saved_slot.lock().unwrap();
     if wake_users.load(Ordering::Acquire) == 0 {
@@ -653,6 +752,11 @@ fn enable_mouse_keys_fallback_in(
     mk.dwFlags |= MKF_MOUSEKEYSON | MKF_AVAILABLE;
     mk.iMaxSpeed = mk.iMaxSpeed.max(10);
     mk.iTimeToMaxSpeed = mk.iTimeToMaxSpeed.max(1000);
+    // Journal the settings being replaced before turning Mouse Keys on, so a
+    // crash from here on still restores them at the next startup.
+    if guard.is_none() {
+        persist(&prior);
+    }
     if set_mouse_keys(&mut mk) {
         if guard.is_none() {
             *guard = Some(prior);
@@ -692,6 +796,7 @@ fn enable_mouse_keys_fallback() {
             }
             .is_ok()
         },
+        persist_mouse_keys,
     );
 }
 
@@ -1241,6 +1346,7 @@ mod tests {
                 set_called = true;
                 true
             },
+            |_| {},
         );
         assert!(!set_called);
         assert!(saved.lock().unwrap().is_none());
@@ -1279,6 +1385,7 @@ mod tests {
                     *os_en.lock().unwrap() = *mk;
                     true
                 },
+                |_| {},
             );
         });
 
@@ -1336,6 +1443,7 @@ mod tests {
                 applied = *mk;
                 true
             },
+            |_| {},
         );
         assert_ne!(applied.dwFlags & MKF_MOUSEKEYSON, 0);
         assert_ne!(applied.dwFlags & MKF_AVAILABLE, 0);

@@ -209,8 +209,8 @@ pub(super) fn routable(pid: u32) -> bool {
 /// Whether a stream of `config` moves its game's sound off the PC: game-only
 /// audio it streams, and doesn't also play on the PC.
 pub(super) fn moves_game_sound(config: &Config, host_audio: bool) -> bool {
-    config.get("audio_capture_mode", "system") == "game"
-        && config.boolean("stream_audio", true)
+    super::config::audio_capture_mode_is_game(config)
+        && super::config::audio_stream_enabled(config)
         && !host_audio
 }
 /// Where the game's sound reaches the PC.

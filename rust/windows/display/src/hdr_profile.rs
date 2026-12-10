@@ -208,7 +208,11 @@ impl Lease {
                         before,
                         applied,
                         system,
-                    )
+                    )?;
+                    if monitor.is_rubylight() {
+                        crate::display_recovery::mark_virtual(&monitor.device_id)?;
+                    }
+                    Ok(())
                 },
                 || crate::display_recovery::pending(&monitor.device_id).profile,
                 || crate::display_recovery::release_profile(&monitor.device_id),
@@ -245,7 +249,11 @@ impl Lease {
                 before,
                 applied,
                 system,
-            )
+            )?;
+            if monitor.is_rubylight() {
+                crate::display_recovery::mark_virtual(&monitor.device_id)?;
+            }
+            Ok(())
         })
     }
 }

@@ -1339,6 +1339,32 @@
       "advanced": "Speciális"
     }
   },
+  "couch_menu": {
+    "title": "Gazdagép menü",
+    "back_to_game": "Vissza a játékhoz",
+    "radeon": "Radeon-beállítások",
+    "restore_radeon": "Radeon-beállítások visszaállítása",
+    "back": "Vissza",
+    "profile": "Profil: ",
+    "disconnect": "Kapcsolat bontása (a játék tovább fut)",
+    "end_session": "Munkamenet lezárása",
+    "close_game": "Játék bezárása",
+    "run": "Futtatás",
+    "next_stream": "Érvényes a következő streamből",
+    "confirm": "Erősítéshez nyomja meg újra 5 másodpercen belül",
+    "working": "Működik...",
+    "failed": "Sikertelen: ",
+    "needs_host_control": "Gazdagép-vezérlés szükséges",
+    "on": "Be",
+    "off": "Ki",
+    "hint": "Enter/A: kiválasztás  Esc/B: vissza",
+    "items": {
+      "audio_night_mode": "Éjszakai mód",
+      "audio_headphone_surround": "Fejhallgató surround",
+      "encoder_focus": "Kódoló fókusza",
+      "sleep_after_idle_minutes": "Alvás tétlenségnél"
+    }
+},
   "support": {
     "bundle_desc": "A támogatási csomag a gazdagép naplóit és diagnosztikai adatait tartalmazza a hibakereséshez; a címeket, a felhasználó- és eszközneveket és a játékcímeket jelölők helyettesítik.",
     "bundle_download": "Támogatási csomag letöltése",

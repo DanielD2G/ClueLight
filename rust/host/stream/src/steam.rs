@@ -9,6 +9,7 @@ use butterpollo_session::{
 };
 use serde_json::{Value, json};
 use std::{
+    cell::Cell,
     collections::{BTreeSet, HashMap},
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
@@ -55,11 +56,6 @@ impl IncompleteWarnState {
 }
 
 static INCOMPLETE_WARN: LazyLock<Mutex<IncompleteWarnState>> = LazyLock::new(Default::default);
-
-/// A file's parse, keyed by path, with the size and time it was read at.
-type StampCache<T> = Mutex<HashMap<PathBuf, ((u64, SystemTime), T)>>;
-/// A folder's listing, keyed by path, with the time it was read at.
-type TimeCache<T> = Mutex<HashMap<PathBuf, (SystemTime, T)>>;
 
 pub struct Outcome {
     pub changed: bool,
@@ -121,9 +117,13 @@ fn sync_beside(
 fn sync_catalog(h: &Shared, settings: &Settings, discovery: &steam::Discovery) -> Result<Outcome> {
     let games = &discovery.games;
     let selected = steam::select(games, settings, now());
+    // Covers are prepared up to the pass's download cap and deadline; the rest get
+    // none this pass and are retried on the next (see [`CoverBudget`]).
+    let budget = CoverBudget::new(COVER_DOWNLOADS_PER_PASS, COVER_PASS_BUDGET);
     let covers: HashMap<u32, PathBuf> = selected
         .iter()
-        .filter_map(|game| cover(h, game).map(|path| (game.appid, path)))
+        .take_while(|_| !budget.expired())
+        .filter_map(|game| cover(h, game, &budget).map(|path| (game.appid, path)))
         .collect();
     let warn_incomplete = {
         let mut state = INCOMPLETE_WARN
@@ -211,12 +211,47 @@ pub fn update_library(
     crate::neural::remove_dropped(h, &dropped);
     Ok(true)
 }
+/// Artwork downloads one sync pass may still make, and the moment the pass stops
+/// preparing covers: a pass of many games must not hold the sync (and its lock) for
+/// two ten-second downloads per game. A cover deferred by the budget is retried on
+/// the next pass, with no failure marker written for a download never tried.
+pub(crate) struct CoverBudget {
+    downloads: Cell<usize>,
+    deadline: Instant,
+}
+/// Downloads one cover pass may make, as SteamGridDB's per-pass cap.
+pub(crate) const COVER_DOWNLOADS_PER_PASS: usize = 8;
+/// How long one cover pass may spend preparing covers before the rest wait.
+pub(crate) const COVER_PASS_BUDGET: Duration = Duration::from_secs(90);
+impl CoverBudget {
+    pub(crate) fn new(downloads: usize, within: Duration) -> Self {
+        Self {
+            downloads: Cell::new(downloads),
+            deadline: Instant::now() + within,
+        }
+    }
+    /// One on-demand cover (the games endpoint): its two store-portrait tries.
+    fn single() -> Self {
+        Self::new(2, Duration::from_secs(30))
+    }
+    pub(crate) fn expired(&self) -> bool {
+        Instant::now() >= self.deadline
+    }
+    /// Whether a download may go ahead now, spending one of the pass's downloads.
+    pub(crate) fn allow_download(&self) -> bool {
+        if self.expired() || self.downloads.get() == 0 {
+            return false;
+        }
+        self.downloads.set(self.downloads.get() - 1);
+        true
+    }
+}
 /// The game's cover as a PNG in the profile's covers folder. A missing or
 /// small local portrait is replaced by Steam's 600x900 store image.
 /// User-controlled Steam artwork/icon/grid files are inspected and read while
 /// impersonating the active session user when running as SYSTEM so SYSTEM never
 /// discloses admin/SYSTEM-only files to unprivileged users.
-fn cover(h: &Shared, game: &Game) -> Option<PathBuf> {
+fn cover(h: &Shared, game: &Game, budget: &CoverBudget) -> Option<PathBuf> {
     let folder = h.directory.join("covers");
     let png = folder.join(format!("steam_{}.png", game.appid));
     let mut source = game.artwork().map(Path::to_owned);
@@ -234,7 +269,10 @@ fn cover(h: &Shared, game: &Game) -> Option<PathBuf> {
             };
             w < 600 || h < 900
         });
-        if small && let Some(download) = store_portrait(&folder, game.appid, source.as_deref()) {
+        if small
+            && let Some(download) =
+                store_portrait(&folder, game.appid, source.as_deref(), budget)
+        {
             source = Some(download);
             user_sourced = false;
         }
@@ -329,21 +367,31 @@ pub(crate) fn download_artwork(url: &str) -> Result<Vec<u8>> {
     let runtime = tokio::runtime::Handle::try_current()
         .map_err(|_| anyhow::anyhow!("artwork downloads need the host's runtime"))?;
     runtime.block_on(async {
-        let response = client.get(url).send().await?.error_for_status()?;
+        let mut response = client.get(url).send().await?.error_for_status()?;
         if response.content_length().is_some_and(|n| n > 16 << 20) {
             bail!("The artwork is too large");
         }
-        let bytes = response.bytes().await?;
-        if bytes.len() > 16 << 20 {
-            bail!("The artwork is too large");
+        // Read chunk by chunk: an answer without a length stops at the limit too,
+        // instead of being read in full first.
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if (bytes.len() + chunk.len()) as u64 > 16 << 20 {
+                bail!("The artwork is too large");
+            }
+            bytes.extend_from_slice(&chunk);
         }
-        Ok(bytes.to_vec())
+        Ok(bytes)
     })
 }
 /// Steam's portrait store image, downloaded once into the covers folder. When
 /// the fixed CDN path fails, the hashed folder of the local cover is tried. A
 /// failed download is retried after [`portrait_retry_after`].
-fn store_portrait(folder: &Path, appid: u32, local: Option<&Path>) -> Option<PathBuf> {
+fn store_portrait(
+    folder: &Path,
+    appid: u32,
+    local: Option<&Path>,
+    budget: &CoverBudget,
+) -> Option<PathBuf> {
     let file = folder.join(format!("steam_{appid}_600x900_2x.jpg"));
     let valid = |path: &Path| {
         butterpollo_win_graphics::image::dimensions(path).is_ok_and(|(w, h)| w >= 600 && h >= 900)
@@ -361,6 +409,11 @@ fn store_portrait(folder: &Path, appid: u32, local: Option<&Path>) -> Option<Pat
                     .is_ok_and(|age| age < portrait_retry_after(failures))
             })
     {
+        return None;
+    }
+    // This pass's download budget spent: no try, and no failure marker for a
+    // download never made; the next pass retries it.
+    if !budget.allow_download() {
         return None;
     }
     let download = download_artwork;
@@ -401,14 +454,18 @@ fn store_portrait(folder: &Path, appid: u32, local: Option<&Path>) -> Option<Pat
         }
     }
 }
-/// What the files a sync reads look like now: sizes and times of the
-/// library lists, manifests, play history, app cache and artwork folders. Each read a step
-/// would repeat is skipped when its input did not change since the last one: the check asks
-/// every 30 seconds, and Steam changes these files only when something was installed, removed
-/// or signed in.
+/// What the files a sync reads look like now, so a step repeats only when its input
+/// changed: the settings, the library stamp ([`steam::library_stamp`]: manifest names,
+/// each library's `common` folder time, the collections and the shortcuts), the library
+/// list and the app cache. A manifest's content is not stamped: a download rewrites it
+/// constantly, and reading it every few seconds started a full sync every 30 seconds
+/// for the whole download. An install, removal, shortcut edit or collection edit moves
+/// the stamp; play history and artwork contents are picked up by the five-minute sync
+/// the watch keeps regardless.
 fn fingerprint(settings: &Settings, roots: &[PathBuf]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     format!("{settings:?}").hash(&mut hasher);
+    steam::library_stamp(roots).hash(&mut hasher);
     let mut stamp = |path: &Path| {
         path.hash(&mut hasher);
         if let Ok(metadata) = std::fs::symlink_metadata(path) {
@@ -425,152 +482,14 @@ fn fingerprint(settings: &Settings, roots: &[PathBuf]) -> u64 {
             }
         }
     };
-    let mut libraries = vec![];
     for root in roots {
         let Some(apps) = steam::steamapps(root) else {
             continue;
         };
         stamp(&apps.join("libraryfolders.vdf"));
         stamp(&root.join("appcache").join("appinfo.vdf"));
-        stamp(&root.join("appcache").join("librarycache"));
-        for user in users_of(&root.join("userdata")) {
-            let config = user.join("config");
-            stamp(&config.join("localconfig.vdf"));
-            stamp(&config.join("shortcuts.vdf"));
-            stamp(&config.join("grid"));
-        }
-        libraries.push(apps.clone());
-        libraries.extend(vdf_libraries(&apps));
-    }
-    for library in libraries {
-        for manifest in manifests_of(&library) {
-            stamp(&manifest);
-        }
     }
     hasher.finish()
-}
-/// The library paths a `libraryfolders.vdf` listed, as text, with the file's size and time it
-/// was read. The file is parsed again only when that moved, which happens when a library folder
-/// comes or goes. Only the paths are cached: whether a folder is there is checked on every call,
-/// as a drive can appear after the file was read. A read that fails is not cached.
-static VDF_LIBRARIES: LazyLock<StampCache<Vec<String>>> = LazyLock::new(Default::default);
-fn vdf_libraries(apps: &Path) -> Vec<PathBuf> {
-    let file = apps.join("libraryfolders.vdf");
-    let stamp = std::fs::metadata(&file)
-        .ok()
-        .and_then(|metadata| Some((metadata.len(), metadata.modified().ok()?)));
-    let Some(stamp) = stamp else {
-        // No file to cache by: read it, as before.
-        return std::fs::read_to_string(&file)
-            .ok()
-            .map(|text| existing_libraries(&vdf_listed(&text)))
-            .unwrap_or_default();
-    };
-    let mut read = VDF_LIBRARIES.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((last, listed)) = read.get(apps)
-        && *last == stamp
-    {
-        return existing_libraries(listed);
-    }
-    let Some(text) = std::fs::read_to_string(&file).ok() else {
-        // Unreadable now, so not cached: the next check reads it again.
-        return vec![];
-    };
-    let listed = vdf_listed(&text);
-    let libraries = existing_libraries(&listed);
-    read.insert(apps.to_owned(), (stamp, listed));
-    libraries
-}
-/// The library paths the text of `libraryfolders.vdf` lists. Old files give the path as the
-/// value itself.
-fn vdf_listed(text: &str) -> Vec<String> {
-    let folders = steam::Vdf::parse(text);
-    let folders = folders.get("libraryfolders").unwrap_or(&folders);
-    folders
-        .entries()
-        .iter()
-        .filter_map(|(_, folder)| {
-            folder
-                .get("path")
-                .or(Some(folder))
-                .and_then(steam::Vdf::text)
-        })
-        .map(str::to_owned)
-        .collect()
-}
-/// The `steamapps` folders of the listed library paths that exist now.
-fn existing_libraries(paths: &[String]) -> Vec<PathBuf> {
-    paths
-        .iter()
-        .filter_map(|path| steam::steamapps(Path::new(path)))
-        .collect()
-}
-/// The user folders a Steam root's `userdata` holds, with the folder's time they were read.
-/// The folder's time moves when a user folder comes or goes, so they are read again only then.
-/// A folder whose time cannot be read is not cached.
-static USERS: LazyLock<TimeCache<Vec<PathBuf>>> = LazyLock::new(Default::default);
-fn users_of(userdata: &Path) -> Vec<PathBuf> {
-    let Some(modified) = std::fs::metadata(userdata)
-        .ok()
-        .and_then(|m| m.modified().ok())
-    else {
-        // No folder to cache by: read it, as before.
-        return user_paths(userdata).unwrap_or_default();
-    };
-    let mut read = USERS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((last, users)) = read.get(userdata)
-        && *last == modified
-    {
-        return users.clone();
-    }
-    let Some(users) = user_paths(userdata) else {
-        // Unreadable now, so not cached: the next check reads it again.
-        return vec![];
-    };
-    read.insert(userdata.to_owned(), (modified, users.clone()));
-    users
-}
-/// The folder's user folders, `None` when they cannot be read.
-fn user_paths(userdata: &Path) -> Option<Vec<PathBuf>> {
-    let users = std::fs::read_dir(userdata).ok()?;
-    Some(users.flatten().map(|entry| entry.path()).collect())
-}
-/// The manifest names of a library folder, with the folder's time they were read. The names
-/// are read again only when that moved, which happens when a manifest appears, is renamed or
-/// goes; their sizes and times, which the fingerprint stamps itself, are unaffected. A folder
-/// whose time cannot be read is not cached.
-static MANIFESTS: LazyLock<TimeCache<Vec<PathBuf>>> = LazyLock::new(Default::default);
-fn manifests_of(library: &Path) -> Vec<PathBuf> {
-    let Some(modified) = std::fs::metadata(library)
-        .ok()
-        .and_then(|m| m.modified().ok())
-    else {
-        // No folder to cache by: read it, as before.
-        return manifest_names(library).unwrap_or_default();
-    };
-    let mut read = MANIFESTS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some((last, names)) = read.get(library)
-        && *last == modified
-    {
-        return names.clone();
-    }
-    let Some(names) = manifest_names(library) else {
-        // Unreadable now, so not cached: the next check reads it again.
-        return vec![];
-    };
-    read.insert(library.to_owned(), (modified, names.clone()));
-    names
-}
-/// The folder's `.acf` files, in name order, `None` when they cannot be read.
-fn manifest_names(library: &Path) -> Option<Vec<PathBuf>> {
-    let entries = std::fs::read_dir(library).ok()?;
-    let mut manifests: Vec<_> = entries
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("acf")))
-        .collect();
-    manifests.sort();
-    Some(manifests)
 }
 struct Watch {
     fingerprint: u64,
@@ -695,7 +614,7 @@ pub fn games(h: &Shared, appid: Option<u32>) -> Result<Value> {
         .iter()
         .filter(|g| appid.is_none_or(|id| id == g.appid))
         .map(|game| {
-            let cover = appid.and_then(|_| cover(h, game));
+            let cover = appid.and_then(|_| cover(h, game, &CoverBudget::single()));
             let path = |p: &Option<PathBuf>| p.as_ref().map(|p| p.to_string_lossy().into_owned());
             let importable = (!game.shortcut || settings.include_shortcuts)
                 && steam::importable(game, settings.include_tools);

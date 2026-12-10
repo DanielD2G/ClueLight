@@ -204,9 +204,13 @@ fn couch_menu_render_draws_cards_switches_sliders_and_markers() {
     let frame = run.frame();
     let chill = run.line("Radeon Chill");
     assert_eq!(colour(&frame, width / 2, mid(chill)), CARD);
-    assert_eq!(colour(&frame, pad_x / 2 + 4, mid(chill)), FOCUS, "marker");
+    assert_eq!(colour(&frame, pad_x / 2 + 6, mid(chill)), FOCUS, "marker");
     assert_eq!(colour(&frame, width / 2, top(chill) + 2), FOCUS, "outline");
-    assert_eq!(colour(&frame, width / 2, top(chill) + 4), CARD);
+    assert_eq!(
+        colour(&frame, width / 2, top(chill) + 8),
+        CARD,
+        "inside the 4 px outline"
+    );
     assert_eq!(
         colour(&frame, right - 28, mid(chill)),
         MUTED,

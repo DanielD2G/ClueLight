@@ -119,15 +119,23 @@ pub struct Retired {
     pub reason: &'static str,
 }
 
-/// The one-time warning for values replaced in sunshine.conf.
+/// The one-time warning for values replaced in sunshine.conf, and for
+/// removed settings it still listed (read as [`Retired`] with no current
+/// value).
 pub fn retired_warning(retired: &[Retired]) -> Option<String> {
     let changes: Vec<_> = retired
         .iter()
-        .map(|r| format!("{} {} is now {} ({})", r.key, r.value, r.current, r.reason))
+        .map(|r| {
+            if r.current.is_empty() {
+                format!("{} {} was removed ({})", r.key, r.value, r.reason)
+            } else {
+                format!("{} {} is now {} ({})", r.key, r.value, r.current, r.reason)
+            }
+        })
         .collect();
     (!changes.is_empty()).then(|| {
         format!(
-            "Saved settings for removed features were changed: {}. The configuration file now holds the new values; check them in Settings.",
+            "Saved settings for removed features were changed: {}. The configuration file now holds the new values and no longer lists the removed ones; check them in Settings.",
             changes.join("; ")
         )
     })

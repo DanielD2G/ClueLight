@@ -194,7 +194,9 @@
             ? 'The PIN ran out before the PC confirmed it.'
             : code === 'pairing-cancelled'
               ? 'The PC turned the request down.'
-              : errorText(error);
+              : code === 'pairing-sealed'
+                ? 'The PC’s encrypted pairing reply could not be opened. Try a new PIN.'
+                : errorText(error);
       console.error('Pairing failed:', error);
       await tick();
       focusFirst();
@@ -729,7 +731,7 @@
       bind:this={surface}
       tabindex="0"
       role="application"
-      aria-label="Game picture"
+      aria-label="Game picture. Keys and the mouse go to the PC while it has the focus; Ctrl+Alt+Shift+Z gives the keyboard back."
       style:cursor={pointerLocked ? 'none' : showCssCursor ? cursorCss : null}
       onfocus={() => (surfaceFocused = true)}
       onkeydown={(event) => key(event, true)}
@@ -755,6 +757,7 @@
         />
       {/if}
     </div>
+    {#if surfaceFocused}<p class="escape-hint" role="status">Ctrl+Alt+Shift+Z gives the keyboard back to this page</p>{/if}
     {#if phase === 'starting' || status}
       <PlayLaunchCurtain title={playing} {host} {picture} {status} curtain={phase === 'starting'} />
     {/if}
@@ -882,6 +885,27 @@
   }
   .player { position: fixed; inset: 0; background: var(--media-black); }
   .surface { position: absolute; inset: 0; overflow: hidden; outline: none; touch-action: none; }
+  /* The picture swallows the keyboard, so its focus ring sits inside the picture where it is seen. */
+  .surface:focus-visible { outline: none; box-shadow: inset 0 0 0 3px var(--media-focus); }
+  .escape-hint {
+    position: absolute;
+    bottom: max(3vh, env(safe-area-inset-bottom));
+    left: 50%;
+    z-index: var(--z-raised);
+    transform: translateX(-50%);
+    max-width: 90vw;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0.5em 1em;
+    border: 1px solid var(--media-line);
+    border-radius: var(--radius-pill);
+    background: var(--media-panel);
+    box-shadow: var(--media-shadow);
+    color: var(--media-ink);
+    font-size: 0.8em;
+    text-align: center;
+    pointer-events: none;
+  }
   video { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
   .remote-cursor { position: absolute; left: 0; top: 0; pointer-events: none; user-select: none; will-change: transform; }
   /* Over the picture: solid decks, never a blur. */

@@ -297,7 +297,14 @@ impl Sender {
             let _priority = butterpollo_win_graphics::capture::Priority::input();
             let mut packetizer = VideoPacketizer {
                 sequence: 0, iv_counter: 0, frame: 1,
-                packet_size: current.config.packet_size, fec_percent: 0,
+                // A tunnelled peer rides a punched path with no PMTU
+                // discovery: cap so the outer packet fits (see
+                // `video_send::mtu::tunnel_capped_packet_size`).
+                packet_size: crate::video_send::tunnel_capped_packet_size(
+                    current.config.packet_size,
+                    current.config.encryption & 2 != 0,
+                    current.launch.peer,
+                ), fec_percent: 0,
                 min_fec: current.config.min_fec,
                 key: (current.config.encryption & 2 != 0).then_some(current.launch.key),
             };

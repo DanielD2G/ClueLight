@@ -294,7 +294,8 @@ impl Swap {
     }
     /// The console put the files back while the game ran ([`Store::release`], [`release`]): the
     /// journal no longer has the swap, so dropping it must not try to finish it again.
-    pub fn released(mut self) {
+    /// `&mut self`: the caller drops the swap after releasing the locks it held.
+    pub fn released(&mut self) {
         self.finished = true;
     }
     /// What [`hand_over`] needs, taken under the app's lock and used after it.
@@ -337,13 +338,15 @@ pub fn hand_over(handle: &Handle, device: &str, name: &str) {
 
 impl Drop for Swap {
     fn drop(&mut self) {
-        flush(Some(&self.id));
+        // A released swap is finished (the console put its files back): there is
+        // nothing left to journal for it, so it must not flush.
         if self.finished {
             locked(&LIVE).remove(&self.id);
             locked(&ADOPTED).remove(&self.id);
             locked(&RELEASED).remove(&self.id);
             return;
         }
+        flush(Some(&self.id));
         // Serialize with console `release()` so a concurrent Put back now cannot
         // release the swap between our check and `store.finish()`.
         let _adopting = locked(&ADOPT);
@@ -712,9 +715,13 @@ pub fn release(h: &Shared, id: &str) -> anyhow::Result<Report> {
     if locked(&ADOPTED).remove(id) {
         locked(&RELEASED).insert(id.to_owned());
     }
-    if let Some(app) = h.current_app.lock().unwrap().as_mut() {
-        app.released_settings(id);
-    }
+    // Take the swap out under the lock, drop it after the lock goes: its drop
+    // touches the journal locks, which no caller should hold across it.
+    let swap = match h.current_app.lock().unwrap().as_mut() {
+        Some(app) => app.released_settings(id),
+        None => None,
+    };
+    drop(swap);
     log_finished("(put back from the console)", &report);
     retry_locked(h);
     Ok(report)

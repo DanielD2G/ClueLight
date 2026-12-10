@@ -242,7 +242,7 @@ pub fn resolve_launch_app(
         return Ok((role, Some(coop.app.clone()), app_id, Some(coop)));
     }
     if role == Role::Stream && app.is_none() {
-        bail!(APPLICATION_NOT_FOUND);
+        return Err(LaunchFailure(404, APPLICATION_NOT_FOUND).into());
     }
     let app_id = app.as_ref().map_or(app_id, |a| a.id());
     Ok((role, app, app_id, None))
@@ -723,7 +723,11 @@ pub(super) fn prepare_launch_app(
             );
         }
         return timed("app start", || {
-            crate::process::launch(h, app.context("application not found")?, &process_args)
+            crate::process::launch(
+                h,
+                app.ok_or_else(|| anyhow::Error::new(LaunchFailure(404, APPLICATION_NOT_FOUND)))?,
+                &process_args,
+            )
         })
         .map(Some);
     }

@@ -298,9 +298,12 @@ fn a_failed_app_lookup_keeps_its_own_status_and_only_an_unknown_app_is_a_404() {
             .map(|failure| failure.0)
     };
     assert_eq!(
-        status(launch_app_error(anyhow::anyhow!(APPLICATION_NOT_FOUND))),
+        status(launch_app_error(LaunchFailure(404, APPLICATION_NOT_FOUND).into())),
         Some(404)
     );
+    // The words alone never become a 404: only the typed failure carries the status.
+    let words = launch_app_error(anyhow::anyhow!(APPLICATION_NOT_FOUND));
+    assert!(words.downcast_ref::<LaunchFailure>().is_none(), "{words}");
     assert_eq!(
         status(launch_app_error(LaunchFailure(503, "busy").into())),
         Some(503)

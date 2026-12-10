@@ -235,6 +235,7 @@ impl Encoder {
         self.rate_control.update(
             self.codec,
             bitrate,
+            Instant::now(),
             &self.warnings,
             |name| {
                 // SAFETY: Self retains the component/runtime and its borrowed
@@ -395,7 +396,7 @@ impl Encoder {
         // texture the submission kept, which no later conversion has reused.
         unsafe {
             let v = &*(*surface.0).pVtbl;
-            check((v.SetCrop.unwrap())(
+            check((slot(v.SetCrop, "surface SetCrop")?)(
                 surface.0,
                 0,
                 0,
@@ -403,8 +404,8 @@ impl Encoder {
                 self.config.coded_size().1 as i32,
             ))
             .context("AMF native surface crop")?;
-            (v.SetPts.unwrap())(surface.0, cut.pts);
-            (v.SetDuration.unwrap())(
+            (slot(v.SetPts, "surface SetPts")?)(surface.0, cut.pts);
+            (slot(v.SetDuration, "surface SetDuration")?)(
                 surface.0,
                 10_000_000_000 / i64::from(self.config.fps_millihz()),
             );
@@ -659,7 +660,6 @@ impl Encoder {
                 let polled = self.poll_now();
                 self.preparing = false;
                 let polled = polled?;
-                let nothing = polled.is_empty();
                 output.extend(polled);
                 if Instant::now() >= deadline {
                     let elapsed = wait_started.elapsed();
@@ -674,20 +674,25 @@ impl Encoder {
                     );
                     bail!("AMF GPU input queue failed to drain");
                 }
+                // Every branch waits briefly instead of re-polling at once:
+                // a progress-making poll used to yield and immediately ask
+                // again, spinning while the GPU was saturated. The wait is
+                // the remaining query timeout, bounded by the drain deadline
+                // and ending early on the output thread's ready event.
+                let remaining = deadline.saturating_duration_since(Instant::now());
                 match &self.output_thread {
                     // A query that blocked used to pace this loop.
-                    Some(thread) if nothing => thread.wait(QUERY_TIMEOUT),
+                    Some(thread) => thread.wait(remaining.min(QUERY_TIMEOUT)),
                     // As in `wait_capacity`: a driver that ignores QueryTimeout
                     // would otherwise spin a core while the GPU is saturated.
-                    None if nothing => {
+                    None => {
                         let pause = QUERY_TIMEOUT
                             .saturating_sub(queried.elapsed())
-                            .min(deadline.saturating_duration_since(Instant::now()));
+                            .min(remaining);
                         if !pause.is_zero() {
                             std::thread::sleep(pause);
                         }
                     }
-                    _ => std::thread::yield_now(),
                 }
             }
             // Compute keeps the capture until conversion completes; graphics

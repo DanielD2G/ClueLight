@@ -132,9 +132,9 @@ pub fn microsoft(
         .filter(|program| program.family.is_empty() || program.family.eq_ignore_ascii_case("PC"))
         .collect();
     // A console-only title, or a config that lists no program.
-    let Some(program) = programs.first() else {
+    if programs.is_empty() {
         return Ok(None);
-    };
+    }
     let name = shown_name(config.visuals.as_ref().map_or("", |v| &v.name))
         .or_else(|| package.and_then(|p| shown_name(p.display_name)))
         .unwrap_or(&id)
@@ -154,13 +154,15 @@ pub fn microsoft(
         }
         None => None,
     };
-    let launch = package
-        .zip(apps)
-        .map(|(package, apps)| -> Result<Launch> {
-            // The config's Id is the manifest's application Id; the program's file name is
-            // the second way to find it, and the package's one GameLaunchHelper.exe
-            // application the third: an Xbox PC game starts through it, and it starts the
-            // program.
+    let launch = package.zip(apps).map(|(package, apps)| -> Result<Launch> {
+        // Each PC program in turn: the config's Id is the manifest's application Id; the
+        // program's file name is the second way to find it, and the package's one
+        // GameLaunchHelper.exe application the third: an Xbox PC game starts through it,
+        // and it starts the program. A config's first program need not be the game's
+        // (a launcher or helper listed first resolves to nothing), so the first program
+        // that resolves to a manifest application wins, and only when none does is
+        // there nothing to start.
+        let resolve = |program: &MicrosoftExecutable| -> Result<Launch> {
             let app = apps
                 .iter()
                 .find(|app| !program.id.is_empty() && app.id == program.id)
@@ -185,8 +187,25 @@ pub fn microsoft(
             Ok(Launch::Uri {
                 uri: format!("shell:AppsFolder\\{}", aumid(package.family, &app.id)?),
             })
+        };
+        let mut failure = None;
+        for program in &programs {
+            match resolve(program) {
+                Ok(launch) => return Ok(launch),
+                Err(error) => failure = Some(error),
+            }
+        }
+        Err(failure.unwrap()).with_context(|| {
+            format!(
+                "None of the package's applications starts any of: {}.",
+                programs
+                    .iter()
+                    .map(|program| program.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
         })
-        .transpose()?;
+    })?;
     let mut game = Game::new(Source::Microsoft, id, name, folder, launch);
     if package.is_none() {
         game.unavailable_reason = Some(

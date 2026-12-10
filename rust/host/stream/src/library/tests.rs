@@ -431,6 +431,144 @@ fn imports_persist_without_replacing_document_metadata_or_existing_customization
 }
 
 #[test]
+fn the_cover_sweep_removes_only_unreferenced_own_covers_past_the_grace() {
+    let directory =
+        std::env::temp_dir().join(format!("rubylight-sweep-{}", uuid::Uuid::new_v4()));
+    let covers = directory.join("covers");
+    std::fs::create_dir_all(&covers).unwrap();
+    for name in [
+        "sgdb_dead.png",
+        "sgdb_live.png",
+        "sgdb_live.failed",
+        "launcher_live.png.meta",
+        "steam_570.png",
+        "playnite_gone.png",
+        "mine.png",
+        "notes.txt",
+    ] {
+        std::fs::write(covers.join(name), b"cover").unwrap();
+    }
+    std::fs::create_dir(covers.join("sgdb_dir.png")).unwrap();
+    let apps = vec![
+        json!({"uuid": "live", "image-path": "C:/profile/covers/sgdb_live.png",
+               "steam-id": "570"}),
+        json!({"uuid": "other", "image-path": "D:/mine.png"}),
+    ];
+    let referenced = referenced_cover_cores(&apps);
+    // Within the grace nothing goes, however unreferenced.
+    assert_eq!(
+        sweep_cover_files(&covers, &referenced, false, Duration::from_secs(3600)),
+        0
+    );
+    // Past it: only our own prefixes, non-referenced, regular files.
+    assert_eq!(
+        sweep_cover_files(&covers, &referenced, false, Duration::ZERO),
+        2,
+        "sgdb_dead and playnite_gone go; the live app's steam, sgdb and launcher covers stay"
+    );
+    for kept in ["sgdb_live.png", "sgdb_live.failed", "launcher_live.png.meta", "mine.png"] {
+        assert!(covers.join(kept).is_file(), "{kept} stays");
+    }
+    assert!(!covers.join("sgdb_dead.png").exists());
+    assert!(!covers.join("playnite_gone.png").exists());
+    assert!(covers.join("steam_570.png").is_file(), "referenced by steam-id");
+    assert!(covers.join("sgdb_dir.png").is_dir(), "a directory is never swept");
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_deleted_apps_covers_go_with_it_and_a_shared_cover_stays() {
+    let f = Fixture::new();
+    let covers = f.host.directory.join("covers");
+    std::fs::create_dir_all(&covers).unwrap();
+    for name in ["sgdb_dead.png", "launcher_dead.png", "sgdb_live.png", "mine.png"] {
+        std::fs::write(covers.join(name), b"cover").unwrap();
+    }
+    crate::steam::update_apps(&f.host, |apps| {
+        apps.push(json!({"name": "Live", "uuid": "live", "image-path": covers.join("sgdb_live.png").to_string_lossy()}));
+        true
+    })
+    .unwrap();
+    let removed = cleanup_deleted_covers(
+        &f.host,
+        &[json!({"name": "Dead", "uuid": "dead", "image-path": covers.join("sgdb_dead.png").to_string_lossy()})],
+    );
+    assert_eq!(removed, 2, "sgdb_dead and launcher_dead");
+    assert!(!covers.join("sgdb_dead.png").exists());
+    assert!(!covers.join("launcher_dead.png").exists());
+    assert!(covers.join("sgdb_live.png").is_file());
+    assert!(covers.join("mine.png").is_file(), "not an own prefix: untouched");
+}
+
+/// A tiny uncompressed BMP, as the image conversion reads.
+fn tiny_bmp() -> Vec<u8> {
+    let mut bmp = vec![0u8; 54 + 4 * 4 * 3];
+    bmp[..2].copy_from_slice(b"BM");
+    bmp[2..6].copy_from_slice(&(bmp.len() as u32).to_le_bytes());
+    bmp[10..14].copy_from_slice(&54u32.to_le_bytes());
+    bmp[14..18].copy_from_slice(&40u32.to_le_bytes());
+    bmp[18..22].copy_from_slice(&4i32.to_le_bytes());
+    bmp[22..26].copy_from_slice(&4i32.to_le_bytes());
+    bmp[26..28].copy_from_slice(&1u16.to_le_bytes());
+    bmp[28..30].copy_from_slice(&24u16.to_le_bytes());
+    bmp
+}
+
+#[test]
+fn a_launcher_cover_is_reconverted_when_its_source_changes() {
+    let f = Fixture::new();
+    let directory =
+        std::env::temp_dir().join(format!("rubylight-launcher-stamp-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("boxart.bmp");
+    std::fs::write(&source, tiny_bmp()).unwrap();
+    let mut game = library::ubisoft("13504", Path::new("F:/Games/Mirage"), "Mirage").unwrap();
+    game.cover = Some(source.clone());
+    let covers = f.host.directory.join("covers");
+    std::fs::create_dir_all(&covers).unwrap();
+    let destination = covers.join(format!("launcher_{}.png", game.uuid()));
+    std::fs::write(&destination, b"converted earlier").unwrap();
+    let meta = covers.join(format!("launcher_{}.png.meta", game.uuid()));
+    std::fs::write(
+        &meta,
+        launcher_source_stamp(&source, true).unwrap(),
+    )
+    .unwrap();
+    let budget = || crate::steam::CoverBudget::new(2, Duration::from_secs(60));
+    // Same source stamp: the converted cover stands, untouched.
+    launcher_cover(&f.host, &mut game, &budget());
+    assert_eq!(game.cover.as_deref(), Some(destination.as_path()));
+    assert_eq!(std::fs::read(&destination).unwrap(), b"converted earlier");
+    // The source changed size: converted again (this one is no image, so the
+    // conversion fails and no cover is offered rather than the stale one).
+    std::fs::write(&source, b"not an image, and a different size").unwrap();
+    let mut game = library::ubisoft("13504", Path::new("F:/Games/Mirage"), "Mirage").unwrap();
+    game.cover = Some(source.clone());
+    launcher_cover(&f.host, &mut game, &budget());
+    assert_eq!(game.cover, None);
+    assert_eq!(std::fs::read(&destination).unwrap(), b"converted earlier");
+    std::fs::remove_dir_all(&directory).unwrap();
+}
+
+#[test]
+fn a_downloaded_launcher_cover_is_deleted_once_converted() {
+    let f = Fixture::new();
+    let mut game = library::ubisoft("13504", Path::new("F:/Games/Mirage"), "Mirage").unwrap();
+    game.cover_url = Some("https://cdn1.epicgames.com/tall.jpg".into());
+    let covers = f.host.directory.join("covers");
+    std::fs::create_dir_all(&covers).unwrap();
+    let download = covers.join(format!("launcher_{}.download", game.uuid()));
+    std::fs::write(&download, tiny_bmp()).unwrap();
+    let budget = crate::steam::CoverBudget::new(0, Duration::from_secs(60));
+    launcher_cover(&f.host, &mut game, &budget);
+    let destination = covers.join(format!("launcher_{}.png", game.uuid()));
+    assert_eq!(game.cover.as_deref(), Some(destination.as_path()));
+    assert!(std::fs::read(&destination).unwrap().starts_with(b"\x89PNG"));
+    assert!(!download.exists(), "the downloaded source is deleted after conversion");
+    assert!(covers.join(format!("launcher_{}.png.meta", game.uuid())).is_file());
+}
+
+#[test]
 fn rom_profile_games_sync_remove_dismiss_and_restore_end_to_end() {
     let f = Fixture::new();
     let profile = library::RomProfile {
@@ -516,4 +654,6 @@ fn rom_profile_games_sync_remove_dismiss_and_restore_end_to_end() {
             .removed,
         1
     );
+}
+;
 }

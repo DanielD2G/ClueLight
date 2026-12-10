@@ -1208,6 +1208,29 @@ pub(crate) fn sync_slots_with_live(h: &Shared, live_streams: &[Arc<Session>]) {
     h.party_audio.sync_from_live_streams(h, live_streams);
 }
 
+/// The launch opt-in gate for an incoming `0x554C` command: DESCRIBE offers
+/// `0x554C` only to a `Role::Stream` launch that asked with `rlPartyAudio=1`
+/// (`crate::extensions::party_audio_stream`, the same test
+/// [`PeerPartyAudio::from_launch`] caches), so a peer whose launch never opted
+/// in is ignored here too, however it speaks. `None` for such a peer and for a
+/// payload that is not a valid command.
+fn accepted_command(s: &Session, payload: &[u8]) -> Option<PartyAudioCommand> {
+    if PeerPartyAudio::from_launch(&s.launch) == PeerPartyAudio::Ignored {
+        tracing::debug!(
+            client = %s.launch.client.name,
+            "ignoring 0x554C party audio from a peer that did not opt in at launch"
+        );
+        return None;
+    }
+    match PartyAudioMessage::decode(payload) {
+        Some(PartyAudioMessage::Command(cmd)) => Some(cmd),
+        _ => {
+            tracing::debug!(len = payload.len(), "invalid 0x554C party audio command");
+            None
+        }
+    }
+}
+
 /// Called from `stream/control/extensions.rs` on incoming `0x554C` frames.
 pub(super) fn handle_control(
     h: &Shared,
@@ -1224,8 +1247,7 @@ pub(super) fn handle_control(
     if s.launch.role != Role::Stream {
         return;
     }
-    let Some(PartyAudioMessage::Command(cmd)) = PartyAudioMessage::decode(payload) else {
-        tracing::debug!(len = payload.len(), "invalid 0x554C party audio command");
+    let Some(cmd) = accepted_command(s, payload) else {
         return;
     };
     let (slot_id, _) = h.party_audio.register_stream(s);
@@ -1952,6 +1974,35 @@ mod tests {
             );
         }
         Session::new(launch, Negotiated::default())
+    }
+
+    /// Speaking on `0x554C` without the launch opt-in DESCRIBE gated
+    /// (`rlPartyAudio=1` on a Stream launch) is ignored before registration,
+    /// however valid the command; an opted-in stream's command is accepted.
+    #[test]
+    fn speaking_without_opt_in_is_ignored() {
+        let f = Fixture::new();
+        let cmd = PartyAudioCommand {
+            opcode: Opcode::SetOwnMix,
+            flags: 0,
+            revision: 0,
+            game_gain_q15: pct_to_gain_q15(80, 100),
+            voice_gain_q15: UNITY_GAIN_Q15,
+            duck_depth_q15: DUCK_OFF_Q15,
+            target_pan_q15: 0,
+            target_slot_id: 0,
+        };
+        let wire = PartyAudioMessage::Command(cmd).encode().unwrap();
+
+        let stock = Session::new(f.launch(f.client(0), Role::Stream), Negotiated::default());
+        assert_eq!(
+            PeerPartyAudio::from_launch(&stock.launch),
+            PeerPartyAudio::Ignored
+        );
+        assert_eq!(accepted_command(&stock, &wire), None);
+
+        let opted_in = opted_in_session(&f, "peer-speaking", false);
+        assert_eq!(accepted_command(&opted_in, &wire), Some(cmd));
     }
 
     #[test]

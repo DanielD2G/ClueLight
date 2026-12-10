@@ -27,7 +27,7 @@ fn streaming(permission: Permission) -> (Guests, String, String) {
 }
 
 fn join(guests: &Guests, peer: IpAddr, token: &str, now: Instant) -> Result<Admission, JoinError> {
-    guests.join_at(peer, token, "Sam", now, unix_now())
+    guests.join_at(peer, token, "Sam", now, unix_now(), 0)
 }
 
 #[test]
@@ -60,7 +60,7 @@ fn an_expired_link_opens_nothing() {
     let later = unix_now() + MIN_LIFETIME.as_secs() + 1;
     assert_eq!(
         guests
-            .join_at(v4(9), &token, "Sam", Instant::now(), later)
+            .join_at(v4(9), &token, "Sam", Instant::now(), later, 0)
             .err(),
         Some(JoinError::InvalidLink)
     );
@@ -207,6 +207,70 @@ fn a_kicked_guest_is_told_to_leave_and_its_seat_frees_when_it_has() {
     assert_eq!(guests.status().guests.len(), 1);
     // Its link still works.
     assert_eq!(join(&guests, v4(9), &token, now).unwrap().slot, kicked.slot);
+}
+
+#[test]
+fn the_same_device_rejoining_with_the_same_link_replaces_its_ghost_seat() {
+    let (guests, _, token) = streaming(Permission::View);
+    let now = Instant::now();
+    let mut first = join(&guests, v4(9), &token, now).unwrap();
+    let same_slot = first.slot;
+    // A second seat for the same device and link replaces the first instead of adding one:
+    // the ghost connection is told to leave, and the slot comes back at once.
+    let mut rejoined = join(&guests, v4(9), &token, now).unwrap();
+    assert_eq!(rejoined.slot, same_slot);
+    assert_eq!(first.leave.try_recv().ok(), Some(Leave::Replaced));
+    assert!(rejoined.leave.try_recv().is_err());
+    assert_eq!(guests.status().guests.len(), 1);
+    // Another device using the same link is a different guest and keeps its own seat.
+    let other = join(&guests, v4(10), &token, now).unwrap();
+    assert_ne!(other.slot, same_slot);
+    assert_eq!(guests.status().guests.len(), 2);
+    assert!(rejoined.leave.try_recv().is_err());
+}
+
+#[test]
+fn admission_refuses_a_guest_the_estimated_uplink_cannot_carry() {
+    let (guests, _, token) = streaming(Permission::View);
+    let now = Instant::now();
+    // The test owner encodes at 20 Mbps: an owner copy plus one guest is 40 Mbps.
+    let join_uplink = |peer: IpAddr, uplink: u64| {
+        guests.join_at(peer, &token, "Sam", now, unix_now(), uplink)
+    };
+    assert!(join_uplink(v4(9), 100_000).is_ok(), "100 Mbps carries two copies");
+    // Owner + existing guest + this one would be 60 Mbps over a 50 Mbps estimate.
+    assert_eq!(
+        join_uplink(v4(10), 50_000).err(),
+        Some(JoinError::OverBudget)
+    );
+    assert_eq!(guests.status().guests.len(), 1, "the refused guest took no seat");
+    // An unknown estimate never refuses.
+    assert!(join_uplink(v4(10), 0).is_ok());
+    assert_eq!(guests.min_guest_uplink(), Some(100_000));
+}
+
+#[test]
+fn guest_bwe_notes_feed_a_shared_minimum_that_forgets_departed_guests() {
+    let (guests, _, token) = streaming(Permission::Controller);
+    let now = Instant::now();
+    let fast = join(&guests, v4(9), &token, now).unwrap();
+    let slow = join(&guests, v4(10), &token, now).unwrap();
+    assert_eq!(guests.min_guest_bwe(), None);
+    assert_eq!(guests.note_guest_bwe(fast.id, 18_000), Some(18_000));
+    assert_eq!(guests.note_guest_bwe(slow.id, 4_000), Some(4_000));
+    assert_eq!(guests.min_guest_bwe(), Some(4_000));
+    guests.left(slow.id);
+    assert_eq!(guests.min_guest_bwe(), Some(18_000));
+    // A note for a guest that has gone changes nothing.
+    assert_eq!(guests.note_guest_bwe(slow.id, 500), Some(18_000));
+}
+
+#[test]
+fn the_status_names_the_stream_codec_while_it_streams() {
+    let (guests, _, _token) = streaming(Permission::View);
+    assert_eq!(guests.status().codec.as_deref(), Some("h264"));
+    guests.owner_ended(guests.inner.lock().unwrap().generation);
+    assert_eq!(guests.status().codec, None);
 }
 
 #[test]

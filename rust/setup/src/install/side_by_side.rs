@@ -455,10 +455,10 @@ pub(crate) fn streaming(profile: &Path) -> bool {
 }
 /// Refuse to stop a host that reports a stream, a queued launch or a running
 /// app, unless the user chose to end them (`end_streams`). A host that cannot
-/// say is stopped as before: none is running (Windows refuses a closed
-/// loopback port only after about two seconds), it is Vibepollo, Apollo or
-/// Sunshine, or it was asked on a LAN bind_address, where a Rust host leaves
-/// its counts blank.
+/// say is stopped as before only when it does not identify as a Rust host:
+/// none is running (Windows refuses a closed loopback port only after about
+/// two seconds), or it is Vibepollo, Apollo or Sunshine. A Rust host whose
+/// counts are blank (a LAN bind_address) may be streaming and is refused.
 pub(crate) fn ensure_idle(address: SocketAddr, end_streams: bool) -> Result<()> {
     match serverinfo(address) {
         Ok(response) => match check_idle(&response) {
@@ -492,6 +492,26 @@ pub(super) fn serverinfo(address: SocketAddr) -> std::io::Result<String> {
     Ok(String::from_utf8_lossy(&response).into_owned())
 }
 
+/// Whether a serverinfo answer identifies a Rust host (as opposed to a
+/// Vibepollo, Apollo or Sunshine host, which cannot report stream counts).
+pub(crate) fn is_rust_host(response: &str) -> bool {
+    response.contains("<RustHostVersion>")
+}
+/// The version a Rust host reports in serverinfo, if it reports one.
+pub(crate) fn rust_host_version_in(response: &str) -> Option<String> {
+    response
+        .split_once("<RustHostVersion>")
+        .and_then(|(_, version)| version.split_once("</RustHostVersion>"))
+        .map(|(version, _)| version.trim().to_owned())
+        .filter(|version| !version.is_empty())
+}
+/// The running host's reported version at `profile`'s address, if it answers
+/// as a Rust host.
+pub(crate) fn rust_host_version(profile: &Path) -> Option<String> {
+    serverinfo(probe(profile))
+        .ok()
+        .and_then(|response| rust_host_version_in(&response))
+}
 pub(super) const IDLE_FIELDS: [&str; 3] = [
     "RustHostSessionCount",
     "RustHostPendingSessionCount",
@@ -510,6 +530,20 @@ pub(super) fn check_idle(response: &str) -> Result<()> {
                 "Disconnect all streams and close games started from Moonlight before installing, then run setup again. Nothing has been changed."
             );
         }
+    }
+    // A Rust host asked on a LAN bind_address blanks its counts, so a
+    // present answer with missing counts may still be streaming: treat it
+    // as busy, as `ensure_idle_positive` does for a repair. Only a
+    // non-Rust answer (no RustHostVersion) or no answer at all stays
+    // permissive, as before.
+    if is_rust_host(response)
+        && IDLE_FIELDS
+            .iter()
+            .any(|field| host_count(response, field).is_none())
+    {
+        bail!(
+            "Disconnect all streams and close games started from Moonlight before installing, then run setup again. Nothing has been changed."
+        );
     }
     Ok(())
 }

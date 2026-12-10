@@ -32,6 +32,76 @@ export function buttonMessage(button: number, down: boolean): InputMessage | nul
   return Number.isInteger(button) && button >= 0 && button <= 4 ? { v: 1, type: 'mouse-button', button, down } : null;
 }
 
+/**
+ * Buffered `input` bytes past which motion waits for the channel to drain. The host's input
+ * channel is ordered and reliable, so every pointermove used to queue behind every earlier
+ * one: under load the pointer fell seconds behind the hand. Motion is now coalesced to the
+ * latest sample per frame and held while more than this much is buffered; keys and buttons
+ * always go at once (and flush the pending motion first, preserving their order).
+ */
+export const MAX_BUFFERED_AMOUNT = 128 * 1024;
+
+/** Motion a coalescer may hold back: relative deltas and absolute positions. */
+export function isMotion(message: InputMessage): boolean {
+  return message.type === 'mouse-move' || message.type === 'mouse-position';
+}
+
+const nextFrame = (callback: () => void): unknown =>
+  typeof requestAnimationFrame === 'function' ? requestAnimationFrame(() => callback()) : setTimeout(callback, 16);
+
+/**
+ * Latest-only motion sender: one motion message per animation frame, and none while the
+ * channel's buffered amount is past [`MAX_BUFFERED_AMOUNT`] (the latest is kept, not lost,
+ * and goes when the channel drains). Non-motion messages flush the pending motion first so
+ * a button press is never preceded by a move sampled after it.
+ */
+export class MoveQueue {
+  private pending: InputMessage | null = null;
+  private scheduled = false;
+
+  constructor(
+    private emit: (message: InputMessage) => void,
+    private buffered: () => number,
+    private frame: (callback: () => void) => unknown = nextFrame,
+  ) {}
+
+  push(message: InputMessage) {
+    if (!isMotion(message)) {
+      this.flush();
+      this.emit(message);
+      return;
+    }
+    this.pending = message;
+    this.schedule();
+  }
+
+  flush() {
+    const message = this.pending;
+    if (!message) return;
+    if (this.buffered() > MAX_BUFFERED_AMOUNT) {
+      this.schedule();
+      return;
+    }
+    this.pending = null;
+    this.emit(message);
+  }
+
+  /** Forgets the pending motion (the channel is closing or was replaced). */
+  clear() {
+    this.pending = null;
+    this.scheduled = false;
+  }
+
+  private schedule() {
+    if (this.scheduled) return;
+    this.scheduled = true;
+    this.frame(() => {
+      this.scheduled = false;
+      this.flush();
+    });
+  }
+}
+
 /** Relative mouse delta while pointer-locked; drops zero and non-finite values. */
 export function moveMessage(dx: number, dy: number): InputMessage | null {
   if (!Number.isFinite(dx) || !Number.isFinite(dy) || (dx === 0 && dy === 0)) return null;

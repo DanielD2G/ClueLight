@@ -645,6 +645,13 @@ impl HashEchoCache {
     }
 }
 
+/// A file offer downloading on its own thread (see [`Watch::write`]), with the
+/// item it was queued for, so the poll worker can tell a superseded offer apart.
+struct PendingFiles {
+    rx: std::sync::mpsc::Receiver<Result<(StagingGuard, Vec<PathBuf>)>>,
+    resolved: Item,
+}
+
 /// The worker's view of the clipboard.
 struct Watch<C> {
     clipboard: C,
@@ -661,6 +668,8 @@ struct Watch<C> {
     recent_hashes: HashEchoCache,
     /// Active temp-staging directory for client-copied files materialized on this PC.
     staging: Option<StagingGuard>,
+    /// A file offer still downloading on its own thread; at most one at a time.
+    pending_files: Option<PendingFiles>,
     /// Whether an item too large to send was warned about.
     warned_large: bool,
     /// Whether a copy kept back for want of the read permission was warned about.
@@ -697,6 +706,7 @@ impl<C: Clipboard> Watch<C> {
             last: None,
             recent_hashes: HashEchoCache::default(),
             staging: None,
+            pending_files: None,
             warned_large: false,
             warned_unread: false,
         }
@@ -711,8 +721,8 @@ impl<C: Clipboard> Watch<C> {
     fn write(
         &mut self,
         item: Item,
-        outbox: Option<&Outbox>,
-        wake: Option<&UdpSocket>,
+        outbox: Option<Arc<Outbox>>,
+        wake: Option<Arc<UdpSocket>>,
     ) -> Result<()> {
         let now = Instant::now();
         let resolved = match item {
@@ -776,23 +786,73 @@ impl<C: Clipboard> Watch<C> {
                 let (Some(outbox), Some(wake)) = (outbox, wake) else {
                     bail!("cannot materialize file offer without control channel");
                 };
-                let (guard, top_paths) = materialize_client_offer(
-                    &self.device_uuid,
-                    &self.session_id,
-                    offer,
-                    outbox,
-                    wake,
-                )?;
-                self.recent_hashes
-                    .record(content_hash_file_offer(offer), now);
-                self.clipboard.write_files(&top_paths)?;
-                self.staging = Some(guard);
+                if self.pending_files.is_some() {
+                    bail!("another clipboard file offer is still arriving; this one is dropped");
+                }
+                self.recent_hashes.record(content_hash_file_offer(offer), now);
+                // Materializing pulls chunk after chunk from the device, however
+                // slowly it answers: on its own thread, so text and image copies
+                // keep flowing behind it instead of queueing for hours. The poll
+                // worker applies the finished download (apply_materialized), unless
+                // a newer copy has since replaced this one.
+                let (tx, rx) = std::sync::mpsc::channel();
+                let device_uuid = self.device_uuid.clone();
+                let session_id = self.session_id.clone();
+                let offer = offer.clone();
+                let spawned = std::thread::Builder::new()
+                    .name("clipboard files".into())
+                    .spawn(move || {
+                        let result =
+                            materialize_client_offer(&device_uuid, &session_id, &offer, &outbox, &wake);
+                        let _ = tx.send(result);
+                    });
+                spawned
+                    .map_err(|e| anyhow::anyhow!("could not start the clipboard file download: {e}"))?;
+                self.pending_files = Some(PendingFiles {
+                    rx,
+                    resolved: resolved.clone(),
+                });
             }
             Item::BlobRef { .. } => unreachable!(),
         }
         self.seen = self.clipboard.sequence();
         self.last = Some(resolved);
         Ok(())
+    }
+
+    /// Applies a finished file download from its thread: the guard becomes the
+    /// staging one and the files go on the clipboard, unless a newer copy has
+    /// superseded this offer meanwhile (then the staged files are dropped).
+    fn apply_materialized(&mut self) {
+        let result = {
+            let Some(pending) = &self.pending_files else { return };
+            pending.rx.try_recv()
+        };
+        match result {
+            Ok(Ok((guard, top_paths))) => {
+                let pending = self.pending_files.take().expect("checked above");
+                if self.last.as_ref() == Some(&pending.resolved) {
+                    match self.clipboard.write_files(&top_paths) {
+                        Ok(()) => self.staging = Some(guard),
+                        Err(e) => tracing::warn!(
+                            client = %self.device_uuid,
+                            error = %format!("{e:#}"),
+                            "clipboard sync: the device's files could not be put on the clipboard"
+                        ),
+                    }
+                }
+            }
+            Ok(Err(e)) => {
+                self.pending_files = None;
+                tracing::warn!(
+                    client = %self.device_uuid,
+                    error = %format!("{e:#}"),
+                    "clipboard sync: the device's files could not be downloaded"
+                );
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.pending_files = None,
+        }
     }
 
     /// Polls the PC's clipboard for a new copy and returns 0, 1, or 2 frames (a compound
@@ -964,6 +1024,10 @@ impl<C: Clipboard> Watch<C> {
     }
 }
 
+/// How long one file offer may take to arrive before it is dropped: at a drip
+/// rate a large offer would otherwise tie its thread up for hours.
+const MAX_MATERIALIZE_AGE: Duration = Duration::from_secs(300);
+
 /// Pulls all files in an inbound client [`FileOffer`] over `KIND_FILE_CHUNK_REQ` +
 /// `POST /api/v1/file-transfer/chunk/{ticket}` into a private [`StagingGuard`] directory.
 fn materialize_client_offer(
@@ -977,6 +1041,7 @@ fn materialize_client_offer(
         bail!("invalid clipboard file offer");
     }
     let guard = StagingGuard::create(session_id, &offer.id)?;
+    let started = Instant::now();
     for (idx, entry) in offer.files.iter().enumerate() {
         let dest = guard.safe_join(&entry.path)?;
         let rel = dest
@@ -997,6 +1062,9 @@ fn materialize_client_offer(
             .open(&dest)?;
         let mut offset: u64 = 0;
         while offset < entry.size {
+            if started.elapsed() > MAX_MATERIALIZE_AGE {
+                bail!("clipboard file download is taking too long; dropped");
+            }
             let remaining = entry.size - offset;
             let req_len = remaining.min(DEFAULT_FILE_CHUNK_BYTES as u64) as usize;
             let (ticket, rx) = CLIPBOARD_BLOBS.register_chunk_ticket(device_uuid, req_len);
@@ -1071,7 +1139,7 @@ fn run<C: Clipboard>(
     let (mut write_failed, mut read_failed) = (false, false);
     loop {
         match items.take(POLL) {
-            Ok(Some(item)) => match watch.write(item, Some(&outbox), Some(&wake)) {
+            Ok(Some(item)) => match watch.write(item, Some(outbox.clone()), Some(wake.clone())) {
                 Ok(()) => write_failed = false,
                 Err(e) if !write_failed => {
                     write_failed = true;
@@ -1082,6 +1150,7 @@ fn run<C: Clipboard>(
             Ok(None) => {}
             Err(Closed) => return,
         }
+        watch.apply_materialized();
         match watch.poll_frames() {
             Ok(frames) if !frames.is_empty() => {
                 read_failed = false;

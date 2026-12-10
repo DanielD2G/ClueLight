@@ -119,6 +119,166 @@ fn keyboard_chord_in_single_batch_releases_preceding_modifiers() {
 }
 
 #[test]
+fn couch_menu_focus_moves_tick_and_game_input_does_not() {
+    let f = Fixture::new();
+    let (_s, mut peer) = followed(&f, Role::Stream);
+    let mut game = FakeGame::default();
+    let now = Instant::now();
+    // Game input while closed: no navigation, no tick.
+    let mut events = vec![pad(0x1000)];
+    let batch = apply_batch(&mut peer, Some(&mut game), &mut events, now);
+    assert!(batch.nav.is_empty() && !batch.tick);
+    // Open with the keyboard chord in one batch.
+    let key = |code: u16, modifiers: u8| Input::Keyboard {
+        key: code,
+        modifiers,
+        flags: 0,
+        down: true,
+    };
+    let mut events = vec![
+        key(0xA2, chord::MODIFIER_CTRL),
+        key(0xA4, chord::MODIFIER_CTRL | chord::MODIFIER_ALT),
+        key(chord::VK_BACK, chord::MODIFIER_CTRL | chord::MODIFIER_ALT),
+    ];
+    let batch = apply_batch(&mut peer, Some(&mut game), &mut events, now);
+    assert_eq!(batch.nav, [Nav::Opened]);
+    // An arrow key while open is a focus move: navigation and a tick ask.
+    let mut events = vec![key(0x26, 0)]; // VK_UP
+    let batch = apply_batch(
+        &mut peer,
+        Some(&mut game),
+        &mut events,
+        now + Duration::from_millis(10),
+    );
+    assert_eq!(batch.nav, [Nav::Up]);
+    assert!(batch.tick);
+    // Enter is an accept (it may arm a confirm): also a tick.
+    let mut events = vec![key(0x0D, 0)]; // VK_RETURN
+    let batch = apply_batch(
+        &mut peer,
+        Some(&mut game),
+        &mut events,
+        now + Duration::from_millis(20),
+    );
+    assert_eq!(batch.nav, [Nav::Accept]);
+    assert!(batch.tick);
+}
+
+#[test]
+fn couch_menu_preset_write_saves_the_devices_preset_and_refuses_bad_values() {
+    let f = Fixture::new();
+    let client = f.client(VIEW | LAUNCH);
+    f.host.paired.write().unwrap().clients[0]
+        .extra
+        .insert("host_control".into(), serde_json::json!(true));
+    let s = f.session(client.clone(), Role::Stream);
+    let strings = strings("en", &[]).unwrap();
+    let preset = |value: &str| {
+        Action::Change {
+            target: Target::Preset,
+            change: rubylight_native_api::radeon::Change {
+                id: "stream_preset".into(),
+                value: rubylight_native_api::radeon::Value::Choice(value.into()),
+            },
+        }
+    };
+    // An unknown preset is refused before anything is saved.
+    let failure = act(&f.host, &s, &preset("fastest"), &strings).unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::InvalidValue);
+    let saved = f.host.paired.read().unwrap().clients[0]
+        .extra
+        .get("config_overrides")
+        .cloned();
+    assert_eq!(saved, None, "nothing was saved");
+    // A known one lands in the device's own overrides, as the editor saves it.
+    act(&f.host, &s, &preset("reference"), &strings).unwrap();
+    assert_eq!(
+        f.host.paired.read().unwrap().clients[0].extra["config_overrides"],
+        serde_json::json!({"stream_preset": "reference"})
+    );
+}
+
+#[test]
+fn couch_menu_preset_and_radeon_writes_need_host_control() {
+    let f = Fixture::new();
+    let client = f.client(VIEW | LAUNCH);
+    let s = f.session(client, Role::Stream);
+    let strings = strings("en", &[]).unwrap();
+    let failure = act(
+        &f.host,
+        &s,
+        &Action::Change {
+            target: Target::Preset,
+            change: rubylight_native_api::radeon::Change {
+                id: "stream_preset".into(),
+                value: rubylight_native_api::radeon::Value::Choice("balanced".into()),
+            },
+        },
+        &strings,
+    )
+    .unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::HostControlRequired);
+    let failure = act(&f.host, &s, &Action::RestoreRadeon { gpu: 0 }, &strings).unwrap_err();
+    assert_eq!(failure.code(), ErrorCode::HostControlRequired);
+}
+
+#[test]
+fn couch_menu_radeon_page_keeps_the_driver_labels() {
+    let f = Fixture::new();
+    let client = f.client(VIEW | LAUNCH);
+    let s = f.session(client, Role::Stream);
+    let setting = |id: &str| rubylight_native_api::radeon::Setting {
+        id: id.into(),
+        group: "graphics".into(),
+        kind: rubylight_native_api::radeon::Kind::Toggle,
+        state: rubylight_native_api::radeon::ControlState::Configurable,
+        value: Some(rubylight_native_api::radeon::Value::Bool(true)),
+        range: None,
+        options: vec![],
+        unit: None,
+        restore: None,
+        reason: None,
+        message: None,
+    };
+    let view = crate::radeon_session::View {
+        state: rubylight_native_api::radeon::ControlState::Configurable,
+        reason: None,
+        message: None,
+        gpus: vec![rubylight_native_api::radeon::Gpu {
+            id: 3,
+            name: "AMD Radeon RX 7900 XT".into(),
+            driver: "radeon".into(),
+            settings: vec![setting("graphics.anti_lag"), setting("graphics.chill")],
+        }],
+        labels: [("graphics.anti_lag".into(), "Anti-Lag".into())]
+            .into_iter()
+            .collect(),
+    };
+    let page = radeon_page(&f.host, &s, &view).unwrap();
+    assert_eq!(page.gpu, 3);
+    assert_eq!(page.settings[0].label, "Anti-Lag");
+    assert_eq!(page.settings[1].label, "graphics.chill", "the id when unlabelled");
+    // No GPU listed (recovering or unsupported): no page.
+    let empty = crate::radeon_session::View {
+        gpus: vec![],
+        ..view.clone()
+    };
+    assert!(radeon_page(&f.host, &s, &empty).is_none());
+}
+
+#[test]
+fn couch_menu_text_scale_maps_the_setting_to_layout_steps() {
+    let mut config = Config::default();
+    assert_eq!(text_scale(&config), None, "unset is automatic");
+    for (value, step) in [("small", 1), ("normal", 2), ("large", 3)] {
+        config.values.insert("couch_menu_text_scale".into(), value.into());
+        assert_eq!(text_scale(&config), Some(step), "{value}");
+    }
+    config.values.insert("couch_menu_text_scale".into(), "huge".into());
+    assert_eq!(text_scale(&config), None, "an unreadable name is automatic");
+}
+
+#[test]
 fn couch_menu_off_or_input_only_makes_no_filter_and_forwards_everything() {
     let f = Fixture::new();
     f.host
@@ -248,12 +408,18 @@ fn a_second_screens_menu_disconnects_its_own_stream_not_the_first_screens() {
     let device = f.client(VIEW | LAUNCH);
     let first = f.session(device.clone(), Role::Stream);
     let second = f.session(device.clone().second_screen(), Role::Stream);
-    assert_eq!(client(&f.host, &first).unwrap().uuid, device.uuid);
+    assert_eq!(client(&f.host, &first, "").unwrap().uuid, device.uuid);
     assert_eq!(
-        client(&f.host, &second).unwrap().uuid,
+        client(&f.host, &second, "").unwrap().uuid,
         butterpollo_session::state::second_screen_uuid(&device.uuid)
     );
-    act(&f.host, &second, &Action::Disconnect).unwrap();
+    act(
+        &f.host,
+        &second,
+        &Action::Disconnect,
+        &strings("en", &[]).unwrap(),
+    )
+    .unwrap();
     assert!(second.stopping());
     assert!(!first.stopping());
 }
@@ -281,7 +447,7 @@ fn couch_menu_request_needs_an_own_session_that_can_show_it() {
 }
 
 #[test]
-fn couch_menu_off_at_stream_start_stays_off_for_the_stream() {
+fn couch_menu_config_change_applies_mid_stream_on_a_version_change() {
     let key = "couch_menu";
     let f = Fixture::new();
     let client = f.client(VIEW | LAUNCH);
@@ -296,9 +462,10 @@ fn couch_menu_off_at_stream_start_stays_off_for_the_stream() {
     set("false");
     let s = f.session(client.clone(), Role::Stream);
     let mut peer = PeerMenu::default();
-    peer.follow(&s, || crate::stream::effective_config(&f.host, &s.launch));
-    // Turned on mid-stream: no filter, chord or worker would follow
-    // an open, or the encoder would not draw it.
+    assert!(!peer.follow_at(&s, 1, || crate::stream::effective_config(
+        &f.host, &s.launch
+    )));
+    // Turned on mid-stream at the same revision: still refused, as read.
     set("true");
     assert_eq!(
         request(&f.host, &client, true).unwrap_err().code(),
@@ -306,6 +473,25 @@ fn couch_menu_off_at_stream_start_stays_off_for_the_stream() {
         "{key}"
     );
     assert!(!menu::Shared::is_open(s.couch_menu.load()), "{key}");
+    // The revision moves (a configuration save): the peer re-reads, makes
+    // its filter again and the menu opens.
+    assert!(
+        peer.follow_at(&s, 2, || crate::stream::effective_config(&f.host, &s.launch)),
+        "a filter was made"
+    );
+    assert!(request(&f.host, &client, true).unwrap());
+    // Turned off again at a new revision: the filter goes and the open
+    // menu closes with the refusal.
+    set("false");
+    assert!(!peer.follow_at(&s, 3, || crate::stream::effective_config(
+        &f.host, &s.launch
+    )));
+    assert!(!menu::Shared::is_open(s.couch_menu.load()), "{key}");
+    assert_eq!(
+        request(&f.host, &client, true).unwrap_err().code(),
+        ErrorCode::TemporarilyUnavailable,
+        "{key}"
+    );
     // Closing works with the menu off.
     assert!(!request(&f.host, &client, false).unwrap());
 }
@@ -347,6 +533,13 @@ fn couch_menu_request_refuses_an_input_only_session() {
         "{}",
         failure.message()
     );
+}
+
+#[test]
+fn couch_menu_free_text_is_transliterated_to_the_atlas() {
+    assert_eq!(ascii_name("Lock — PC…"), "Lock - PC...");
+    assert_eq!(ascii_name("Café € “x”"), "Café EUR \"x\"");
+    assert_eq!(ascii_name("naïve ▸"), "naïve ?");
 }
 
 #[test]

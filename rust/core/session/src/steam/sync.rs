@@ -380,11 +380,48 @@ pub(super) fn update(app: &mut Value, game: &Game, source: &str, cover: Option<&
         }
     }
 }
+/// The command this sync writes for `appid` on an app like `app` (a shortcut's 64-bit
+/// rungameid when the app is one), for the hand-over check in [`reconcile_checked`].
+fn expected_cmd(app: &Value, appid: u32) -> String {
+    if is_shortcut_app(app) {
+        format!(
+            "cmd /c start \"\" steam://rungameid/{}",
+            shortcut_rungameid(appid)
+        )
+    } else {
+        launch_command(appid)
+    }
+}
+/// Whether `app` was edited outside the console since this sync wrote it: its command
+/// is no longer the one the sync writes for its game, or its cover is no longer the
+/// sync's (`steam-artwork-client-path`) while still being a cover of the user's (not
+/// SteamGridDB's, which the sync may replace, and not the placeholder). Such an app is
+/// handed over ([`library::hand_over`]) instead of being rewritten or removed, as a
+/// console save hands a synced app over. An app with no command or no sync cover yet
+/// has nothing to diverge from.
+fn edited_outside(app: &Value, expected: &str) -> bool {
+    let cmd = app.get("cmd").and_then(Value::as_str).unwrap_or("");
+    if !cmd.is_empty() && cmd != expected {
+        return true;
+    }
+    let previous = app
+        .get("steam-artwork-client-path")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let image = app.get("image-path").and_then(Value::as_str).unwrap_or("");
+    !previous.is_empty()
+        && !image.is_empty()
+        && image != previous
+        && image != FALLBACK_IMAGE
+        && !crate::steamgriddb::fetched_cover(app)
+}
 /// Bring the Steam apps this sync owns ([`library::SYNCED_BY`]) in `apps` in line with
 /// `selected`. Every other app belongs to the user, whatever its marker or UUID: it is never
 /// renamed, changed or removed, no second app is added for its game, and only a missing
-/// Steam cover is filled in. Games in `dismissed` (`steam:<appid>`, deleted from the library)
-/// are not added. Returns whether anything changed.
+/// Steam cover is filled in. A synced app edited outside the console (its command or its
+/// cover no longer the sync's, [`edited_outside`]) is handed over to the user on the way
+/// and from then on left alone like one. Games in `dismissed` (`steam:<appid>`, deleted
+/// from the library) are not added. Returns whether anything changed.
 pub fn reconcile(
     apps: &mut Vec<Value>,
     selected: &[&Game],
@@ -485,12 +522,20 @@ pub fn reconcile_checked(
         seen.insert(steam_id.clone());
         let before = app.clone();
         if let Some(game) = by_id.get(&steam_id) {
-            update(
-                app,
-                game,
-                source,
-                covers.get(&game.appid).map(PathBuf::as_path),
-            );
+            if edited_outside(app, &launch_command_for(game)) {
+                // Edited outside the console: the user's now, as a console save leaves
+                // it, so this sync neither rewrites its fields nor its cover again.
+                library::hand_over(app, "steam");
+            } else {
+                update(
+                    app,
+                    game,
+                    source,
+                    covers.get(&game.appid).map(PathBuf::as_path),
+                );
+            }
+        } else if parsed.is_some_and(|id| edited_outside(app, &expected_cmd(app, id))) {
+            library::hand_over(app, "steam");
         } else {
             if let Some(id) = parsed {
                 app["uuid"] = json!(canonical_uuid(id));

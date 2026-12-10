@@ -409,9 +409,7 @@ impl Injector {
                     && !self.synthetic_tap_hold.is_zero()
                     && let Some(due) = self.deferred_key_release_due(key, Instant::now())
                 {
-                    if self.repeat.is_some_and(|(repeating, ..)| repeating == key) {
-                        self.repeat = None;
-                    }
+                    self.repeat_released(key);
                     self.deferred_key_releases
                         .push_back(DeferredKeyRelease { key, flags, due });
                     return Ok(None);
@@ -466,9 +464,7 @@ impl Injector {
                 self.keys.remove(&key);
                 self.key_flags.remove(&key);
                 self.key_pressed_at.remove(&key);
-                if self.repeat.is_some_and(|(repeating, ..)| repeating == key) {
-                    self.repeat = None;
-                }
+                self.repeat_released(key);
             }
             Text(s) => {
                 let mut units = [0u16; 2];

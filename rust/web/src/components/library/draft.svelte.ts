@@ -316,6 +316,23 @@ export class AppDraft {
       Object.values(this.cascadeInvalid).some(Boolean) ||
       Object.keys(NUMBERS).some((key) => this.numberError(key as NumberKey) !== ''),
   );
+  /** Every reason Save is off, named: the footer counts these and Review opens their panels. */
+  readonly problems = $derived.by<string[]>(() => {
+    const found: string[] = [];
+    if (this.nameMissing) found.push('Enter a name.');
+    if (this.radeonError) found.push(this.radeonError);
+    if (this.filesError) found.push(this.filesError);
+    if (this.settingsFilesError) found.push(this.settingsFilesError);
+    if (this.settingsRegistryError) found.push(this.settingsRegistryError);
+    if (this.menuError) found.push(this.menuError);
+    if (this.devicesError) found.push(this.devicesError);
+    for (const bad of Object.values(this.cascadeInvalid)) if (bad) found.push('A per-device setting is out of range.');
+    for (const key of Object.keys(NUMBERS) as NumberKey[]) {
+      const error = this.numberError(key);
+      if (error) found.push(error);
+    }
+    return found;
+  });
 
   constructor(source: App = blankApp()) {
     this.reset(source);

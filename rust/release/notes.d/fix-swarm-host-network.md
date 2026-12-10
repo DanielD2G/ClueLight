@@ -1,0 +1,6 @@
+# Host network and transport fixes
+
+- **Tunnelled video fits the path.** Streams reaching a device through an internet-play tunnel now use video packets sized so the packet, its encryption, the tunnel sealing and the outer headers fit a 1400-byte budget, instead of overflowing a standard 1500-byte path and losing whole packets; the pacer also counts the tunnel's per-packet overhead.
+- **Gigabit clients without a link hint are paced again.** The software pacer now only hands pacing to the network adapter's line-rate clock at 95% of the link speed or above, so the default 800 Mbps ceiling on a 1 GbE route no longer leaves hint-less stock clients unpaced.
+- **Steadier parallel packet work and socket sizing.** FEC and encryption worker threads now run above normal priority alongside the packetizer that waits on them, and the shared video socket's send buffer only grows to the largest pace any session needs instead of being shrunk and regrown frame by frame by competing sessions.
+- **Quieter failure handling.** Datagrams the network stack drops on the shared ping socket no longer spam warnings, the PyroWave bandwidth probe reuses one shared 32 MiB body instead of allocating it per request, and a control port taken by another program backs off with one log line instead of repeating the error every second.

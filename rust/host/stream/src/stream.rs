@@ -645,6 +645,30 @@ pub(crate) fn video_refuses_fragmentation() -> bool {
     false
 }
 
+/// Whether a control-worker error is its socket bind failing (address in use
+/// or not available): the port is taken by something that is going nowhere,
+/// so restarting at once only writes the same error line again and again.
+fn control_bind_failed(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .and_then(std::io::Error::raw_os_error)
+            .is_some_and(|code| matches!(code, 48 | 49 | 98 | 99 | 10048 | 10049))
+    })
+}
+
+/// How long the control worker waits before restarting after `consecutive`
+/// bind failures: exponential from one second, capped at a minute, so a
+/// taken port costs one log line and then patience instead of ~86k lines a
+/// day. A transient drop keeps the fast one-second restart it always had.
+fn control_restart_delay(bind_failed: bool, consecutive: u32) -> Duration {
+    if !bind_failed {
+        return Duration::from_secs(1);
+    }
+    let shift = consecutive.saturating_sub(1).min(6);
+    Duration::from_secs(1u64 << shift).min(Duration::from_secs(60))
+}
+
 impl Media {
     /// The address the host listens on: unspecified unless it was bound to one.
     pub fn bind(&self) -> IpAddr {
@@ -749,6 +773,7 @@ impl Media {
                         audio.as_raw_socket(),
                         ping_wake_receiver.as_raw_socket(),
                     ];
+                    let mut ping_throttle = crate::network::Throttle::new();
                     while !ping_host.stop.load(Ordering::Acquire)
                         && !ping_stop.load(Ordering::Acquire)
                         && ping_media.strong_count() > 0
@@ -794,9 +819,15 @@ impl Media {
                                             restart_roamed_session(&ping_host, &s);
                                         }
                                     }
-                                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                                    // Datagrams the network stack itself drops
+                                    // (oversized, reset by the peer, no route)
+                                    // lose only that ping: keep serving the
+                                    // shared thread silently.
+                                    Err(e) if butterpollo_win_io::net::datagram_lost(&e) => break,
                                     Err(e) => {
-                                        tracing::warn!(error = %e, "media ping receive failed");
+                                        if let Some(skipped) = ping_throttle.allow() {
+                                            tracing::warn!(error = %e, skipped, "media ping receive failed");
+                                        }
                                         thread::sleep(Duration::from_millis(10));
                                         break;
                                     }
@@ -813,7 +844,12 @@ impl Media {
             .spawn(move || {
                 // Input and control for every session pass through this
                 // worker: restart it rather than leave later sessions without.
+                // A bind that keeps failing backs off exponentially and logs
+                // once; a transient drop restarts at once as before.
+                let mut bind_failures = 0u32;
+                let mut bind_logged = false;
                 while !h.stop.load(Ordering::Acquire) && control_media.strong_count() > 0 {
+                    let started = Instant::now();
                     match Media::run_control(
                         &control_media,
                         h.clone(),
@@ -824,8 +860,35 @@ impl Media {
                     ) {
                         Ok(()) => break,
                         Err(e) => {
-                            tracing::error!(error = %format!("{e:#}"), "control worker stopped; restarting");
-                            thread::sleep(Duration::from_secs(1));
+                            // A worker that ran a while before failing was
+                            // healthy: its next failure starts the count fresh.
+                            if started.elapsed() >= Duration::from_secs(10) {
+                                bind_failures = 0;
+                                bind_logged = false;
+                            }
+                            let bind = control_bind_failed(&e);
+                            if bind {
+                                bind_failures = bind_failures.saturating_add(1);
+                            }
+                            let delay = control_restart_delay(bind, bind_failures);
+                            if bind && bind_logged {
+                                tracing::debug!(failures = bind_failures, delay_secs = delay.as_secs(), "control worker bind still failing; backing off");
+                            } else {
+                                tracing::error!(error = %format!("{e:#}"), restart_secs = delay.as_secs(), "control worker stopped; restarting");
+                                bind_logged = bind;
+                            }
+                            // Sleep in slices so shutdown and a dropped
+                            // `Media` are not held up by a long backoff.
+                            let deadline = Instant::now() + delay;
+                            while Instant::now() < deadline
+                                && !h.stop.load(Ordering::Acquire)
+                                && control_media.strong_count() > 0
+                            {
+                                thread::sleep(
+                                    Duration::from_millis(100)
+                                        .min(deadline.saturating_duration_since(Instant::now())),
+                                );
+                            }
                         }
                     }
                 }
@@ -1001,5 +1064,29 @@ mod roam_pacing_tests {
         restart_on_new_path(&s, &config);
         assert!(!s.automatic_pacing_enabled());
         assert!(s.keyframe_loss.lock().unwrap().enabled());
+    }
+
+    #[test]
+    fn control_restart_backs_off_only_for_persistent_bind_failures() {
+        // Transient drops keep the fast one-second restart at any count.
+        assert_eq!(control_restart_delay(false, 1), Duration::from_secs(1));
+        assert_eq!(control_restart_delay(false, 50), Duration::from_secs(1));
+        // Bind failures double to the one-minute cap.
+        let delays: Vec<_> = (1..=8)
+            .map(|n| control_restart_delay(true, n).as_secs())
+            .collect();
+        assert_eq!(delays, [1, 2, 4, 8, 16, 32, 60, 60]);
+    }
+
+    #[test]
+    fn control_bind_failure_is_recognized_through_the_anyhow_chain() {
+        for code in [10048, 10049, 98, 99] {
+            let error = anyhow::Error::from(std::io::Error::from_raw_os_error(code))
+                .context("binding the control socket");
+            assert!(control_bind_failed(&error), "{code}");
+        }
+        let refused = anyhow::Error::from(std::io::Error::from_raw_os_error(10061));
+        assert!(!control_bind_failed(&refused));
+        assert!(!control_bind_failed(&anyhow::anyhow!("worker stopped")));
     }
 }

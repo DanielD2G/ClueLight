@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Button from '../Button.svelte';
   import Field from '../Field.svelte';
   import Icon from '../Icon.svelte';
@@ -195,8 +195,65 @@
     }
   }
 
-  function discard() {
+  async function discard() {
+    const name = savedName || draft.app.name.trim() || 'this app';
+    const ok = await confirm({
+      title: `Discard changes to ${name}?`,
+      message: `Your unsaved edits to ${name} are lost. Rubylight keeps ${name} as it is saved now.`,
+      confirm: 'Discard',
+      danger: true,
+    });
+    if (!ok) return;
     draft.reset(draft.saved);
+  }
+
+  // Panels holding a problem open themselves, so a collapsed panel never hides why Save is off.
+  let behaviorOpen = $state(false);
+  let couchOpen = $state(false);
+  let displayOpen = $state(false);
+  let losslessOpen = $state(false);
+  let rtxOpen = $state(false);
+  let menuOpen = $state(false);
+  let radeonOpen = $state(false);
+  let filesOpen = $state(false);
+  let settingsFilesOpen = $state(false);
+  let devicesOpen = $state(false);
+  let formEl = $state<HTMLFormElement>();
+  const numberProblems = (...keys: Parameters<typeof draft.numberError>[]) => keys.filter((key) => draft.numberError(key) !== '').length;
+  const behaviorProblems = $derived(numberProblems('exit-timeout'));
+  const couchProblems = $derived(numberProblems('couch-menu-hold-ms', 'couch-menu-corner-hold-ms'));
+  const displayProblems = $derived(numberProblems('scale-factor'));
+  const losslessProblems = $derived(numberProblems('lossless-scaling-target-fps', 'lossless-scaling-rtss-limit', 'lossless-scaling-launch-delay'));
+  const rtxProblems = $derived(numberProblems('rtx-hdr-sdr-brightness', 'rtx-hdr-contrast', 'rtx-hdr-saturation', 'rtx-hdr-middle-gray', 'rtx-video-intensity', 'rtx-video-scale'));
+  const settingsFilesProblems = $derived((draft.settingsFilesError ? 1 : 0) + (draft.settingsRegistryError ? 1 : 0));
+  const devicesProblems = $derived((draft.devicesError ? 1 : 0) + (Object.values(draft.cascadeInvalid).some(Boolean) ? 1 : 0));
+  $effect(() => { if (behaviorProblems) behaviorOpen = true; });
+  $effect(() => { if (couchProblems) couchOpen = true; });
+  $effect(() => { if (displayProblems) displayOpen = true; });
+  $effect(() => { if (losslessProblems) losslessOpen = true; });
+  $effect(() => { if (rtxProblems) rtxOpen = true; });
+  $effect(() => { if (draft.menuError) menuOpen = true; });
+  $effect(() => { if (draft.radeonError) radeonOpen = true; });
+  $effect(() => { if (draft.filesError) filesOpen = true; });
+  $effect(() => { if (settingsFilesProblems) settingsFilesOpen = true; });
+  $effect(() => { if (devicesProblems) devicesOpen = true; });
+
+  /** Open every panel with a problem and bring the first one into view. */
+  async function reviewProblems() {
+    if (draft.menuError) menuOpen = true;
+    if (draft.radeonError) radeonOpen = true;
+    if (draft.filesError) filesOpen = true;
+    if (settingsFilesProblems) settingsFilesOpen = true;
+    if (devicesProblems) devicesOpen = true;
+    if (behaviorProblems) behaviorOpen = true;
+    if (couchProblems) couchOpen = true;
+    if (displayProblems) displayOpen = true;
+    if (losslessProblems) losslessOpen = true;
+    if (rtxProblems) rtxOpen = true;
+    await tick();
+    const target = formEl?.querySelector<HTMLElement>('.error, [aria-invalid="true"]');
+    target?.scrollIntoView({ block: 'center' });
+    formEl?.querySelector<HTMLElement>('input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"]')?.focus({ preventScroll: true });
   }
 
   /** Brings the Cover panel into view and puts the keyboard on its first control. */
@@ -258,8 +315,8 @@
   <Toggle {label} {hint} bind:checked={() => draft.flag(key), (value) => draft.setFlag(key, value)} />
 {/snippet}
 
-{#snippet foldMeta(count: number)}
-  {#if count > 0}<DisclosureMeta customized={count} />{/if}
+{#snippet foldMeta(count: number, invalid = 0)}
+  {#if count > 0 || invalid > 0}<DisclosureMeta customized={count} invalid={invalid} />{/if}
 {/snippet}
 
 <div class="editor">
@@ -318,7 +375,7 @@
   {/if}
 
 
-  <form class="sections" onsubmit={save} aria-label={isNew ? 'New app' : `Edit ${savedName}`}>
+  <form class="sections" bind:this={formEl} onsubmit={save} aria-label={isNew ? 'New app' : `Edit ${savedName}`}>
     <div class="top">
       <Panel title="General">
         <div class="fields">
@@ -397,10 +454,11 @@
 
     <Panel
       collapsible
+      bind:open={menuOpen}
       title="Stream menu commands"
       description="Commands devices can run on this PC from their stream menu and the host menu while this app runs. Each undo runs when the app closes, if its command ran."
     >
-      {#snippet facts()}{@render foldMeta(customized.menu)}{/snippet}
+      {#snippet facts()}{@render foldMeta(customized.menu, draft.menuError ? 1 : 0)}{/snippet}
       <div class="prep">
         <MenuCommands id="{uid}-menu" bind:rows={draft.menu} error={draft.menuError} />
         <p class="note">
@@ -416,8 +474,8 @@
       </div>
     </Panel>
 
-    <Panel collapsible title="Behavior" description="How the PC manages this app’s lifecycle and commands.">
-      {#snippet facts()}{@render foldMeta(customized.behavior)}{/snippet}
+    <Panel collapsible bind:open={behaviorOpen} title="Behavior" description="How the PC manages this app’s lifecycle and commands.">
+      {#snippet facts()}{@render foldMeta(customized.behavior, behaviorProblems)}{/snippet}
       <div class="toggles">
         {@render flag('elevated', 'Run as administrator', 'Grants administrator rights to this app and its detached commands.')}
         {@render flag(
@@ -475,8 +533,8 @@
       </div>
     </Panel>
 
-    <Panel collapsible title="Display">
-      {#snippet facts()}{@render foldMeta(customized.display)}{/snippet}
+    <Panel collapsible bind:open={displayOpen} title="Display">
+      {#snippet facts()}{@render foldMeta(customized.display, displayProblems)}{/snippet}
       <DisplaySettings {draft} />
     </Panel>
 
@@ -485,39 +543,39 @@
       <VideoSettings {draft} />
     </Panel>
 
-    <Panel collapsible title="Sound and couch menu" description="Night mode, headphone surround and the couch menu for this app, in place of the host's.">
-      {#snippet facts()}{@render foldMeta(customized.couch)}{/snippet}
+    <Panel collapsible bind:open={couchOpen} title="Sound and couch menu" description="Night mode, headphone surround and the couch menu for this app, in place of the host's.">
+      {#snippet facts()}{@render foldMeta(customized.couch, couchProblems)}{/snippet}
       <CouchSettings {draft} />
     </Panel>
 
-    <Panel collapsible title="Graphics driver" description="Driver settings for this game, applied when it starts and put back when the session ends.">
-      {#snippet facts()}{@render foldMeta(customized.radeon)}{/snippet}
+    <Panel collapsible bind:open={radeonOpen} title="Graphics driver" description="Driver settings for this game, applied when it starts and put back when the session ends.">
+      {#snippet facts()}{@render foldMeta(customized.radeon, draft.radeonError ? 1 : 0)}{/snippet}
       <RadeonSettings {draft} />
     </Panel>
 
-    <Panel collapsible title="Managed game files" description="Keys in the game’s own settings files, set for a stream and put back when the session ends.">
-      {#snippet facts()}{@render foldMeta(customized.files)}{/snippet}
+    <Panel collapsible bind:open={filesOpen} title="Managed game files" description="Keys in the game’s own settings files, set for a stream and put back when the session ends.">
+      {#snippet facts()}{@render foldMeta(customized.files, draft.filesError ? 1 : 0)}{/snippet}
       <GameFiles id="{uid}-files" bind:rows={draft.files} />
     </Panel>
 
-    <Panel collapsible title="Game settings per device" description="The game’s own settings files, kept for each device: a TV and a handheld each keep their resolution and quality.">
-      {#snippet facts()}{@render foldMeta(customized.settingsFiles)}{/snippet}
+    <Panel collapsible bind:open={settingsFilesOpen} title="Game settings per device" description="The game’s own settings files, kept for each device: a TV and a handheld each keep their resolution and quality.">
+      {#snippet facts()}{@render foldMeta(customized.settingsFiles, settingsFilesProblems)}{/snippet}
       <GameSettingsFiles {draft} id="{uid}-settings-files" />
     </Panel>
 
-    <Panel collapsible title="Per device" description="This game’s settings on one device: stream preset, frame limit, what to stream, driver preset and game files.">
-      {#snippet facts()}{@render foldMeta(customized.devices)}{/snippet}
+    <Panel collapsible bind:open={devicesOpen} title="Per device" description="This game’s settings on one device: stream preset, frame limit, what to stream, driver preset and game files.">
+      {#snippet facts()}{@render foldMeta(customized.devices, devicesProblems)}{/snippet}
       <DeviceOverrides {draft} />
     </Panel>
 
-    <Panel collapsible title="Lossless Scaling" description="Upscaling and frame generation by Lossless Scaling while the app runs.">
-      {#snippet facts()}{@render foldMeta(customized.lossless)}{/snippet}
+    <Panel collapsible bind:open={losslessOpen} title="Lossless Scaling" description="Upscaling and frame generation by Lossless Scaling while the app runs.">
+      {#snippet facts()}{@render foldMeta(customized.lossless, losslessProblems)}{/snippet}
       <LosslessSettings {draft} />
     </Panel>
 
     {#if session.metadata?.nvidia_enhancements?.component.nvidia_gpu || session.metadata?.nvidia_enhancements?.component.installed}
-      <Panel collapsible title="NVIDIA image enhancement" description="RTX HDR and RTX Video enhancement for this app’s streams.">
-        {#snippet facts()}{@render foldMeta(customized.rtx)}{/snippet}
+      <Panel collapsible bind:open={rtxOpen} title="NVIDIA image enhancement" description="RTX HDR and RTX Video enhancement for this app’s streams.">
+        {#snippet facts()}{@render foldMeta(customized.rtx, rtxProblems)}{/snippet}
         <RtxSettings {draft} offered={session.metadata.nvidia_enhancements} />
       </Panel>
     {/if}
@@ -559,7 +617,9 @@
       <footer class="bar" class:dirty={draft.changed}>
         <Button type="submit" variant="primary" busy={saving} disabled={!draft.changed || draft.invalid}>Save</Button>
         <Button disabled={!draft.changed || saving} onclick={discard}>Discard</Button>
-        {#if draft.changed}<span class="status muted">Unsaved changes</span>{/if}
+        {#if draft.invalid}
+          <span class="status problem" role="alert">{draft.problems.length} {draft.problems.length === 1 ? 'problem' : 'problems'} — <button type="button" class="review" onclick={reviewProblems}>Review</button></span>
+        {:else if draft.changed}<span class="status muted">Unsaved changes</span>{/if}
       </footer>
     {/if}
   </form>
@@ -673,6 +733,20 @@
   .status {
     font-size: var(--text-xs);
     margin-inline-start: var(--space-1);
+  }
+  .problem {
+    color: var(--danger);
+    font-weight: var(--weight-medium);
+  }
+  .review {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: inherit;
+    font: inherit;
+    font-weight: var(--weight-semibold);
+    text-decoration: underline;
+    cursor: pointer;
   }
   @media (max-width: 900px) {
     .top {

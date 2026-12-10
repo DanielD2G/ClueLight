@@ -298,6 +298,14 @@ struct Session {
     /// The driver refused the VBV of `cap_requested`, which is not asked for again: frames
     /// are not held to it.
     cap_refused: bool,
+    /// The last bitrate the driver refused, asked for once: asking again every
+    /// frame would reconfigure (and, without dynamic bitrate, drain and reset)
+    /// every tick. Another requested bitrate gets its own attempt.
+    bitrate_requested: Option<u32>,
+    /// When the last bitrate change was attempted at the driver; increases
+    /// inside [`butterpollo_media_policy::encoder_backlog::BITRATE_INCREASE_MIN_INTERVAL`]
+    /// of it are coalesced under 5% over the applied rate.
+    bitrate_changed_at: Option<Instant>,
     /// The host's last pace-based frame cap ([`Session::set_frame_cap_toward`]),
     /// its two-frame floor and the scaled byte cap after [`KeyframeCapScale`].
     frame_cap_target: Option<u64>,

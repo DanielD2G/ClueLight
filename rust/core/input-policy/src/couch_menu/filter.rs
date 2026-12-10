@@ -29,11 +29,17 @@ const DPAD_LEFT: u32 = 0x0004;
 const DPAD_RIGHT: u32 = 0x0008;
 const BUTTON_A: u32 = 0x1000;
 const BUTTON_B: u32 = 0x2000;
+const BUTTON_L1: u32 = 0x0100;
+const BUTTON_R1: u32 = 0x0200;
 const MOUSE_RIGHT: u8 = 3;
 const VK_BACK: u16 = 0x08;
 const VK_RETURN: u16 = 0x0d;
 const VK_ESCAPE: u16 = 0x1b;
 const VK_SPACE: u16 = 0x20;
+const VK_PRIOR: u16 = 0x21;
+const VK_NEXT: u16 = 0x22;
+const VK_END: u16 = 0x23;
+const VK_HOME: u16 = 0x24;
 const VK_LEFT: u16 = 0x25;
 const VK_UP: u16 = 0x26;
 const VK_RIGHT: u16 = 0x27;
@@ -50,6 +56,8 @@ pub struct Outcome {
     /// A chord asked to open the menu and this session refused, with the
     /// reason: log it. Reported once per filter.
     pub refused: Option<String>,
+    /// This open is the filter's first: the caller can flash its hint.
+    pub first_open: bool,
 }
 
 /// Touch contacts by Moonlight id; at most 16 are followed.
@@ -175,6 +183,8 @@ pub struct Filter {
     /// Accumulated vertical scroll toward one 120-unit menu detent.
     scroll_y: i32,
     repeat: Option<(u16, Nav, Instant)>,
+    /// Enter/Space is held: its auto-repeats are not new Accepts.
+    accept_held: bool,
     refused_reported: bool,
     /// The pads the game knows: the `active` mask of the last controller
     /// event passed on.
@@ -201,6 +211,7 @@ impl Filter {
             nav_pads: [NavPad::default(); 16],
             scroll_y: 0,
             repeat: None,
+            accept_held: false,
             refused_reported: false,
             active: 0,
         }
@@ -268,7 +279,9 @@ impl Filter {
     }
     fn opened(&mut self, out: &mut Outcome) {
         self.open = true;
+        out.first_open = self.seen_opens == 0;
         self.seen_opens = self.shared.opens();
+        self.accept_held = false;
         out.release_game = true;
         out.nav.push(Nav::Opened);
         // The game is released: nothing from before needs masking any more,
@@ -297,6 +310,7 @@ impl Filter {
         self.menu_cursor = None;
         self.scroll_y = 0;
         self.repeat = None;
+        self.accept_held = false;
     }
     fn request_open(&mut self, out: &mut Outcome) -> bool {
         match self.shared.open() {
@@ -421,6 +435,13 @@ impl Filter {
                 ..
             } => self.pad_nav(id, buttons, sticks, now, out),
             Input::Keyboard {
+                key,
+                down: false,
+                ..
+            } if matches!(key, VK_RETURN | VK_SPACE) => {
+                self.accept_held = false;
+            }
+            Input::Keyboard {
                 key, down: true, ..
             } => {
                 // A repeat of the chord's key does nothing, not Back.
@@ -435,7 +456,19 @@ impl Filter {
                     VK_DOWN => Nav::Down,
                     VK_LEFT => Nav::Left,
                     VK_RIGHT => Nav::Right,
-                    VK_RETURN | VK_SPACE => Nav::Accept,
+                    VK_PRIOR => Nav::PageUp,
+                    VK_NEXT => Nav::PageDown,
+                    VK_HOME => Nav::Home,
+                    VK_END => Nav::End,
+                    VK_RETURN | VK_SPACE => {
+                        // Auto-repeat of a held Accept is not a new press,
+                        // like the chord key's repeats.
+                        if self.accept_held {
+                            return;
+                        }
+                        self.accept_held = true;
+                        Nav::Accept
+                    }
                     VK_ESCAPE | VK_BACK => Nav::Back,
                     _ => return,
                 };
@@ -447,10 +480,15 @@ impl Filter {
                 width,
                 height,
             } => {
-                self.menu_cursor = Some((
+                let cursor = (
                     (f32::from(x) / f32::from(width.max(1))).clamp(0.0, 1.0),
                     (f32::from(y) / f32::from(height.max(1))).clamp(0.0, 1.0),
-                ));
+                );
+                self.menu_cursor = Some(cursor);
+                out.nav.push(Nav::Hover {
+                    x: cursor.0,
+                    y: cursor.1,
+                });
             }
             Input::Relative { x, y } => {
                 let (cx, cy) = self
@@ -461,6 +499,7 @@ impl Filter {
                 let nx = (cx + f32::from(x) / self.width as f32).clamp(0.0, 1.0);
                 let ny = (cy + f32::from(y) / self.height as f32).clamp(0.0, 1.0);
                 self.menu_cursor = Some((nx, ny));
+                out.nav.push(Nav::Hover { x: nx, y: ny });
             }
             Input::MouseButton {
                 button: MOUSE_LEFT,
@@ -530,6 +569,12 @@ impl Filter {
         }
         if pressed & BUTTON_B != 0 {
             out.nav.push(Nav::Back);
+        }
+        if pressed & BUTTON_L1 != 0 {
+            out.nav.push(Nav::PageUp);
+        }
+        if pressed & BUTTON_R1 != 0 {
+            out.nav.push(Nav::PageDown);
         }
         let (x, y) = (i32::from(sticks[0]), i32::from(sticks[1]));
         pad.stick = match pad.stick {

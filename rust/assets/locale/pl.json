@@ -1339,6 +1339,32 @@
       "advanced": "Zaawansowane"
     }
   },
+  "couch_menu": {
+    "title": "Menu hosta",
+    "back_to_game": "Powrót do gry",
+    "radeon": "Ustawienia Radeon",
+    "restore_radeon": "Przywróć ustawienia Radeon",
+    "back": "Wstecz",
+    "profile": "Profil: ",
+    "disconnect": "Rozłącz (gra działa dalej)",
+    "end_session": "Zakończ sesję",
+    "close_game": "Zamknij grę",
+    "run": "Uruchom",
+    "next_stream": "Obowiązuje od następnego streamu",
+    "confirm": "Naciśnij ponownie w ciągu 5 s, aby potwierdzić",
+    "working": "Praca...",
+    "failed": "Niepowodzenie: ",
+    "needs_host_control": "Wymaga kontroli hosta",
+    "on": "Wł.",
+    "off": "Wył.",
+    "hint": "Enter/A: wybór  Esc/B: wstecz",
+    "items": {
+      "audio_night_mode": "Tryb nocny",
+      "audio_headphone_surround": "Dźwięk przestrzenny w słuchawkach",
+      "encoder_focus": "Focus kodera",
+      "sleep_after_idle_minutes": "Uśpij przy bezczynności"
+    }
+},
   "support": {
     "bundle_desc": "Pakiet pomocy zawiera dzienniki i diagnostykę hosta do rozwiązywania problemów; adresy, nazwy użytkowników i urządzeń oraz tytuły gier są zastąpione znacznikami.",
     "bundle_download": "Pobierz pakiet pomocy",

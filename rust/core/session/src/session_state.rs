@@ -33,6 +33,13 @@ use rubylight_native_api::session::{SessionApp, State};
 /// loses at most this much of the session's duration, not the host's downtime.
 pub const HEARTBEAT_MS: u64 = 60_000;
 
+/// The longest grace period a snapshot reports, 30 days in milliseconds. The
+/// settings behind it (`dd_paused_virtual_display_timeout_secs`,
+/// `dd_config_revert_delay`) parse as unbounded integers, so a hand-edited
+/// profile could otherwise overflow the deadline arithmetic below; the
+/// settings schema should bound them too (follow-up).
+pub const MAX_GRACE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+
 /// What the host observes right now.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
@@ -328,7 +335,7 @@ impl Machine {
                 .then(|| {
                     self.suspended_at_ms
                         .zip(grace_ms)
-                        .map(|(at, grace)| at + grace)
+                        .map(|(at, grace)| at.saturating_add(grace.min(MAX_GRACE_MS)))
                 })
                 .flatten(),
             launcher: None,

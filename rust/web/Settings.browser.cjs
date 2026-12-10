@@ -30,7 +30,7 @@ async function fixture(t, initial = {}, metadata = {}) {
   page.on('pageerror', error => errors.push(error.message));
   page.on('console', message => { if (['error', 'warning'].includes(message.type())) errors.push(message.text()); });
   t.after(async () => {
-    assert.equal(await page.title(), 'Rubylight');
+    assert.match(await page.title(), /Rubylight$/);
     assert.equal(await page.locator('vite-error-overlay').count(), 0);
     await page.close();
     assert.deepEqual(errors, []);

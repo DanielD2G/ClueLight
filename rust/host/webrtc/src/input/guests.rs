@@ -22,6 +22,9 @@ pub(super) struct Guest {
     /// Its own keys and buttons, released when it leaves.
     pub(super) channel: InputChannel,
     pub(super) control: Option<Reply>,
+    /// When its gamepad and input channels last carried a message, for the staleness watchdog.
+    pub(super) last_gamepad_at: Option<Instant>,
+    pub(super) last_input_at: Option<Instant>,
 }
 
 impl Core {
@@ -42,6 +45,8 @@ impl Core {
                 permission,
                 channel: InputChannel::new(mode.width, mode.height),
                 control: None,
+                last_gamepad_at: None,
+                last_input_at: None,
             },
         );
     }
@@ -95,6 +100,9 @@ impl Core {
         if !outcome.accepted && outcome.actions.is_empty() {
             self.summary.gamepad_ignored += 1;
         }
+        if let Some(guest) = self.guests.get_mut(&id) {
+            guest.last_gamepad_at = Some(now);
+        }
         self.received = Some(now);
         self.actions(outcome.actions, now);
         self.received = None;
@@ -139,6 +147,7 @@ impl Core {
             self.summary.dropped += 1;
             return;
         }
+        guest.last_input_at = Some(now);
         let mask = guest.permission.input_mask();
         let events = match butterpollo_session::webrtc::input::parse(text) {
             Ok(message) => guest.channel.translate(message),

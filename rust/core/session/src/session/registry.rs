@@ -3,7 +3,7 @@
 use super::{Launch, Role, Session, Transport};
 use anyhow::{Result, bail};
 use butterpollo_media_policy::rtsp::Negotiated;
-use std::{collections::BTreeMap, net::IpAddr, sync::Arc, time::Instant};
+use std::{collections::BTreeMap, net::IpAddr, sync::Arc, time::{Duration, Instant}};
 
 pub struct Sessions<P = (), A = ()> {
     pub pending: BTreeMap<String, Launch<P, A>>,
@@ -158,6 +158,36 @@ impl<P, A> Sessions<P, A> {
         self.active.remove(&session.launch.id);
         self.teardown
             .insert(session.launch.id.clone(), Instant::now());
+    }
+    /// Forget teardowns older than `max_age` and return their session ids.
+    ///
+    /// A teardown normally leaves this map when its stream thread finishes
+    /// (`stream/video/teardown.rs`); one wedged forever would otherwise
+    /// keep [`Sessions::owns_capture`] busy and every launch of that
+    /// session answering 503 STILL_CLOSING. Reaping the entry only
+    /// forgets the marker: the wedged thread still holds its own
+    /// resources until it ends or the host restarts, and its later
+    /// removal is a no-op. The caller stops the session's app and logs.
+    pub fn reap_stuck_teardown(
+        &mut self,
+        max_age: Duration,
+        now: Instant,
+    ) -> Vec<String> {
+        let stuck: Vec<String> = self
+            .teardown
+            .iter()
+            .filter(|(_, since)| now.duration_since(**since) > max_age)
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in &stuck {
+            self.teardown.remove(id);
+            tracing::error!(
+                session = %id,
+                max_age_seconds = max_age.as_secs(),
+                "stream teardown exceeded its bound; forgetting it so later launches are not blocked forever"
+            );
+        }
+        stuck
     }
     pub fn fail_start(&mut self, session: &Session<P, A>, reason: impl Into<String>) {
         session.fail(reason);
@@ -449,6 +479,25 @@ mod tests {
         let devices = sessions.streaming_devices();
         assert!(devices.contains("owner"));
         assert!(!devices.contains("guest"));
+    }
+
+    #[test]
+    fn a_stuck_teardown_is_reaped_after_its_bound_and_a_fresh_one_is_kept() {
+        let mut sessions = Sessions::<(), ()>::default();
+        sessions.teardown.insert("stuck".into(), Instant::now());
+        sessions.teardown.insert("fresh".into(), Instant::now());
+        // Nothing older than a minute is reaped yet.
+        assert!(sessions
+            .reap_stuck_teardown(Duration::from_secs(60), Instant::now())
+            .is_empty());
+        // Backdating the stuck entry past the bound reaps only it.
+        let old = Instant::now() - Duration::from_secs(61);
+        sessions.teardown.insert("stuck".into(), old);
+        let reaped = sessions.reap_stuck_teardown(Duration::from_secs(60), Instant::now());
+        assert_eq!(reaped, ["stuck"]);
+        assert!(!sessions.teardown.contains_key("stuck"));
+        assert!(sessions.teardown.contains_key("fresh"));
+        assert!(sessions.owns_capture(), "the fresh teardown still counts");
     }
 
     #[test]

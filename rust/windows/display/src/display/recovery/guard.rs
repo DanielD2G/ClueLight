@@ -248,7 +248,11 @@ impl Guard {
                 effective_hdr,
                 pending.hdr,
                 |before, applied| {
-                    crate::display_recovery::hdr(&guard.identity, &guard.output, before, applied)
+                    crate::display_recovery::hdr(&guard.identity, &guard.output, before, applied)?;
+                    if guard.virtual_display.is_some() {
+                        crate::display_recovery::mark_virtual(&guard.identity)?;
+                    }
+                    Ok(())
                 },
                 set_hdr,
             )
@@ -584,6 +588,7 @@ fn restore_recovered(
         }
         if chosen.hdr_enabled != hdr {
             crate::display_recovery::hdr(identity, &chosen.display_name, chosen.hdr_enabled, hdr)?;
+            crate::display_recovery::mark_virtual(identity)?;
             let state = settings
                 .get_mut(identity)
                 .context("recovered display has no settings lease")?;

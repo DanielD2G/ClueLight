@@ -1339,6 +1339,32 @@
       "advanced": "Pokročilé"
     }
   },
+  "couch_menu": {
+    "title": "Nabídka hostitele",
+    "back_to_game": "Zpět do hry",
+    "radeon": "Nastavení Radeon",
+    "restore_radeon": "Obnovit nastavení Radeon",
+    "back": "Zpět",
+    "profile": "Profil: ",
+    "disconnect": "Odpojit (hra běží dál)",
+    "end_session": "Ukončit relaci",
+    "close_game": "Ukončit hru",
+    "run": "Spustit",
+    "next_stream": "Platí od dalšího streamu",
+    "confirm": "Potvrďte dalším stisknutím do 5 s",
+    "working": "Pracuje se...",
+    "failed": "Selhalo: ",
+    "needs_host_control": "Vyžaduje ovládání hostitele",
+    "on": "Zapnuto",
+    "off": "Vypnuto",
+    "hint": "Enter/A: vybrat  Esc/B: zpět",
+    "items": {
+      "audio_night_mode": "Noční režim",
+      "audio_headphone_surround": "Sluchátkový surround",
+      "encoder_focus": "Fokus kodéru",
+      "sleep_after_idle_minutes": "Spánek při nečinnosti"
+    }
+},
   "support": {
     "bundle_desc": "Balíček podpory obsahuje protokoly a diagnostiku hostitele pro řešení problémů; adresy, jména uživatelů a zařízení a názvy her jsou nahrazeny značkami.",
     "bundle_download": "Stáhnout balíček podpory",

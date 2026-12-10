@@ -9,7 +9,11 @@
 //! (an empty name for none), replaces the app's together with its settings. Its game files
 //! replace the app's entry for the same file, section and key and add the others. The block of
 //! a device that is not paired is kept and never used.
-use crate::{config_ext::ConfigExt, game_files, state::App};
+use crate::{
+    config_ext::ConfigExt,
+    game_files,
+    state::{App, Client, PairedState, device_uuid},
+};
 use anyhow::{Context, Result, bail};
 use butterpollo_config::config::{self, Config};
 use butterpollo_media_policy::{framegen, radeon_profile, stream_preset};
@@ -148,6 +152,70 @@ pub fn check_config_overrides(overrides: &Value, enforce_allowed: bool) -> Resul
     Ok(())
 }
 
+/// The paired device record's own overrides map, as the console's device editor edits it
+/// (`config_overrides` on the device, where an app's is `config-overrides`).
+const CLIENT_OVERRIDES: &str = "config_overrides";
+
+/// Set one field in `client`'s own overrides map, as a device save through the console does:
+/// the whole resulting map is validated by [`check_config_overrides`] with allowed enforcement
+/// off (as `/api/clients/update` validates a device's map) before anything is committed, so a
+/// refused map leaves `client` untouched. A `null` or empty-string value clears the field, as
+/// an editor clearing one does; clearing the last field removes the map. The value is stored
+/// under the key's current name, and an earlier name of the same key gives way, as in
+/// [`for_device`].
+pub fn set_client_config_override(client: &mut Client, key: &str, value: Value) -> Result<()> {
+    let mut map: Map<String, Value> = client
+        .extra
+        .get(CLIENT_OVERRIDES)
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let name = config::current_name(key);
+    map.retain(|other, _| config::current_name(other) != name);
+    if !value.is_null() && value.as_str() != Some("") {
+        map.insert(name.to_owned(), value);
+    }
+    check_config_overrides(&Value::Object(map.clone()), false)?;
+    if map.is_empty() {
+        client.extra.remove(CLIENT_OVERRIDES);
+    } else {
+        client.extra.insert(CLIENT_OVERRIDES.into(), Value::Object(map));
+    }
+    Ok(())
+}
+
+/// Name `preset` (ignoring case, quotes and `-` or space for `_`, as a saved preset name is
+/// read) as `client`'s stream preset, through [`set_client_config_override`]'s validation.
+/// Returns the preset's canonical id.
+pub fn set_client_stream_preset(client: &mut Client, preset: &str) -> Result<&'static str> {
+    let preset = stream_preset::find(preset)
+        .ok_or_else(|| anyhow::anyhow!("stream_preset must be lowest_latency, balanced or reference"))?;
+    set_client_config_override(
+        client,
+        stream_preset::SETTING,
+        Value::String(preset.id.clone()),
+    )?;
+    Ok(&preset.id)
+}
+
+/// Name `preset` as the stream preset of the paired device `device` (its base uuid, a second
+/// screen's uuid included) in `state`, with the same validation as a device save. The caller
+/// persists `state` (the console clones, saves, then swaps, so a failed save changes nothing
+/// anywhere). Returns the preset's canonical id.
+pub fn set_device_stream_preset(
+    state: &mut PairedState,
+    device: &str,
+    preset: &str,
+) -> Result<&'static str> {
+    let device = device_uuid(device);
+    let client = state
+        .clients
+        .iter_mut()
+        .find(|client| client.uuid == device)
+        .ok_or_else(|| anyhow::anyhow!("no paired device {device}"))?;
+    set_client_stream_preset(client, preset)
+}
+
 fn check_int_override(key: &str, raw: &str, min: i64, max: i64) -> Result<()> {
     let Some(n) = config::parse_integer(raw) else {
         bail!("{key} must be a whole number");
@@ -172,8 +240,13 @@ fn check_enum_override(key: &str, raw: &str, allowed: &[&str]) -> Result<()> {
 fn check_known_override(key: &str, raw: &str) -> Result<()> {
     let trimmed = config::unquote(raw.trim()).trim();
     match key {
-        "fec_percentage" | "pyrowave_critical_fec_percentage" => {
-            check_int_override(key, raw, 0, 100)?;
+        // The host-wide FEC share stops at 80 (see `fec_percentage`); the
+        // PyroWave critical-layer share keeps the protocol's 0-255.
+        "fec_percentage" => {
+            check_int_override(key, raw, 0, 80)?;
+        }
+        "pyrowave_critical_fec_percentage" => {
+            check_int_override(key, raw, 0, 255)?;
         }
         "max_bitrate" => check_int_override(key, raw, 0, i64::MAX)?,
         "minimum_fps_target" => check_int_override(key, raw, 0, 1000)?,
@@ -472,5 +545,58 @@ mod tests {
                 "expected invalid override to fail: {bad}"
             );
         }
+    }
+
+    fn device(extra: Value) -> Client {
+        let mut client: Client = serde_json::from_value(json!({
+            "name": "TV", "cert": "", "uuid": "tv"
+        }))
+        .unwrap();
+        if let Value::Object(extra) = extra {
+            client.extra = extra.into_iter().collect();
+        }
+        client
+    }
+
+    #[test]
+    fn setting_a_devices_preset_validates_and_stores_its_canonical_name() {
+        let mut client = device(json!({"config_overrides": {"max_bitrate": 20000}}));
+        assert_eq!(
+            set_client_stream_preset(&mut client, "Lowest-Latency").unwrap(),
+            "lowest_latency"
+        );
+        assert_eq!(
+            client.extra["config_overrides"],
+            json!({"max_bitrate": 20000, "stream_preset": "lowest_latency"})
+        );
+        // An unknown preset and a value the host refuses are refused whole: nothing changes.
+        for bad in ["fastest", "turbo"] {
+            let before = client.extra.clone();
+            assert!(set_client_stream_preset(&mut client, bad).is_err(), "{bad}");
+            assert_eq!(client.extra, before, "{bad}");
+        }
+        let before = client.extra.clone();
+        assert!(
+            set_client_config_override(&mut client, "stream_preset", json!("fastest")).is_err()
+        );
+        assert_eq!(client.extra, before);
+        // Clearing the preset the editor way keeps the rest of the map.
+        set_client_config_override(&mut client, "stream_preset", Value::Null).unwrap();
+        assert_eq!(client.extra["config_overrides"], json!({"max_bitrate": 20000}));
+        set_client_config_override(&mut client, "max_bitrate", json!("")).unwrap();
+        assert!(!client.extra.contains_key("config_overrides"));
+    }
+
+    #[test]
+    fn a_preset_on_a_device_without_overrides_creates_the_map() {
+        let mut client = device(json!({}));
+        assert_eq!(
+            set_client_stream_preset(&mut client, "reference").unwrap(),
+            "reference"
+        );
+        assert_eq!(
+            client.extra["config_overrides"],
+            json!({"stream_preset": "reference"})
+        );
     }
 }

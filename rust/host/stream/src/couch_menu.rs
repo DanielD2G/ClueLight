@@ -20,29 +20,42 @@ use butterpollo_input_policy::{
     couch_menu::{self as menu, Filter, Frame, Layout, Nav, chord::OpenWith},
     input::Input,
 };
+use butterpollo_media_policy::stream_preset;
 use butterpollo_session::{
     couch_menu_model::{
-        self, Action, Availability, Menu, Setting, Snapshot, Strings, Target, render,
+        self, Action, Availability, Menu, Setting, Snapshot, Strings, Target,
+        model::RadeonPage, render,
     },
+    native::VIEW,
     session::Role,
     session_state::Refusal,
     state::Client,
 };
 use butterpollo_win_graphics::overlay::Overlay;
 use butterpollo_win_io::input::Injector;
-use rubylight_native_api::error::ErrorCode;
+use rubylight_native_api::{
+    error::ErrorCode,
+    radeon::Value as ApiValue,
+    session::State as ApiSessionState,
+};
 use std::{
     collections::HashMap,
     sync::{
         Arc, Weak,
         atomic::Ordering,
-        mpsc::{self, RecvTimeoutError},
+        mpsc::{self, RecvTimeoutError, TrySendError},
     },
     time::{Duration, Instant},
 };
 
 /// How often an open menu redraws its status line.
 const REFRESH: Duration = Duration::from_secs(1);
+/// How long the menu may sit open without navigation before it closes
+/// itself: long enough never to surprise, short enough not to burn a
+/// stream's picture forever.
+const IDLE_CLOSE: Duration = Duration::from_secs(120);
+/// Navigation queued for the menu worker while it runs an action.
+const NAV_QUEUE: usize = 32;
 
 /// Why `role`'s session cannot show the menu, or `None` when it can.
 pub(crate) fn refusal(role: Role, size: [u32; 2]) -> Option<String> {
@@ -62,12 +75,29 @@ pub struct PeerMenu {
     /// `None` when the session cannot have the menu or it is off.
     filter: Option<Filter>,
     size: [u32; 2],
+    /// The configuration revision the filter and refusal were read at.
+    config_version: Option<u64>,
 }
 
 impl PeerMenu {
     /// Follows `s`, reading `config` only when the session is new. Returns
     /// true when it made a filter, so the caller registers its control wake.
+    /// Callers with a configuration revision use [`PeerMenu::follow_at`], so
+    /// a saved configuration is re-read mid-stream instead of at the next one.
     pub fn follow(&mut self, s: &Session, config: impl FnOnce() -> anyhow::Result<Config>) -> bool {
+        self.follow_at(s, u64::MAX, config)
+    }
+    /// Like [`PeerMenu::follow`], but re-reads `config` whenever `version`
+    /// (the host's configuration revision) differs from the one the filter
+    /// and the stored refusal were read at: turning the menu or its triggers
+    /// on or off in the console then applies to this stream, as a locale
+    /// change already does in the worker.
+    pub fn follow_at(
+        &mut self,
+        s: &Session,
+        version: u64,
+        config: impl FnOnce() -> anyhow::Result<Config>,
+    ) -> bool {
         let mode = s.stream_mode();
         let size = [mode.width, mode.height];
         if self
@@ -82,15 +112,28 @@ impl PeerMenu {
                 filter.resize(size[0], size[1]);
                 s.couch_menu.refuse(refusal(s.launch.role, size));
             }
-            return false;
+            if self.config_version == Some(version) {
+                return false;
+            }
+            self.config_version = Some(version);
+            return self.read(s, config);
         }
         *self = Self {
             shared: Some(s.couch_menu.clone()),
             size,
+            config_version: Some(version),
             ..Self::default()
         };
-        // What the stream allows is read here once; `request` and the
-        // filter follow the stored refusal, not later edits.
+        self.read(s, config)
+    }
+    /// Reads what the stream allows now and makes (or drops) the filter to
+    /// match, storing the refusal `request` follows. Returns true when it
+    /// made a filter, so the caller registers its control wake.
+    fn read(&mut self, s: &Session, config: impl FnOnce() -> anyhow::Result<Config>) -> bool {
+        let mode = s.stream_mode();
+        let size = [mode.width, mode.height];
+        self.size = size;
+        self.filter = None;
         let reason = if s.launch.role == Role::InputOnly {
             refusal(s.launch.role, size)
         } else {
@@ -99,11 +142,9 @@ impl PeerMenu {
                     tracing::warn!(error = %format!("{error:#}"), "couch menu: configuration unavailable; the menu is off for this stream");
                     Some("couch menu: the configuration did not load".into())
                 }
-                Ok(c) if !c.couch_menu() => Some(
-                    "couch menu: off for this stream (couch_menu); a change applies from the \
-                     next stream"
-                        .into(),
-                ),
+                Ok(c) if !c.couch_menu() => {
+                    Some("couch menu: off for this stream (couch_menu)".into())
+                }
                 Ok(c) => {
                     self.filter = Some(Filter::new(
                         s.couch_menu.clone(),
@@ -155,6 +196,11 @@ pub(crate) struct Batch {
     pub nav: Vec<Nav>,
     /// A chord asked for a menu this session refuses: warn.
     pub refused: Option<String>,
+    /// The menu's first open on this peer: its hint footer flashes.
+    pub first_open: bool,
+    /// A focus move or an accept (which may arm a confirm): the control
+    /// loop asks the session for one haptic tick.
+    pub tick: bool,
     /// From the injector.
     pub errors: Vec<anyhow::Error>,
 }
@@ -178,6 +224,21 @@ pub(crate) fn apply_batch(
         release_game = out.release_game;
         batch.nav = out.nav;
         batch.refused = out.refused;
+        batch.first_open = out.first_open;
+        batch.tick = batch.nav.iter().any(|nav| {
+            matches!(
+                nav,
+                Nav::Up
+                    | Nav::Down
+                    | Nav::Left
+                    | Nav::Right
+                    | Nav::Accept
+                    | Nav::PageUp
+                    | Nav::PageDown
+                    | Nav::Home
+                    | Nav::End
+            )
+        });
     }
     if let Some(game) = game {
         batch.errors = game.apply_all(events);
@@ -190,7 +251,7 @@ pub(crate) fn apply_batch(
 
 struct Worker {
     shared: Arc<menu::Shared>,
-    nav: mpsc::Sender<Nav>,
+    nav: mpsc::SyncSender<Nav>,
 }
 
 /// The menu workers of the control loop's sessions, by launch id: one per
@@ -211,10 +272,15 @@ impl Workers {
             && Arc::ptr_eq(&worker.shared, &s.couch_menu)
         {
             while let Some(&next) = nav.peek() {
-                if worker.nav.send(next).is_err() {
-                    break;
+                // A full queue drops this navigation, never blocks the
+                // control loop behind a running action.
+                match worker.nav.try_send(next) {
+                    Ok(()) => {
+                        nav.next();
+                    }
+                    Err(TrySendError::Full(_)) => return,
+                    Err(TrySendError::Disconnected(_)) => break,
                 }
-                nav.next();
             }
             if nav.peek().is_none() {
                 return;
@@ -223,7 +289,7 @@ impl Workers {
         self.0.remove(id);
         let Some(worker) = spawn(h, s) else { return };
         for next in nav {
-            let _ = worker.nav.send(next);
+            let _ = worker.nav.try_send(next);
         }
         self.0.insert(id.clone(), worker);
     }
@@ -234,7 +300,7 @@ impl Workers {
 }
 
 fn spawn(h: &Shared, s: &Arc<Session>) -> Option<Worker> {
-    let (sender, receiver) = mpsc::channel();
+    let (sender, receiver) = mpsc::sync_channel(NAV_QUEUE);
     let locale = h.config.read().unwrap().get("locale", "en").to_owned();
     let (host, session, shared) = (h.clone(), Arc::downgrade(s), s.couch_menu.clone());
     match std::thread::Builder::new()
@@ -258,16 +324,40 @@ fn spawn(h: &Shared, s: &Arc<Session>) -> Option<Worker> {
 fn strings(locale: &str, registry: &[&dyn items::Item]) -> Result<Strings, String> {
     let strings = Strings::from_lookup(|path| i18n::catalogue(locale, path))?;
     for item in registry {
+        // One bad label must not refuse the whole menu: snapshot falls
+        // back to the item's key as its label.
         let path = couch_menu_model::items::label_path(item.key());
-        let label = i18n::catalogue(locale, &path)
-            .ok_or_else(|| format!("couch menu: string {path} is missing"))?;
-        if let Some(c) = menu::font::uncovered(&label) {
-            return Err(format!(
-                "couch menu: string {path} has {c:?}, outside Latin-1"
-            ));
+        match i18n::catalogue(locale, &path) {
+            None => {
+                tracing::warn!(path, "couch menu: item label is missing; using its key");
+            }
+            Some(label) => {
+                if let Some(c) = menu::font::uncovered(&label) {
+                    tracing::warn!(path, char = ?c, "couch menu: item label outside Latin-1; using its key");
+                }
+            }
         }
     }
     Ok(strings)
+}
+
+/// Free text (a command name, the status line) as the atlas can draw it:
+/// punctuation mapped to ASCII, anything else uncovered becomes `?`
+/// rather than silently drawing as one.
+fn ascii_name(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\u{2014}' | '\u{2013}' | '\u{2022}' => out.push('-'),
+            '\u{2026}' => out.push_str("..."),
+            '\u{20ac}' => out.push_str("EUR"),
+            '\u{2018}' | '\u{2019}' | '\u{201a}' | '\u{201b}' => out.push('\''),
+            '\u{201c}' | '\u{201d}' | '\u{201e}' => out.push('"'),
+            _ if menu::font::Font::has(c) => out.push(c),
+            _ => out.push('?'),
+        }
+    }
+    out
 }
 
 /// The menu worker: waits while the menu is closed, draws pages while it is
@@ -290,7 +380,12 @@ fn run(
         }
     };
     let mut shown: Option<Frame> = None;
+    let mut digest: Option<u64> = None;
+    let mut cache = SnapshotCache::default();
+    let mut locale = locale.to_owned();
+    let mut locale_version = h.config_version.load(Ordering::Acquire);
     let mut refresh_at = Instant::now();
+    let mut last_activity = Instant::now();
     // A new worker draws an open menu before it waits.
     let mut nav = None;
     loop {
@@ -300,37 +395,74 @@ fn run(
             return;
         }
         let now = Instant::now();
+        // A locale change applies from the next draw, not the next stream.
+        let version = h.config_version.load(Ordering::Acquire);
+        if version != locale_version {
+            locale_version = version;
+            let wanted = h.config.read().unwrap().get("locale", "en").to_owned();
+            if wanted != locale
+                && let Ok(strings) = strings(&wanted, items::ITEMS)
+            {
+                menu.set_strings(strings);
+                locale = wanted;
+                digest = None;
+            }
+        }
+        // One page per iteration, for both the navigation and the draw.
+        let open_at_top = menu::Shared::is_open(shared.load());
+        let page = if open_at_top {
+            Page::new(h, &s, shared, &locale, &mut cache)
+        } else {
+            None
+        };
         match nav {
-            Some(Nav::Opened | Nav::Closed) => {
+            Some(Nav::Opened) => {
+                menu.reset_open();
+                shown = None;
+                digest = None;
+                last_activity = now;
+            }
+            Some(Nav::Closed) => {
                 menu.reset();
                 shown = None;
+                digest = None;
+                last_activity = now;
             }
-            Some(nav) if menu::Shared::is_open(shared.load()) => {
-                if let Some(page) = Page::new(h, &s, shared, locale)
+            Some(nav) if open_at_top => {
+                last_activity = now;
+                if let Some(page) = &page
                     && let Some(action) = menu.nav(nav, now, &page.snap, &page.layout)
                 {
                     if action == Action::Close {
                         shared.close();
                     } else {
                         // "Working..." while the action runs.
-                        page.draw(&menu, shared, &mut shown);
-                        let result = act(h, &s, &action);
+                        page.draw(&menu, shared, &mut shown, &mut digest);
+                        let result = act(h, &s, &action, menu.strings());
                         if let Err(failure) = &result {
                             tracing::warn!(?action, code = ?failure.code(), "couch menu: {}", failure.message());
                         }
                         menu.finish(result.map_err(|failure| failure.message().to_owned()));
+                        // Navigation pressed while the action ran is stale:
+                        // drop it instead of replaying it onto the result.
+                        while navs.try_recv().is_ok() {}
                     }
                 }
             }
-            Some(_) => {}
+            Some(_) => {
+                last_activity = now;
+            }
             None => {
                 menu.tick(now);
             }
         }
         let open = menu::Shared::is_open(shared.load());
-        if open {
-            if let Some(page) = Page::new(h, &s, shared, locale) {
-                page.draw(&menu, shared, &mut shown);
+        if open && now.duration_since(last_activity) >= IDLE_CLOSE {
+            tracing::info!("couch menu: idle open; closing");
+            shared.close();
+        } else if open {
+            if let Some(page) = &page {
+                page.draw(&menu, shared, &mut shown, &mut digest);
             }
             refresh_at = Instant::now() + REFRESH;
         }
@@ -353,6 +485,15 @@ fn run(
     }
 }
 
+/// The PC command list, re-read only when the configuration revision (or
+/// the device) changes, instead of cloning the config and re-parsing the
+/// commands for every page.
+#[derive(Default)]
+struct SnapshotCache {
+    key: Option<(u64, String)>,
+    commands: Vec<String>,
+}
+
 /// What a page is drawn from.
 struct Page {
     snap: Snapshot,
@@ -362,11 +503,22 @@ struct Page {
 impl Page {
     /// `None` when the stream became too small: the menu is closed and
     /// refused then.
-    fn new(h: &Shared, s: &Session, shared: &menu::Shared, locale: &str) -> Option<Self> {
+    fn new(
+        h: &Shared,
+        s: &Session,
+        shared: &menu::Shared,
+        locale: &str,
+        cache: &mut SnapshotCache,
+    ) -> Option<Self> {
         let mode = s.stream_mode();
-        match Layout::for_stream(mode.width, mode.height) {
+        // The stream's settings as it resolves them now (host, device, app):
+        // the preset row and the text-size scale read from here, so a saved
+        // change shows from the next draw.
+        let effective = crate::stream::effective_config(h, &s.launch).ok();
+        let scale = effective.as_ref().and_then(|config| text_scale(config));
+        match Layout::for_stream_with_scale(mode.width, mode.height, scale) {
             Ok(layout) => Some(Self {
-                snap: snapshot(h, s, items::ITEMS, locale),
+                snap: snapshot(h, s, items::ITEMS, locale, cache, effective.as_ref()),
                 layout,
             }),
             Err(small) => {
@@ -377,17 +529,30 @@ impl Page {
             }
         }
     }
-    fn draw(&self, menu: &Menu, shared: &menu::Shared, shown: &mut Option<Frame>) {
+    fn draw(
+        &self,
+        menu: &Menu,
+        shared: &menu::Shared,
+        shown: &mut Option<Frame>,
+        digest: &mut Option<u64>,
+    ) {
+        // An unchanged page is not rendered again: the digest is over its
+        // text lines, cheaper than the canvas it would draw.
+        let now_digest = menu.lines_digest(&self.snap, &self.layout);
+        if *digest == Some(now_digest) && shown.is_some() {
+            return;
+        }
         let frame = render(menu, &self.snap, &self.layout);
         if shown.as_ref() != Some(&frame) && shared.publish(frame.clone()) {
             *shown = Some(frame);
         }
+        *digest = Some(now_digest);
     }
 }
 
 /// The session's device as the console has it now, as the screen the session streams to: a
 /// second screen's menu ends or disconnects its own stream, not the first screen's.
-fn client(h: &Shared, s: &Session) -> Result<Client, Failure> {
+fn client(h: &Shared, s: &Session, not_paired: &str) -> Result<Client, Failure> {
     h.paired
         .read()
         .unwrap()
@@ -405,18 +570,14 @@ fn client(h: &Shared, s: &Session) -> Result<Client, Failure> {
                 client.second_screen()
             }
         })
-        .ok_or_else(|| {
-            Failure::new(
-                ErrorCode::NotPaired,
-                "This device is no longer paired with this host, or it is turned off.",
-            )
-        })
+        .ok_or_else(|| Failure::new(ErrorCode::NotPaired, not_paired))
 }
 
 /// Runs a row's action with the same functions as the native API, checking
 /// the device's permissions right before.
-fn act(h: &Shared, s: &Session, action: &Action) -> Result<(), Failure> {
-    let session_action = |action| session_actions::session_action(h, &client(h, s)?, action);
+fn act(h: &Shared, s: &Session, action: &Action, strings: &Strings) -> Result<(), Failure> {
+    let session_action =
+        |action| session_actions::session_action(h, &client(h, s, &strings.fail_not_paired)?, action);
     match action {
         Action::Close => Ok(()),
         Action::Disconnect => session_action(session_actions::Action::Disconnect),
@@ -426,12 +587,9 @@ fn act(h: &Shared, s: &Session, action: &Action) -> Result<(), Failure> {
             target: Target::Item,
             change,
         } => {
-            let client = client(h, s)?;
+            let client = client(h, s, &strings.fail_not_paired)?;
             let item = items::find(items::ITEMS, &change.id).ok_or_else(|| {
-                Failure::new(
-                    ErrorCode::InvalidRequest,
-                    format!("The menu has no row {}.", change.id),
-                )
+                Failure::new(ErrorCode::InvalidRequest, &strings.fail_no_row)
             })?;
             if item.needs_host_control() {
                 session_actions::require_host_control(&client)?;
@@ -440,28 +598,204 @@ fn act(h: &Shared, s: &Session, action: &Action) -> Result<(), Failure> {
         }
         Action::RunCommand { index, name } => {
             // The PC commands permission, as for the device's own stream menu.
-            if !client(h, s)?.allows(1 << 20) {
+            if !client(h, s, &strings.fail_not_paired)?.allows(1 << 20) {
                 return Err(Failure::new(
                     ErrorCode::PermissionRequired,
-                    "This device may not run PC commands.",
+                    &strings.fail_command_permission,
                 ));
             }
             let run =
                 crate::process::pc_command(h, *index, Some(name.as_str())).ok_or_else(|| {
                     Failure::new(
                         ErrorCode::InvalidRequest,
-                        "The command changed or this game turned PC commands off.",
+                        &strings.fail_command_changed,
                     )
                 })?;
             run.start().map_err(|error| {
                 tracing::warn!(%error, command = %name, "couch menu PC command failed");
-                Failure::new(ErrorCode::Internal, "The command could not be started.")
+                Failure::new(ErrorCode::Internal, &strings.fail_command_start)
             })
         }
-        Action::Change { .. } | Action::RestoreRadeon { .. } => Err(Failure::new(
-            ErrorCode::TemporarilyUnavailable,
-            "Graphics card settings are not in this menu.",
-        )),
+        Action::Change {
+            target: Target::Radeon { gpu },
+            change,
+        } => {
+            // The same gate as the native API's write: View, Host control,
+            // and the owner of a streaming or suspended session.
+            let client = radeon_gate(h, s, strings)?;
+            let device = butterpollo_session::state::device_uuid(&client.uuid).to_owned();
+            let (view, _) = crate::radeon_session::current_view(h);
+            let Some(listed) = view.gpus.iter().find(|listed| listed.id == *gpu) else {
+                return Err(if view.state
+                    == rubylight_native_api::radeon::ControlState::TemporarilyUnavailable
+                {
+                    Failure::new(
+                        ErrorCode::TemporarilyUnavailable,
+                        view.message.clone().unwrap_or_else(|| {
+                            "The graphics driver is not available. Try again in a moment.".into()
+                        }),
+                    )
+                    .retry_after(5000)
+                } else {
+                    Failure::new(ErrorCode::NotFound, "This host has no GPU with that id.")
+                });
+            };
+            if !listed.settings.iter().any(|setting| setting.id == change.id) {
+                return Err(Failure::new(
+                    ErrorCode::NotFound,
+                    "This GPU has no such driver setting.",
+                )
+                .for_setting(&change.id));
+            }
+            if h.radeon.worker().is_none() {
+                return Err(Failure::new(
+                    ErrorCode::NotFound,
+                    "This host has no driver settings controls.",
+                ));
+            }
+            let value = match change.value.clone() {
+                ApiValue::Bool(on) => butterpollo_win_graphics::radeon::model::Value::Bool(on),
+                ApiValue::Integer(number) => {
+                    butterpollo_win_graphics::radeon::model::Value::Int(number)
+                }
+                ApiValue::Choice(text) => {
+                    butterpollo_win_graphics::radeon::model::Value::Choice(text)
+                }
+            };
+            let result = h.radeon.apply(
+                &device,
+                *gpu,
+                vec![butterpollo_win_graphics::radeon::Change {
+                    id: change.id.clone(),
+                    value,
+                }],
+            );
+            // The session may have ended while the driver wrote: bring the
+            // restore up to date, as the native API does after its write.
+            h.session_tick();
+            h.radeon.forget();
+            match result {
+                Ok(_) => Ok(()),
+                Err(error) => Err(radeon_write_failure(&error)),
+            }
+        }
+        Action::Change {
+            target: Target::Preset,
+            change,
+        } => {
+            // The device's own stream preset, as the device editor saves it:
+            // the same validation, saved the same way, Host control first.
+            let client = client(h, s, &strings.fail_not_paired)?;
+            session_actions::require_host_control(&client)?;
+            if change.id != stream_preset::SETTING {
+                return Err(Failure::new(ErrorCode::InvalidRequest, &strings.fail_no_row));
+            }
+            let ApiValue::Choice(preset) = &change.value else {
+                return Err(Failure::new(
+                    ErrorCode::InvalidValue,
+                    "stream_preset must be lowest_latency, balanced or reference",
+                ));
+            };
+            let device = butterpollo_session::state::device_uuid(&client.uuid).to_owned();
+            let mut paired = h.paired.write().unwrap();
+            let mut next = paired.clone();
+            butterpollo_session::device_overrides::set_device_stream_preset(
+                &mut next,
+                &device,
+                preset,
+            )
+            .map_err(|error| Failure::new(ErrorCode::InvalidValue, format!("{error:#}")))?;
+            next.save(&h.paired_path)
+                .map_err(|error| Failure::internal("save the device preset", error))?;
+            *paired = next;
+            Ok(())
+        }
+        Action::RestoreRadeon { .. } => {
+            let client = radeon_gate(h, s, strings)?;
+            if h.radeon.worker().is_none() {
+                return Err(Failure::new(
+                    ErrorCode::NotFound,
+                    "This host has no driver settings controls.",
+                ));
+            }
+            let device = butterpollo_session::state::device_uuid(&client.uuid).to_owned();
+            let result = h.radeon.restore_now(&device);
+            h.radeon.forget();
+            match result {
+                Ok(report) if report.is_clean() => Ok(()),
+                Ok(report) => {
+                    let ids: Vec<&str> =
+                        report.failed().map(|outcome| outcome.id.as_str()).collect();
+                    Err(Failure::new(
+                        ErrorCode::TemporarilyUnavailable,
+                        format!(
+                            "These settings could not be put back yet: {}. The host keeps them journaled and tries again.",
+                            ids.join(", ")
+                        ),
+                    )
+                    .retry_after(60_000))
+                }
+                Err(error) => {
+                    tracing::error!(error = %format!("{error:#}"), "couch menu: the Radeon settings could not be restored");
+                    Err(Failure::new(
+                        ErrorCode::TemporarilyUnavailable,
+                        format!("The Radeon settings could not be put back yet: {error:#}"),
+                    )
+                    .retry_after(60_000)
+                    .with_detail(format!("{error:#}")))
+                }
+            }
+        }
+    }
+}
+
+/// The native API's Radeon write gate, for this menu's session: View and
+/// Host control (reading needs View or Launch, writing needs View), and the
+/// owner of a streaming or suspended session (`owner_check` there).
+fn radeon_gate(h: &Shared, s: &Session, strings: &Strings) -> Result<Client, Failure> {
+    let client = client(h, s, &strings.fail_not_paired)?;
+    session_actions::require(&client, VIEW, "View streams")?;
+    session_actions::require_host_control(&client)?;
+    let snapshot = h.session_snapshot();
+    match snapshot.state {
+        ApiSessionState::Idle => Err(Refusal::NoSession.into()),
+        _ if snapshot.owner.as_deref()
+            != Some(butterpollo_session::state::device_uuid(&client.uuid)) =>
+        {
+            Err(Refusal::NotOwner.into())
+        }
+        ApiSessionState::Streaming | ApiSessionState::Suspended => Ok(client),
+        _ => Err(Refusal::Busy.into()),
+    }
+}
+
+/// A driver write's failure as the menu shows it, as the native API answers it.
+fn radeon_write_failure(error: &butterpollo_win_graphics::radeon::WriteError) -> Failure {
+    use butterpollo_win_graphics::radeon::ErrorKind;
+    let failure = match error.kind {
+        ErrorKind::InvalidValue => Failure::new(ErrorCode::InvalidValue, &error.message),
+        ErrorKind::NotWritable => Failure::new(ErrorCode::NotWritable, &error.message),
+        ErrorKind::DriverRejected => {
+            Failure::new(ErrorCode::DriverRejected, &error.message).with_detail(error.to_string())
+        }
+        ErrorKind::Unavailable => Failure::new(ErrorCode::TemporarilyUnavailable, &error.message)
+            .retry_after(5000)
+            .with_detail(error.to_string()),
+        ErrorKind::Journal => {
+            tracing::error!(error = %error, "couch menu: the driver settings journal could not be written; nothing was changed");
+            Failure::new(
+                ErrorCode::Internal,
+                format!(
+                    "The host could not write its driver settings journal, so nothing was changed: {}",
+                    error.message
+                ),
+            )
+            .with_detail(error.to_string())
+        }
+    };
+    match &error.id {
+        Some(id) => failure.for_setting(id),
+        None => failure,
     }
 }
 
@@ -475,18 +809,60 @@ fn codec(codec: u32) -> &'static str {
     }
 }
 
+/// The panel's text scale from the `couch_menu_text_scale` setting:
+/// Automatic (None: the layout table's choice by stream size), or a forced
+/// step of the table's 1..3 the layout still steps down from when the
+/// stream cannot fit it. An unreadable name is Automatic, as a hand-edited
+/// value the save validation refused is read leniently everywhere else.
+fn text_scale(config: &Config) -> Option<u32> {
+    match config.get("couch_menu_text_scale", "auto") {
+        "small" => Some(1),
+        "normal" => Some(2),
+        "large" => Some(3),
+        _ => None,
+    }
+}
+
 /// The main page's status line and the registered rows that apply.
-fn snapshot(h: &Shared, s: &Session, registry: &[&dyn items::Item], locale: &str) -> Snapshot {
-    let device = client(h, s).ok();
+///
+/// The Radeon page is the cached panel view (`current_view`), labels and
+/// all, shown only to a device that may read it (View or Launch, as the
+/// native API's read) and only while the driver lists a GPU: while it
+/// recovers or is unavailable there is no page to show. The preset row is
+/// the stream's effective preset; its write saves the device's own preset
+/// for the next stream.
+fn snapshot(
+    h: &Shared,
+    s: &Session,
+    registry: &[&dyn items::Item],
+    locale: &str,
+    cache: &mut SnapshotCache,
+    effective: Option<&Config>,
+) -> Snapshot {
+    let device = client(h, s, "").ok();
     let host_control = device
         .as_ref()
         .is_some_and(butterpollo_session::native::host_control);
-    // The same list, in the same order, the device's own stream menu shows.
-    let commands = if device.as_ref().is_some_and(|client| client.allows(1 << 20)) {
-        let config = h.config.read().unwrap().clone();
-        crate::process::pc_command_names(h, &config)
-    } else {
-        Vec::new()
+    // The same list, in the same order, the device's own stream menu shows,
+    // cached by configuration revision so a page costs no config clone
+    // and no re-parse of the commands.
+    let commands = match &device {
+        Some(client) if client.allows(1 << 20) => {
+            let key = (
+                h.config_version.load(Ordering::Acquire),
+                client.uuid.clone(),
+            );
+            if cache.key.as_ref() != Some(&key) {
+                let config = h.config.read().unwrap().clone();
+                cache.commands = crate::process::pc_command_names(h, &config)
+                    .into_iter()
+                    .map(|name| ascii_name(&name))
+                    .collect();
+                cache.key = Some(key);
+            }
+            cache.commands.clone()
+        }
+        _ => Vec::new(),
     };
     let items = registry
         .iter()
@@ -503,19 +879,101 @@ fn snapshot(h: &Shared, s: &Session, registry: &[&dyn items::Item], locale: &str
             })
         })
         .collect();
+    let radeon = device
+        .as_ref()
+        .filter(|device| {
+            session_actions::require_view_or_launch(device).is_ok()
+        })
+        .map(|_| {
+            let (view, _) = crate::radeon_session::current_view(h);
+            radeon_page(h, s, &view)
+        })
+        .flatten();
     Snapshot {
-        status: format!(
+        status: ascii_name(&format!(
             "{} {} {} Mb/s",
             s.stream_mode(),
             codec(s.config.codec.into()),
             s.bitrate.load(Ordering::Relaxed) / 1000
-        ),
+        )),
         host_control,
-        radeon: None,
-        preset: None,
+        radeon,
+        preset: effective.and_then(preset_setting),
         items,
         commands,
     }
+}
+
+/// The Radeon page from the cached panel view, or `None` while no GPU is
+/// listed (recovering, unsupported, driver busy). Settings keep the
+/// driver's labels from the view; one the view has no label for shows its
+/// id. The active `radeon_profile` of the stream's app is named.
+fn radeon_page(
+    h: &Shared,
+    s: &Session,
+    view: &crate::radeon_session::View,
+) -> Option<RadeonPage> {
+    let gpu = view.gpus.first()?;
+    let settings = gpu
+        .settings
+        .iter()
+        .map(|setting| {
+            let label = view
+                .labels
+                .get(&setting.id)
+                .cloned()
+                .unwrap_or_else(|| setting.id.clone());
+            Setting::from_radeon(setting, ascii_name(&label))
+        })
+        .collect();
+    Some(RadeonPage {
+        gpu: gpu.id,
+        name: ascii_name(&gpu.name),
+        profile: radeon_profile_name(h, s),
+        settings,
+    })
+}
+
+/// The `radeon_profile` the stream's app carries, by its label, if one
+/// applies at the stream's frame rate.
+fn radeon_profile_name(h: &Shared, s: &Session) -> Option<String> {
+    let mode = s.stream_mode();
+    let rounded = mode.fps_millihz.saturating_add(500) / 1000;
+    let fps = (rounded > 0).then_some(rounded);
+    crate::stream::launch_app(h, &s.launch)
+        .and_then(|app| {
+            butterpollo_media_policy::radeon_profile::selected(&app.extra, fps)
+                .ok()
+                .flatten()
+        })
+        .map(|selected| ascii_name(&selected.profile.label))
+}
+
+/// The stream preset row: the preset the stream's settings resolve to now,
+/// over the table's choices. Its label is the one text the catalogue has
+/// no key for yet.
+fn preset_setting(config: &Config) -> Option<Setting> {
+    let table = stream_preset::table();
+    let selected = stream_preset::selected(config);
+    let index = table.presets.iter().position(|preset| preset.id == selected.id)?;
+    Some(Setting {
+        id: stream_preset::SETTING.to_owned(),
+        label: "Stream preset".into(),
+        control: couch_menu_model::Control::Choice {
+            index,
+            options: table
+                .presets
+                .iter()
+                .map(|preset| rubylight_native_api::radeon::Choice {
+                    value: preset.id.clone(),
+                    label: preset.label.clone(),
+                })
+                .collect(),
+        },
+        availability: Availability::Ready,
+        applies: couch_menu_model::Applies::NextStream,
+        needs_host_control: true,
+    })
 }
 
 /// The video loop's view of the menu: the overlay it gives the encoder.

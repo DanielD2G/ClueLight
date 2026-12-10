@@ -377,14 +377,15 @@ impl Pad {
                     let t = self.touches[i].as_mut().unwrap();
                     (t.x, t.y) = (x, y);
                 } else if let Some(i) = self.touches.iter().position(Option::is_none) {
-                    // A new contact gets a new id, as a DualShock 4's does.
-                    self.touches[i] = Some(Touch {
-                        pointer,
-                        id: self.next_touch_id,
-                        x,
-                        y,
-                    });
-                    self.next_touch_id = self.next_touch_id.wrapping_add(1);
+                    // A new contact gets a new id, as a DualShock 4's does, skipping
+                    // the ids of contacts still held: the counter wraps after 256
+                    // contacts and would otherwise reissue a held contact's id.
+                    let mut id = self.next_touch_id;
+                    while self.touches.iter().flatten().any(|held| held.id == id) {
+                        id = id.wrapping_add(1);
+                    }
+                    self.touches[i] = Some(Touch { pointer, id, x, y });
+                    self.next_touch_id = id.wrapping_add(1);
                 }
             }
             _ => {}
@@ -613,6 +614,24 @@ impl Clients {
 
     pub fn is_empty(&self) -> bool {
         self.clients.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod touch_id_tests {
+    use super::touch_event;
+    use super::Pad;
+
+    #[test]
+    fn a_new_contact_never_reuses_a_held_touch_id() {
+        let mut pad = Pad::default();
+        pad.touch(touch_event::DOWN, 1, 0.5, 0.5);
+        // Force the counter back onto the held contact's id, as after 256 contacts.
+        pad.next_touch_id = pad.touches.iter().flatten().next().expect("held").id;
+        pad.touch(touch_event::DOWN, 2, 0.25, 0.25);
+        let ids: Vec<u8> = pad.touches.iter().flatten().map(|held| held.id).collect();
+        assert_eq!(ids.len(), 2);
+        assert_ne!(ids[0], ids[1], "the new contact skipped the held id");
     }
 }
 

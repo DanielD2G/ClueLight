@@ -405,6 +405,19 @@ impl Loopback {
     pub fn take_discarded(&mut self) -> u64 {
         self.samples.take_trimmed(self.rate) + self.samples.queued(self.rate)
     }
+    /// Pulls every packet the kernel still holds into the resampler queue, so a
+    /// capture being retired counts that audio (as trimmed or queued) instead of
+    /// dropping it uncounted when the capture closes. Best effort.
+    pub fn drain_pending(&mut self) {
+        if self
+            .process
+            .as_ref()
+            .is_some_and(|process| !process.alive())
+        {
+            return;
+        }
+        let _ = self.pull_pending();
+    }
     /// Moves the packets traced since the last call into `into`; nothing without
     /// `audio_cadence_trace`.
     pub fn drain_trace(&mut self, into: &mut butterpollo_media_policy::audio_cadence::Trace) {
@@ -423,6 +436,11 @@ impl Loopback {
             self.process.as_ref().is_none_or(|process| process.alive()),
             "game audio process exited; waiting for a verified surviving game process"
         );
+        self.pull_pending()?;
+        Ok(self.samples.read_into(frames, out))
+    }
+    /// Moves every packet the kernel holds into the resampler queue.
+    fn pull_pending(&mut self) -> Result<()> {
         // SAFETY: GetBuffer returns `count` frames of `channels` samples of `bits` bits each, read
         // only before ReleaseBuffer; each read is unaligned and inside that packet.
         unsafe {
@@ -458,7 +476,7 @@ impl Loopback {
                 self.samples.push_packet(data, count as usize, flags);
                 self.capture.ReleaseBuffer(count)?;
             }
-            Ok(self.samples.read_into(frames, out))
+            Ok(())
         }
     }
 }

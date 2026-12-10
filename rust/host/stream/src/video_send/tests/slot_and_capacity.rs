@@ -686,6 +686,7 @@ fn finish_on_drop_wakes_blocked_enqueue_when_transport_panics() {
         changed: Condvar::new(),
         ready_changed: Condvar::new(),
         stop: AtomicBool::new(false),
+        stop_signal: butterpollo_win_graphics::timing::Signal::new().unwrap(),
         stream_id: "panic-transport".into(),
     });
     // Fill the single prepared slot so the next `enqueue` blocks on `ready_changed`.

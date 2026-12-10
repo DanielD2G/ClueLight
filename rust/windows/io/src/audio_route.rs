@@ -480,7 +480,10 @@ fn recover_inner(directory: &Path, quiet_retry: bool) -> Result<()> {
     }
     let route_res = restore_inner(directory, quiet_retry);
     let party_res = crate::audio_party_route::recover(directory);
-    route_res.and(party_res)
+    // Mouse Keys a crashed host left on for the user go back too, and the
+    // directory is remembered for later journal writes.
+    let mouse_res = crate::input::recover_mouse_keys(directory).map(|_| ());
+    route_res.and(party_res).and(mouse_res)
 }
 
 /// Select the user's pre-stream physical speaker endpoint for couch mirroring, excluding any

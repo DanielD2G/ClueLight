@@ -269,6 +269,7 @@ impl Worker {
                     let (id, asked) = self.pending_recording.take().unwrap();
                     match Recording::start(
                         self.h.clone(),
+                        self.shared.clone(),
                         &self.shared.clips_dir,
                         &id,
                         1,
@@ -296,7 +297,7 @@ impl Worker {
             }
         }
         if let Some(recording) = self.recording.as_mut().filter(|_| !opened) {
-            match recording.video(self.shared.quota_limit, &self.info, &frame) {
+            match recording.video(self.shared.quota_limit(), &self.info, &frame) {
                 Ok(RecordingStep::Continue) => {}
                 Ok(RecordingStep::AwaitKeyframe) => self.keyframe_due(now),
                 Ok(RecordingStep::Restart(first)) => self.next_part(first),
@@ -321,12 +322,13 @@ impl Worker {
         let fallback = (recording.codec() == self.info.codec)
             .then(|| recording.params().clone())
             .or_else(|| self.ring.params_for(self.info.codec).cloned());
-        if let Err(reason) = recording.finish() {
+        if let Some(reason) = recording.finish().error {
             self.fail(reason);
         }
         self.refresh_quota();
         match Recording::start(
             self.h.clone(),
+            self.shared.clone(),
             &self.shared.clips_dir,
             &base,
             part,
@@ -459,30 +461,14 @@ impl Worker {
                 self.ask_keyframe(Instant::now());
                 return Err(Reason::NoKeyframeYet);
             }
-            let secs = clamp_clip_secs(secs, self.shared.capacity_secs);
+            let secs = clamp_clip_secs(secs, self.shared.capacity_secs());
             let clip = self
                 .ring
                 .snapshot(u64::from(secs) * 1_000_000)
                 .map_err(|_| Reason::NoKeyframeYet)?;
-            let bytes: u64 = clip.video.iter().map(|f| f.data.len() as u64).sum::<u64>()
-                + clip.audio.iter().map(|p| p.data.len() as u64).sum::<u64>();
-            if !crate::dvr_store::writable(&self.shared.clips_dir) {
-                return Err(Reason::IoError);
-            }
-            let open: Vec<String> = self.recording.iter().map(|r| r.id.clone()).collect();
-            self.h
-                .dvr
-                .make_room(
-                    &self.shared.clips_dir,
-                    bytes,
-                    bytes,
-                    self.shared.quota_limit,
-                    &open,
-                )
-                .map_err(|refusal| match refusal {
-                    quota::Refusal::DiskFull => Reason::DiskFull,
-                    _ => Reason::QuotaExceeded,
-                })?;
+            // No writable check or room-making here: both scan the folder, so they run on the
+            // clip's writer thread (see `ReplayJob::spawn`), counting the recording's
+            // in-flight bytes that the on-disk listing cannot see.
             Ok(clip)
         })();
         let clip = match result {
@@ -494,15 +480,30 @@ impl Worker {
                 ) {
                     self.fail(reason);
                 }
-                return self.answer(reply, Err((Outcome::Refused, reason)));
+                return self.answer(reply, Err((Outcome::Refused, reason, None)));
             }
         };
         let id = crate::dvr_store::new_id(ClipKind::Replay, SystemTime::now());
+        let in_flight: Vec<quota::StoredClip> = self
+            .recording
+            .as_ref()
+            .map(|r| quota::StoredClip {
+                id: r.id.clone(),
+                bytes: r.written().saturating_add(r.buffered_bytes()),
+                created_unix_ms: 0,
+                kind: quota::ClipKind::Manual,
+                open: true,
+            })
+            .into_iter()
+            .collect();
         match ReplayJob::spawn(
+            self.h.clone(),
             self.shared.clips_dir.clone(),
             id,
             self.shared.app_title.clone(),
             clip,
+            self.shared.quota_limit(),
+            in_flight,
             reply,
         ) {
             Ok(job) => self.job = Some(job),
@@ -513,10 +514,16 @@ impl Worker {
     fn spawn_failed(&mut self, reply: Reply, error: &std::io::Error) {
         tracing::warn!(%error, "stream dvr: the clip writer did not start");
         self.fail(Reason::IoError);
-        self.answer(reply, Err((Outcome::Failed, Reason::IoError)));
+        self.answer(reply, Err((Outcome::Failed, Reason::IoError, None)));
     }
 
     fn poll_job(&mut self, wait: bool) {
+        self.poll_job_until(wait, None);
+    }
+
+    /// Takes a finished clip job's answer; with `wait`, joins it, waiting at most until
+    /// `deadline` when one is given (a writer past it is answered Busy and left detached).
+    fn poll_job_until(&mut self, wait: bool, deadline: Option<Instant>) {
         if !self
             .job
             .as_ref()
@@ -527,13 +534,33 @@ impl Worker {
         let Some(job) = self.job.take() else {
             return;
         };
-        let (reply, result) = job.join();
+        let (reply, joined) = job.join_at(if wait { deadline } else { None });
         self.refresh_quota();
-        match &result {
-            Ok(_) => self.error = None,
-            Err(reason) => self.fail(*reason),
-        }
-        self.answer(reply, result.map_err(|reason| (Outcome::Failed, reason)));
+        let result = match joined {
+            Some(Ok(clip)) => {
+                self.error = None;
+                Ok(clip)
+            }
+            Some(Err(reason)) => {
+                self.fail(reason);
+                // A refusal from the writer thread's room-making is a refusal, not a failed
+                // write; the device hears the distinction.
+                let outcome = if matches!(reason, Reason::QuotaExceeded | Reason::DiskFull) {
+                    Outcome::Refused
+                } else {
+                    Outcome::Failed
+                };
+                Err((outcome, reason, None))
+            }
+            None => {
+                tracing::warn!(
+                    "stream dvr: a clip writer was still writing past the deadline; its clip is left for recovery"
+                );
+                self.fail(Reason::Busy);
+                Err((Outcome::Failed, Reason::Busy, None))
+            }
+        };
+        self.answer(reply, result);
     }
 
     fn start_recording(&mut self) -> Result<(), Reason> {
@@ -543,10 +570,30 @@ impl Worker {
         if !crate::dvr_store::writable(&self.shared.clips_dir) {
             return Err(Reason::IoError);
         }
-        let open: Vec<String> = Vec::new();
+        // A replay clip being written beside the new recording counts against the quota too.
+        let in_flight: Vec<quota::StoredClip> = self
+            .job
+            .as_ref()
+            .filter(|job| job.estimated_bytes() > 0)
+            .map(|job| quota::StoredClip {
+                id: "replay-in-flight".into(),
+                bytes: job.estimated_bytes(),
+                created_unix_ms: 0,
+                kind: quota::ClipKind::Manual,
+                open: true,
+            })
+            .into_iter()
+            .collect();
         self.h
             .dvr
-            .make_room(&self.shared.clips_dir, 0, 0, self.shared.quota_limit, &open)
+            .make_room_with_in_flight(
+                &self.shared.clips_dir,
+                0,
+                0,
+                self.shared.quota_limit(),
+                &[],
+                &in_flight,
+            )
             .map_err(|refusal| match refusal {
                 quota::Refusal::DiskFull => Reason::DiskFull,
                 _ => Reason::QuotaExceeded,
@@ -558,11 +605,23 @@ impl Worker {
     }
 
     fn stop_recording(&mut self, reply: Option<Reply>) {
+        self.stop_recording_at(reply, None);
+    }
+
+    /// Stops the recording, waiting at most until `deadline` for its writer thread when one is
+    /// given. A recording whose writer reported an error or was aborted is answered Failed
+    /// with the salvaged summary attached (the device hears both), never Saved.
+    fn stop_recording_at(&mut self, reply: Option<Reply>, deadline: Option<Instant>) {
         let pending = self.pending_recording.take().is_some();
         let result = match self.recording.take() {
-            Some(recording) => recording
-                .finish()
-                .map_err(|reason| (Outcome::Failed, reason)),
+            Some(recording) => {
+                let finished = recording.finish_at(deadline);
+                match (finished.summary, finished.error) {
+                    (Some(summary), None) => Ok(summary),
+                    (summary, Some(reason)) => Err((Outcome::Failed, reason, summary)),
+                    (None, None) => Err((Outcome::Failed, Reason::Unknown, None)),
+                }
+            }
             None => Err((
                 Outcome::Refused,
                 if pending {
@@ -570,6 +629,7 @@ impl Worker {
                 } else {
                     Reason::None
                 },
+                None,
             )),
         };
         *self
@@ -578,7 +638,7 @@ impl Worker {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = None;
         self.refresh_quota();
-        if let Err((Outcome::Failed, reason)) = &result {
+        if let Err((Outcome::Failed, reason, _)) = &result {
             self.fail(*reason);
         }
         if let Some(reply) = reply {
@@ -591,7 +651,7 @@ impl Worker {
         let saved = self
             .recording
             .take()
-            .and_then(|recording| recording.finish().ok());
+            .and_then(|recording| recording.finish().summary);
         *self
             .shared
             .recording_id
@@ -607,19 +667,28 @@ impl Worker {
     fn answer(
         &mut self,
         reply: Reply,
-        result: Result<rubylight_native_api::dvr::ClipSummary, (Outcome, Reason)>,
+        result: Result<
+            rubylight_native_api::dvr::ClipSummary,
+            (
+                Outcome,
+                Reason,
+                Option<rubylight_native_api::dvr::ClipSummary>,
+            ),
+        >,
     ) {
         match reply {
             Reply::Api(answer) => {
                 let _ = answer.try_send(match result {
                     Ok(clip) => Answer::Saved(clip),
-                    Err((Outcome::Refused, reason)) => Answer::Refused(reason),
-                    Err((_, reason)) => Answer::Failed(reason),
+                    Err((Outcome::Refused, reason, _)) => Answer::Refused(reason),
+                    Err((_, reason, _)) => Answer::Failed(reason),
                 });
             }
             Reply::Control(request_id) => match result {
                 Ok(clip) => self.post_clip(request_id, Outcome::Saved, Reason::None, Some(&clip)),
-                Err((outcome, reason)) => self.post_clip(request_id, outcome, reason, None),
+                Err((outcome, reason, clip)) => {
+                    self.post_clip(request_id, outcome, reason, clip.as_ref())
+                }
             },
         }
     }
@@ -649,12 +718,12 @@ impl Worker {
             state: live.state,
             reason: live.reason,
             ring_buffered_secs: live.buffered_secs,
-            ring_capacity_secs: self.shared.capacity_secs,
+            ring_capacity_secs: self.shared.capacity_secs(),
             recording_elapsed_secs: live
                 .recording_since
                 .map_or(0, |since| since.elapsed().as_secs() as u32),
             quota_used_bytes: live.quota_used_bytes,
-            quota_limit_bytes: self.shared.quota_limit,
+            quota_limit_bytes: self.shared.quota_limit(),
         }
     }
 
@@ -691,17 +760,21 @@ impl Worker {
     }
 
     fn refresh_quota(&mut self) {
-        self.quota_on_disk =
-            crate::dvr_store::used_bytes(&crate::dvr_store::list(&self.shared.clips_dir));
+        // The fast scan sums file lengths without parsing every sidecar.
+        self.quota_on_disk = crate::dvr_store::used_bytes_fast(&self.shared.clips_dir);
     }
 
     fn update_live(&mut self) {
         let (state, reason) = self.state();
-        let quota_used_bytes = self.quota_on_disk.saturating_add(
-            self.recording
-                .as_ref()
-                .map_or(0, |r| r.written().saturating_add(r.buffered_bytes())),
-        );
+        let replay_in_flight_bytes = self.job.as_ref().map_or(0, ReplayJob::estimated_bytes);
+        let quota_used_bytes = self
+            .quota_on_disk
+            .saturating_add(replay_in_flight_bytes)
+            .saturating_add(
+                self.recording
+                    .as_ref()
+                    .map_or(0, |r| r.written().saturating_add(r.buffered_bytes())),
+            );
         let buffered_secs = (self.ring.buffered_us() / 1_000_000).min(u64::from(u16::MAX)) as u16;
         let recording_since = self
             .recording
@@ -714,6 +787,7 @@ impl Worker {
             live.buffered_secs = buffered_secs;
             live.recording_since = recording_since;
             live.quota_used_bytes = quota_used_bytes;
+            live.replay_in_flight_bytes = replay_in_flight_bytes;
         });
     }
 
@@ -725,16 +799,33 @@ impl Worker {
         };
         let buffered = recording.buffered_bytes();
         let projected = recording.written().saturating_add(buffered);
-        if buffered == 0 || self.quota_on_disk.saturating_add(projected) <= self.shared.quota_limit
+        if buffered == 0
+            || self.quota_on_disk.saturating_add(projected) <= self.shared.quota_limit()
         {
             return;
         }
-        match self.h.dvr.make_room(
+        // `incoming` already counts this recording; a replay clip being written beside it is
+        // the in-flight bytes the plan must also count.
+        let in_flight: Vec<quota::StoredClip> = self
+            .job
+            .as_ref()
+            .filter(|job| job.estimated_bytes() > 0)
+            .map(|job| quota::StoredClip {
+                id: "replay-in-flight".into(),
+                bytes: job.estimated_bytes(),
+                created_unix_ms: 0,
+                kind: quota::ClipKind::Manual,
+                open: true,
+            })
+            .into_iter()
+            .collect();
+        match self.h.dvr.make_room_with_in_flight(
             &self.shared.clips_dir,
             projected,
             buffered,
-            self.shared.quota_limit,
+            self.shared.quota_limit(),
             std::slice::from_ref(&recording.id),
+            &in_flight,
         ) {
             Ok(_) => self.refresh_quota(),
             Err(refusal) => {
@@ -760,11 +851,29 @@ impl Worker {
         }
         if now.duration_since(self.config_at) >= CONFIG_EVERY {
             self.config_at = now;
-            let config = self.h.config.read().unwrap_or_else(PoisonError::into_inner);
-            if !config.dvr_enabled() {
-                tracing::info!("stream dvr: turned off during the stream");
-                return false;
+            // Ring length, memory ceiling and quota apply live; the clips folder cannot move
+            // under this worker and stays the arm-time one until the next stream (status says
+            // so in its settings note).
+            let (capacity_secs, quota_limit, limits) = {
+                let config = self.h.config.read().unwrap_or_else(PoisonError::into_inner);
+                if !config.dvr_enabled() {
+                    tracing::info!("stream dvr: turned off during the stream");
+                    return false;
+                }
+                let capacity_secs = config.dvr_ring_seconds();
+                (
+                    capacity_secs,
+                    crate::dvr_store::quota_bytes(&config),
+                    Limits {
+                        max_us: u64::from(capacity_secs) * 1_000_000,
+                        max_bytes: config.dvr_max_ram_mb() as usize * 1024 * 1024,
+                    },
+                )
+            };
+            if self.ring.limits() != limits {
+                self.ring.set_limits(limits);
             }
+            self.shared.set_live_limits(capacity_secs, quota_limit);
         }
         if let Some(reason) = self.recording.as_ref().and_then(Recording::error) {
             tracing::warn!(reason = reason.as_str(), "stream dvr: recording stopped");
@@ -781,6 +890,9 @@ impl Worker {
     }
 
     fn finish(mut self) {
+        // Bounded by the same budget the stream end waits: a writer thread stuck on disk must
+        // not keep this worker (and with it the replay buffer's registration) alive forever.
+        let deadline = Instant::now() + super::END_WAIT;
         // Nothing waits on a worker that no longer reads: what is queued is answered now, a
         // stop with the finished recording.
         let mut stop = None;
@@ -791,13 +903,13 @@ impl Worker {
                 Command::SaveClip { reply, .. }
                 | Command::StartRecord { reply }
                 | Command::StopRecord { reply } => {
-                    self.answer(reply, Err((Outcome::Refused, Reason::NotStreaming)))
+                    self.answer(reply, Err((Outcome::Refused, Reason::NotStreaming, None)))
                 }
             }
         }
         // The recording first: it is the file a slow clip write must not keep from finishing.
-        self.stop_recording(stop);
-        self.poll_job(true);
+        self.stop_recording_at(stop, Some(deadline));
+        self.poll_job_until(true, Some(deadline));
         self.shared.set_live(|live| {
             live.state = State::Off;
             live.reason = Reason::NotStreaming;
@@ -818,10 +930,10 @@ impl Worker {
             state: State::Off,
             reason: Reason::NotStreaming,
             ring_buffered_secs: 0,
-            ring_capacity_secs: self.shared.capacity_secs,
+            ring_capacity_secs: self.shared.capacity_secs(),
             recording_elapsed_secs: 0,
             quota_used_bytes: self.quota_on_disk,
-            quota_limit_bytes: self.shared.quota_limit,
+            quota_limit_bytes: self.shared.quota_limit(),
         }));
     }
 }

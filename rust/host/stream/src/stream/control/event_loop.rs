@@ -860,7 +860,11 @@ pub(super) fn follow_couch_menu(
     p: &mut ControlPeer,
     s: &Arc<Session>,
 ) {
-    if p.couch.follow(s, || effective_config(h, &s.launch)) {
+    if p.couch.follow_at(
+        s,
+        h.config_version.load(Ordering::Acquire),
+        || effective_config(h, &s.launch),
+    ) {
         let wake = control_wake.clone();
         s.couch_menu.set_control_wake(move || {
             let _ = wake.send(&[1]);

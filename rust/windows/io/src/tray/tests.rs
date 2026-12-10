@@ -92,7 +92,7 @@ fn launch_error_says_what_happened_and_what_to_do_with_a_signed_exit_code() {
         launch_error_notice("Game", 1),
         (
             "Launch failed",
-            "Game closed right after it started (exit code 1). Click to end the stream.".into()
+            "Game closed right after it started (exit code 1). Open the tray menu to end the stream.".into()
         )
     );
     assert!(
@@ -122,6 +122,19 @@ fn a_failed_launch_shows_while_its_app_still_runs() {
     );
     assert_eq!(shown(None, Some("Game")).status(), Status::Idle);
     assert_eq!(shown(Some("Game"), None).status(), Status::Streaming);
+}
+
+#[test]
+fn fixed_menu_items_carry_mnemonics_and_app_names_escape() {
+    assert_eq!(with_mnemonic("Open Rubylight", Action::Open), "&Open Rubylight");
+    assert_eq!(
+        with_mnemonic("Quit Tom & Jerry", Action::QuitApp),
+        "&Quit Tom && Jerry"
+    );
+    assert_eq!(
+        with_mnemonic("50 Mbps", Action::SetBitrateKbps(50_000)),
+        "50 Mbps"
+    );
 }
 
 #[test]

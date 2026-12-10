@@ -1339,6 +1339,32 @@
       "advanced": "Nâng cao"
     }
   },
+  "couch_menu": {
+    "title": "Menu máy chủ",
+    "back_to_game": "Quay lại trò chơi",
+    "radeon": "Cài đặt Radeon",
+    "restore_radeon": "Khôi phục cài đặt Radeon",
+    "back": "Quay lại",
+    "profile": "Hồ sơ: ",
+    "disconnect": "Ngắt kết nối (trò chơi vẫn chạy)",
+    "end_session": "Kết thúc phiên",
+    "close_game": "Thoát trò chơi",
+    "run": "Chạy",
+    "next_stream": "Áp dụng từ stream tiếp theo",
+    "confirm": "Nhấn lại trong vòng 5 giây để xác nhận",
+    "working": "Đang xử lý...",
+    "failed": "Thất bại: ",
+    "needs_host_control": "Cần điều khiển từ máy chủ",
+    "on": "Bật",
+    "off": "Tắt",
+    "hint": "Enter/A: chọn  Esc/B: quay lại",
+    "items": {
+      "audio_night_mode": "Chế độ ban đêm",
+      "audio_headphone_surround": "Âm thanh vòm tai nghe",
+      "encoder_focus": "Trọng tâm bộ mã hóa",
+      "sleep_after_idle_minutes": "Ngủ khi không hoạt động"
+    }
+},
   "support": {
     "bundle_desc": "Gói hỗ trợ gồm nhật ký và thông tin chẩn đoán của máy chủ để khắc phục sự cố, trong đó địa chỉ, tên người dùng và thiết bị cùng tên trò chơi được thay bằng ký hiệu.",
     "bundle_download": "Tải gói hỗ trợ",

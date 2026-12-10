@@ -8,7 +8,7 @@
   import { navigate, query } from '../lib/router.svelte';
   import { checkSession } from '../lib/session.svelte';
 
-  let remember = $state(true);
+  let remember = $state(false);
   let busy = $state(false);
   let error = $state('');
   /** Set on this PC: the program that sets a new sign-in. */

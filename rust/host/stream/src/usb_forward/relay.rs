@@ -2,6 +2,7 @@
 
 use super::{Opened, Requested, UsbForwarding, Vhci, status, unplug};
 use anyhow::{Context, Result, anyhow, bail};
+use butterpollo_session::file_transfer::Pacer;
 use rubylight_protocol::{
     usb::{UsbReason, UsbState},
     usbip::{self as wire, Header},
@@ -9,7 +10,7 @@ use rubylight_protocol::{
 use std::{
     net::{Ipv4Addr, SocketAddr},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
@@ -24,6 +25,18 @@ const OPEN_TIMEOUT: Duration = Duration::from_secs(20);
 const STOP_ATTACH_WAIT: Duration = Duration::from_secs(5);
 /// Transfers in flight on one device; a driver keeps a few per endpoint.
 const MAX_IN_FLIGHT: usize = 512;
+/// Ceiling for relayed bytes, as the file-transfer pacer applies it: far above a
+/// USB 2 device's bulk rate and a stream's share of the LAN, so only an unbounded
+/// flood (a client answering submit after submit at loopback speed) is slowed.
+const RELAY_RATE: u64 = 200 << 20;
+/// What the relay may move at once after a pause, either direction.
+const RELAY_BURST: u64 = 8 << 20;
+/// How long both ends of a relay may stay silent before it is closed: a silent
+/// client must not hold the hub port and device slot to the session's end. Ten
+/// minutes is far past any attached device's pauses between transfers.
+const IDLE_TIMEOUT: Duration = Duration::from_secs(600);
+/// How often the idle watch checks the last activity.
+const IDLE_CHECK: Duration = Duration::from_secs(30);
 
 /// [`unplug`] off the async workers: usbip.exe takes up to 15 s.
 async fn unplug_blocking(
@@ -112,6 +125,14 @@ impl UsbForwarding {
                     opened.request_id,
                     UsbState::Failed,
                     UsbReason::Driver,
+                )]
+            }
+            Ok(Closed::Idle) => {
+                tracing::warn!(client = %opened.client, device = %opened.device.name, "USB device detached: the relay timed out idle");
+                vec![status(
+                    opened.request_id,
+                    UsbState::Failed,
+                    UsbReason::DeviceError,
                 )]
             }
             Err(error) => {
@@ -355,6 +376,7 @@ enum Closed {
     Requested,
     Device,
     Driver,
+    Idle,
 }
 
 struct Submitted {
@@ -382,10 +404,43 @@ where
     let (mut from_driver, mut to_driver) = driver.split();
     let (mut from_client, mut to_client) = tokio::io::split(tunnel);
     let flight = Mutex::new(InFlight::default());
+    let activity = Arc::new(Mutex::new(Instant::now()));
+    let mut client_pacer = Pacer::new(Some(RELAY_RATE), RELAY_BURST, Instant::now());
+    let mut driver_pacer = Pacer::new(Some(RELAY_RATE), RELAY_BURST, Instant::now());
     tokio::select! {
-        result = commands(&mut from_driver, &mut to_client, &flight) => result.map(|()| Closed::Driver),
-        result = replies(&mut from_client, &mut to_driver, &flight) => result.map(|()| Closed::Device),
+        result = commands(&mut from_driver, &mut to_client, &flight, &mut client_pacer, &activity) => result.map(|()| Closed::Driver),
+        result = replies(&mut from_client, &mut to_driver, &flight, &mut driver_pacer, &activity) => result.map(|()| Closed::Device),
         () = stop.notified() => Ok(Closed::Requested),
+        () = idle_for(&activity) => Ok(Closed::Idle),
+    }
+}
+
+/// Resolves once neither direction has moved for [`IDLE_TIMEOUT`].
+async fn idle_for(activity: &Arc<Mutex<Instant>>) {
+    loop {
+        tokio::time::sleep(IDLE_CHECK).await;
+        let idle = activity
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .elapsed();
+        if idle >= IDLE_TIMEOUT {
+            return;
+        }
+    }
+}
+
+/// Notes relay traffic in either direction for [`idle_for`].
+fn touch_activity(activity: &Arc<Mutex<Instant>>) {
+    *activity
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Instant::now();
+}
+
+/// Waits until the pacer allows `bytes` through, as file transfers wait.
+async fn pace(pacer: &mut Pacer, bytes: u64) {
+    let wait = pacer.take(bytes, Instant::now());
+    if !wait.is_zero() {
+        tokio::time::sleep(wait).await;
     }
 }
 
@@ -403,7 +458,13 @@ async fn header<R: AsyncRead + Unpin>(
 }
 
 /// The driver's submits and unlinks, to the client.
-async fn commands<R, W>(from: &mut R, to: &mut W, flight: &Mutex<InFlight>) -> Result<()>
+async fn commands<R, W>(
+    from: &mut R,
+    to: &mut W,
+    flight: &Mutex<InFlight>,
+    pacer: &mut Pacer,
+    activity: &Arc<Mutex<Instant>>,
+) -> Result<()>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -467,13 +528,21 @@ where
             }
             _ => {}
         }
+        pace(pacer, message.len() as u64).await;
         to.write_all(&message).await.context("writing the tunnel")?;
         to.flush().await.context("writing the tunnel")?;
+        touch_activity(activity);
     }
 }
 
 /// The client's replies, to the driver, each checked against what the driver asked.
-async fn replies<R, W>(from: &mut R, to: &mut W, flight: &Mutex<InFlight>) -> Result<()>
+async fn replies<R, W>(
+    from: &mut R,
+    to: &mut W,
+    flight: &Mutex<InFlight>,
+    pacer: &mut Pacer,
+    activity: &Arc<Mutex<Instant>>,
+) -> Result<()>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -557,6 +626,8 @@ where
                 );
             }
         }
+        pace(pacer, message.len() as u64).await;
         to.write_all(&message).await.context("writing the driver")?;
+        touch_activity(activity);
     }
 }

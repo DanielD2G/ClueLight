@@ -94,8 +94,30 @@ impl DvrStore {
         limit: u64,
         open: &[String],
     ) -> Result<Vec<String>, quota::Refusal> {
+        self.make_room_with_in_flight(dir, incoming, disk_incoming, limit, open, &[])
+    }
+
+    /// [`Self::make_room`] counting `in_flight` too: synthetic open entries for bytes being
+    /// written right now (a recording's `.tmp` file and a replay clip on its writer thread),
+    /// which [`list`] cannot see because they have no sidecar and no `<id>.mp4` yet. Callers
+    /// must not also count those bytes in `incoming` or pass their ids in `open` twice over:
+    /// either `incoming` already covers the writer's own file (the recording writer), or the
+    /// synthetic entry does (a replay save planned beside a running recording).
+    ///
+    /// After evicting, the folder is listed again and re-checked against the real free space:
+    /// a delete that fails (or a Windows delete whose space is not freed yet) must not be
+    /// counted as room made, so the write is refused instead of overrunning the quota.
+    pub fn make_room_with_in_flight(
+        &self,
+        dir: &Path,
+        incoming: u64,
+        disk_incoming: u64,
+        limit: u64,
+        open: &[String],
+        in_flight: &[StoredClip],
+    ) -> Result<Vec<String>, quota::Refusal> {
         let _disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
-        let stored: Vec<StoredClip> = list(dir)
+        let mut stored: Vec<StoredClip> = list(dir)
             .into_iter()
             .map(|clip| StoredClip {
                 open: open.contains(&clip.id),
@@ -108,6 +130,8 @@ impl DvrStore {
                 },
             })
             .collect();
+        let in_flight_bytes: u64 = in_flight.iter().map(|clip| clip.bytes).sum();
+        stored.extend(in_flight.iter().cloned());
         // `plan` checks the floor against `incoming`; shift the free space so it is checked
         // against `disk_incoming`.
         let free = free_bytes_for(dir)
@@ -121,6 +145,25 @@ impl DvrStore {
                 Err(error) => {
                     tracing::warn!(clip = %id, %error, "stream dvr: clip could not be deleted for room")
                 }
+            }
+        }
+        if !evict.is_empty() {
+            // The plan assumed every evicted byte was freed. Trust only what is on disk now:
+            // a clip still listed (its delete failed or is pending) still counts against the
+            // quota, and the volume's real free space must still clear the floor after
+            // `disk_incoming` more bytes are written.
+            let used_now: u64 = list(dir)
+                .iter()
+                .map(|clip| clip.size_bytes)
+                .sum::<u64>()
+                .saturating_add(in_flight_bytes);
+            if used_now.saturating_add(incoming) > limit {
+                return Err(quota::Refusal::QuotaExceeded);
+            }
+            if let Some(free_now) = free_bytes_for(dir)
+                && free_now < disk_incoming.saturating_add(quota::DISK_FLOOR_BYTES)
+            {
+                return Err(quota::Refusal::DiskFull);
             }
         }
         Ok(evict)
@@ -172,6 +215,28 @@ pub fn recover_at_start(h: &crate::state::Shared) {
         });
     if let Err(error) = spawned {
         tracing::warn!(%error, "stream dvr: the clips folder was not checked for unfinished clips");
+    }
+}
+
+/// Sweeps the clips folder when a stream's replay buffer arms, on a thread of its own:
+/// [`recover_before`] with the arm as the cutoff, so files this stream writes from here on
+/// (modified after the cutoff) are never touched while the leftovers of an earlier writer —
+/// orphan videos, orphan sidecars and a stale `.tmp` its owner never finished — are resolved
+/// before the new worker plans quota against them.
+pub fn sweep_at_arm(dir: &Path) {
+    if refused(dir) || !dir.is_dir() {
+        return;
+    }
+    let started = SystemTime::now();
+    let dir = dir.to_owned();
+    let spawned = std::thread::Builder::new()
+        .name("dvr-sweep".into())
+        .spawn(move || {
+            butterpollo_win_io::background_write::lower_current_thread();
+            recover_before(&dir, started);
+        });
+    if let Err(error) = spawned {
+        tracing::warn!(%error, "stream dvr: the clips folder was not swept when the replay buffer armed");
     }
 }
 

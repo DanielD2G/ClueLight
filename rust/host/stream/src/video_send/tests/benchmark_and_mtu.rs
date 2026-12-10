@@ -248,6 +248,25 @@ fn sender_handoff_benchmark() -> Result<()> {
     Ok(())
 }
 #[test]
+fn a_tunnelled_peers_packet_size_is_capped_to_fit_the_outer_wire() {
+    use super::super::tunnel_capped_packet_size;
+    // In the tunnel ranges (127.77/127.78): an encrypted stock 1392 reaches
+    // 1392 + 16 + 32 + 40 (sealing) + 28 (outer) = 1508 > 1500 uncapped.
+    let tunnel: std::net::IpAddr = "127.77.1.2".parse().unwrap();
+    assert_eq!(tunnel_capped_packet_size(1392, true, tunnel), 1280);
+    assert_eq!(tunnel_capped_packet_size(1392, false, tunnel), 1312);
+    assert_eq!(tunnel_capped_packet_size(8192, true, tunnel), 1280);
+    // Nightjar Auto (1024) already fits and is unchanged, capped or not.
+    assert_eq!(tunnel_capped_packet_size(1024, true, tunnel), 1024);
+    // A LAN peer keeps its negotiated size.
+    let lan: std::net::IpAddr = "192.168.4.20".parse().unwrap();
+    assert_eq!(tunnel_capped_packet_size(1392, true, lan), 1392);
+    assert_eq!(tunnel_capped_packet_size(8192, true, lan), 8192);
+    // The capped encrypted datagram plus sealing and outer headers fits 1400.
+    assert!(1280 + 16 + 32 + 40 + 28 <= 1400);
+}
+
+#[test]
 fn only_what_reached_the_socket_is_counted_for_the_link_rate_controller() {
     use butterpollo_media_policy::network_pacing::overhead;
     // Ten offered, three refused: seven datagrams and the bytes the socket took.

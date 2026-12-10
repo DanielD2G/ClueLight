@@ -86,11 +86,15 @@
     }
   }
 
+  /** Why the games list could not be read; without it the live game's name silently went missing. */
+  let gamesError = $state('');
   async function loadGames() {
     try {
       apps = (await api.apps.list()).apps;
-    } catch {
+      gamesError = '';
+    } catch (failure) {
       apps = null;
+      gamesError = reason(failure);
     }
   }
 
@@ -140,6 +144,7 @@
       : 'Every stream this PC ran, with how it went, newest first.'}
   />
 
+  {#if gamesError}<p class="notice warn" role="status">Couldn't refresh the games list ({gamesError}); the live game's name may be out of date.</p>{/if}
   {#if staged.length}
     <LiveCommandStage label="Live now"
       streams={staged}
@@ -233,7 +238,7 @@
         <tbody>
           {#each shown as entry (entry.id)}
             <tr>
-              <td class="when" data-label="Ended"><span title={when(entry.ended_unix_ms / 1000)}>{ago(entry.ended_unix_ms / 1000)}</span></td>
+              <td class="when" data-label="Ended"><span class="when-relative">{ago(entry.ended_unix_ms / 1000)}</span><span class="when-full muted">{when(entry.ended_unix_ms / 1000)}</span></td>
               <td class="session" data-label="Session">
                 <span class="device">{entry.device_name || 'Unknown device'}</span>
                 <span class="game">{entry.app || 'No game'}</span>
@@ -365,6 +370,10 @@
   }
   .when {
     min-width: 11ch;
+  }
+  .when-relative,
+  .when-full {
+    display: block;
   }
   /* A row stays one line where it can: on a phone the table scrolls sideways
      rather than stacking a codec name one syllable per line. */

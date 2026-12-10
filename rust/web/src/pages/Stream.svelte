@@ -9,6 +9,7 @@
   import Select from '../components/Select.svelte';
   import GuestPanel from '../components/stream/GuestPanel.svelte';
   import { backAfterRestart, confirmRestart } from '../components/maintenance/host';
+  import { confirmClose } from '../components/library/app';
   import { api, sessionCsrfToken } from '../lib/api';
   import { failed } from '../lib/feedback.svelte';
   import { link } from '../lib/router.svelte';
@@ -282,6 +283,7 @@
   async function quit() {
     const current = stream;
     if (!current) return;
+    if (!(await confirmClose(title || 'the running game'))) return;
     leave();
     quitting = true;
     try {
@@ -543,7 +545,7 @@
       {/if}
       <Button size="sm" icon="monitor" disabled={phase !== 'streaming'} onclick={fullscreen}>Full screen</Button>
       <Button size="sm" variant="secondary" onclick={disconnect}>Disconnect</Button>
-      <Button size="sm" variant="danger" icon="stop" onclick={quit}>Quit app</Button>
+      <Button size="sm" variant="danger" icon="stop" busy={quitting} disabled={quitting} onclick={quit}>Quit app</Button>
     </div>
     <!-- The picture takes every key and pointer event while it has the focus, as a game does. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -577,6 +579,13 @@
       {/if}
     </p>
   </section>
+
+  {#if live && choice && choice.codec !== 'h264'}
+    <p class="muted" role="status">
+      Guests watch this stream in their browser, which may not play {codecName(choice.codec)}. H.264 plays in every
+      browser — if a guest cannot join, switch the codec above to H.264.
+    </p>
+  {/if}
 
   {#if phase !== 'checking' && phase !== 'off' && phase !== 'failed'}
     <GuestPanel localStreaming={live} />

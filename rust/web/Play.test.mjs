@@ -48,6 +48,48 @@ test('the proof is the TV protocol’s HMAC of the nonce, and the socket is the 
   assert.equal(play.PLAY_PROTOCOL, 'rubylight.play.v2');
 });
 
+test('the sealed pairing reply opens only for this attempt’s ephemeral key', async () => {
+  // The host side, acted out with WebCrypto directly: its own ephemeral
+  // keypair, HKDF-SHA256 and AES-256-GCM (the butterpollo_crypto::pairing_seal
+  // parameters play.ts mirrors). A drift in either copy fails here.
+  const subtle = crypto.subtle;
+  const encoder = new TextEncoder();
+  const bytesOf = (text) => Uint8Array.from(text.match(/../g), (pair) => parseInt(pair, 16));
+  const hexOf = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  const sealFor = async (clientPublicHex) => {
+    const host = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits']);
+    const clientPublic = await subtle.importKey('raw', bytesOf(clientPublicHex), { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = await subtle.deriveBits({ name: 'ECDH', public: clientPublic }, host.privateKey, 256);
+    const base = await subtle.importKey('raw', shared, { name: 'HKDF' }, false, ['deriveBits']);
+    const keyBytes = await subtle.deriveBits(
+      { name: 'HKDF', hash: 'SHA-256', salt: encoder.encode('moonlight-webrtc-tv-pairing-seal-salt-v1'), info: encoder.encode('moonlight-webrtc-tv-pairing-seal-v1') },
+      base,
+      256,
+    );
+    const aes = await subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ciphertext = new Uint8Array(await subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: encoder.encode(`moonlight-webrtc-tv-pairing-sealed-v1:${ID}:${NONCE}`) },
+      aes,
+      encoder.encode(JSON.stringify({ clientId: ID, clientSecret: SECRET })),
+    ));
+    const hostPublic = new Uint8Array(await subtle.exportKey('raw', host.publicKey));
+    return hexOf(Buffer.concat([hostPublic, iv, ciphertext]));
+  };
+  const client = await play.pairingEphemeral();
+  assert.ok(client, 'WebCrypto is available');
+  assert.equal(client.publicKeyHex.length, 130);
+  assert.ok(client.publicKeyHex.startsWith('04'));
+  const blob = await sealFor(client.publicKeyHex);
+  assert.ok(!blob.includes(SECRET));
+  assert.deepEqual(await client.unseal(ID, NONCE, blob), { clientId: ID, secret: SECRET });
+  const other = await play.pairingEphemeral();
+  await assert.rejects(other.unseal(ID, NONCE, blob), (error) => error.code === 'pairing-sealed');
+  await assert.rejects(client.unseal(ID, '00'.repeat(32), blob), (error) => error.code === 'pairing-sealed');
+  await assert.rejects(client.unseal(ID, NONCE, 'garbage'), (error) => error.code === 'pairing-sealed');
+  assert.equal(await play.pairingEphemeral(null), null, 'without WebCrypto there is no key to send');
+});
+
 test('a PIN is four digits from the random source', () => {
   assert.equal(play.newPin((a) => (a[0] = 7)), '0007');
   assert.equal(play.newPin((a) => (a[0] = 4_294_967_295)), '7295');
@@ -286,7 +328,7 @@ test('the dock holds every stream control, each one reachable by remote, and one
   const props = { title: 'Portal 2', picture: 'HEVC · 1080p60', muted: false, stats: true, fullscreen: false, canFullscreen: true, source: 'xbox',
     onresume() {}, onfullscreen() {}, onmute() {}, onstats() {}, ondisconnect() {}, onquit() {} };
   let body = render(Dock, { props }).body;
-  assert.match(body, /role="dialog" aria-modal="true" aria-label="Stream menu"/);
+  assert.match(body, /<dialog[^>]*aria-label="Stream menu"/);
   assert.match(body, /Portal 2/);
   assert.match(body, /HEVC · 1080p60/);
   const controls = body.match(/<button class="control[^"]*"[^>]*>/g) ?? [];

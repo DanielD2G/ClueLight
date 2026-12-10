@@ -208,8 +208,11 @@ pub fn restart() -> Result<()> {
     Ok(())
 }
 /// A PNG of `source` in the covers folder, converted again only when the
-/// source changes.
-fn png(h: &Shared, source: &str, name: &str) -> Option<PathBuf> {
+/// source changes, and only while this pass's conversion `budget` lasts (as the
+/// launcher covers' download budget): a first sync of a large library must not
+/// convert every game's artwork before the sync can finish; what the budget
+/// deferred is converted on the next pass.
+fn png(h: &Shared, source: &str, name: &str, budget: &crate::steam::CoverBudget) -> Option<PathBuf> {
     let source = Path::new(source);
     let metadata = std::fs::metadata(source).ok()?;
     let folder = h.directory.join("covers");
@@ -223,6 +226,9 @@ fn png(h: &Shared, source: &str, name: &str) -> Option<PathBuf> {
     let record = folder.join(format!("{name}.png.src"));
     if png.is_file() && std::fs::read_to_string(&record).is_ok_and(|saved| saved == stamp) {
         return Some(png);
+    }
+    if !budget.allow_download() {
+        return png.is_file().then_some(png);
     }
     match butterpollo_win_graphics::image::to_png(source, &png) {
         Ok(_) => {
@@ -250,15 +256,18 @@ pub fn sync(h: &Shared) -> Result<Outcome> {
     }
     snapshot()?;
     let games = CATALOG.lock().unwrap().games.clone();
+    // Conversions per pass, cover and icon alike: 32 spends, i.e. 16 games' artwork,
+    // within the launcher covers' pass budget; the rest wait for the next pass.
+    let budget = crate::steam::CoverBudget::new(32, crate::steam::COVER_PASS_BUDGET);
     let artwork: Artwork = games
         .iter()
         .map(|game| {
             let id = game.id.to_ascii_lowercase();
             let cover = (!game.box_art_path.is_empty())
-                .then(|| png(h, &game.box_art_path, &format!("playnite_{id}")))
+                .then(|| png(h, &game.box_art_path, &format!("playnite_{id}"), &budget))
                 .flatten();
             let icon = (!game.icon_path.is_empty())
-                .then(|| png(h, &game.icon_path, &format!("playnite_icon_{id}")))
+                .then(|| png(h, &game.icon_path, &format!("playnite_icon_{id}"), &budget))
                 .flatten();
             (id, (cover, icon))
         })

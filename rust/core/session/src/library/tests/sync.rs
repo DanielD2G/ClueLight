@@ -468,6 +468,89 @@ fn an_uninstalled_synced_game_leaves_only_after_a_clean_read_and_manual_apps_sta
 }
 
 #[test]
+fn a_synced_launchers_app_gets_its_launch_fields_refreshed_until_it_is_edited() {
+    let settings = Settings::default();
+    let mut apps = vec![];
+    reconcile(&mut apps, &[mirage()], &settings, &Source::ALL, &[]);
+    assert_eq!(apps[0]["cmd"], "uplay://launch/13504");
+    assert_eq!(apps[0][LAUNCHER_COMMAND], "uplay://launch/13504");
+    assert_eq!(apps[0][LAUNCHER_NAME], "Mirage");
+    apps[0]["custom"] = json!(true);
+    apps[0]["image-path"] = json!("D:/mine.png");
+    // The launcher moved the game, renamed it and launches it another way.
+    let mut moved = mirage();
+    moved.name = "Mirage Reborn".into();
+    moved.install_dir = r"F:\Games\Mirage2".into();
+    moved.working_dir = PathBuf::from(r"F:\Games\Mirage2");
+    moved.launch = Some(Launch::Program {
+        program: r"C:\UbisoftConnect.exe".into(),
+        arguments: "-launch 13504".into(),
+    });
+    let change = reconcile(&mut apps, &[moved.clone()], &settings, &Source::ALL, &[]);
+    assert_eq!(change.updated, 1, "{change:?}");
+    assert_eq!(change.handed_over, 0);
+    assert_eq!(apps[0]["name"], "Mirage Reborn");
+    assert_eq!(apps[0][LAUNCHER_NAME], "Mirage Reborn");
+    assert_eq!(apps[0]["cmd"], r#""C:\UbisoftConnect.exe" -launch 13504"#);
+    assert_eq!(apps[0][LAUNCHER_COMMAND], apps[0]["cmd"]);
+    assert_eq!(apps[0]["launcher-install-dir"], r"F:\Games\Mirage2");
+    assert_eq!(apps[0]["custom"], json!(true), "custom fields stay");
+    assert_eq!(apps[0]["image-path"], "D:/mine.png", "the user's cover stays");
+    // Nothing left to refresh.
+    assert_eq!(
+        reconcile(&mut apps, &[moved], &settings, &Source::ALL, &[]),
+        SyncChange::default()
+    );
+    let mut renamed = mirage();
+    renamed.name = "Mirage Again".into();
+    // Edited outside the console: handed over instead of rewritten, and kept even
+    // when the game later leaves.
+    apps[0]["cmd"] = json!("my command");
+    let change = reconcile(&mut apps, &[renamed], &settings, &Source::ALL, &[]);
+    assert_eq!(change.handed_over, 1);
+    assert_eq!(apps[0]["cmd"], "my command");
+    assert_eq!(apps[0]["name"], "Mirage Reborn");
+    assert_eq!(apps[0].get(SYNCED_BY), None);
+    assert_eq!(apps[0][MANAGED], "manual");
+    assert_eq!(
+        reconcile(&mut apps, &[], &settings, &Source::ALL, &[]),
+        SyncChange::default()
+    );
+    assert_eq!(apps.len(), 1);
+    // A name edited outside the console hands over too.
+    let mut apps = vec![];
+    reconcile(&mut apps, &[mirage()], &settings, &Source::ALL, &[]);
+    apps[0]["name"] = json!("My Mirage");
+    let change = reconcile(&mut apps, &[renamed], &settings, &Source::ALL, &[]);
+    assert_eq!(change.handed_over, 1);
+    assert_eq!(apps[0]["name"], "My Mirage");
+}
+
+#[test]
+fn a_synced_app_from_before_the_name_baseline_keeps_its_name_but_gets_its_command() {
+    let settings = Settings::default();
+    let mut apps = vec![json!({
+        "name": "My Mirage", "uuid": mirage().uuid(),
+        "launcher-source": "ubisoft", "launcher-id": "13504",
+        "launcher-managed": "auto", "synced-by": "launcher",
+        "cmd": "uplay://launch/13504", "launcher-command": "uplay://launch/13504",
+        "working-dir": r"F:\Games\Mirage",
+    })];
+    let mut moved = mirage();
+    moved.name = "Mirage Reborn".into();
+    moved.launch = Some(Launch::Program {
+        program: r"C:\UbisoftConnect.exe".into(),
+        arguments: "-launch 13504".into(),
+    });
+    let change = reconcile(&mut apps, &[moved], &settings, &Source::ALL, &[]);
+    assert_eq!(change.updated, 1);
+    assert_eq!(change.handed_over, 0);
+    assert_eq!(apps[0]["name"], "My Mirage", "no baseline: preserved, never guessed");
+    assert!(apps[0].get(LAUNCHER_NAME).is_none());
+    assert_eq!(apps[0]["cmd"], r#""C:\UbisoftConnect.exe" -launch 13504"#);
+}
+
+#[test]
 fn the_ownership_stamp_runs_once_and_takes_steam_apps_only_after_the_old_opt_in() {
     let document = || {
         json!({"apps": [

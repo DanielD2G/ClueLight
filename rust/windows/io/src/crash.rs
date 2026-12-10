@@ -121,6 +121,7 @@ pub fn initialize(directory: &Path) -> Result<()> {
     );
     let directory = directory.join("crashes");
     std::fs::create_dir_all(&directory)?;
+    prune_dumps(&directory);
     // SAFETY: CreateEventW returns a new event handle that nothing else owns.
     let completed =
         unsafe { OwnedHandle::from_raw_handle(CreateEventW(None, false, false, None)?.0) };
@@ -180,6 +181,58 @@ pub fn initialize(directory: &Path) -> Result<()> {
         previous(info);
     }));
     Ok(())
+}
+
+/// Crash dumps kept in the crashes directory: the newest few, and none older than the age cap.
+/// Minidumps can hold memory contents, so they do not accumulate without bound on the PC.
+const MAX_DUMPS: usize = 5;
+const MAX_DUMP_AGE: std::time::Duration = std::time::Duration::from_secs(90 * 24 * 60 * 60);
+
+/// Best-effort retention sweep of the crashes directory: deletes `.dmp` files beyond the newest
+/// [`MAX_DUMPS`] or older than [`MAX_DUMP_AGE`]. Never fails startup; reports once what it removed.
+fn prune_dumps(directory: &Path) {
+    let now = std::time::SystemTime::now();
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return;
+    };
+    let dumps: Vec<(PathBuf, std::time::SystemTime)> = entries
+        .flatten()
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "dmp"))
+        .filter_map(|entry| {
+            let modified = entry.metadata().ok()?.modified().ok()?;
+            Some((entry.path(), modified))
+        })
+        .collect();
+    let remove = select_dumps_to_delete(dumps, now);
+    let mut removed = 0;
+    for path in &remove {
+        if std::fs::remove_file(path).is_ok() {
+            removed += 1;
+        }
+    }
+    if removed > 0 {
+        eprintln!(
+            "butterpollo: removed {removed} old crash dump(s) from {}",
+            directory.display()
+        );
+    }
+}
+
+/// Which dumps a sweep removes: every `.dmp` past the newest [`MAX_DUMPS`], and any older than
+/// [`MAX_DUMP_AGE`] at `now`, newest first.
+fn select_dumps_to_delete(
+    mut dumps: Vec<(PathBuf, std::time::SystemTime)>,
+    now: std::time::SystemTime,
+) -> Vec<PathBuf> {
+    dumps.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| b.0.cmp(&a.0)));
+    dumps
+        .iter()
+        .enumerate()
+        .filter(|(index, (_, modified))| {
+            *index >= MAX_DUMPS || now.duration_since(*modified).is_ok_and(|age| age > MAX_DUMP_AGE)
+        })
+        .map(|(_, (path, _))| path.clone())
+        .collect()
 }
 
 /// Private helper entry point; stdin and the completion event belong to the host.
@@ -416,6 +469,49 @@ mod tests {
             }
             mode => panic!("unknown crash test {mode}"),
         }
+    }
+
+    #[test]
+    fn retention_keeps_the_newest_few_and_drops_aged_dumps() {
+        let now = std::time::SystemTime::now();
+        let day = Duration::from_secs(24 * 60 * 60);
+        let dump = |name: &str, age: Duration| (PathBuf::from(name), now - age);
+        // Seven fresh dumps: only the two oldest go.
+        let fresh: Vec<_> = (0..7)
+            .map(|i| dump(&format!("fresh{i}.dmp"), day * (i as u32 + 1)))
+            .collect();
+        let mut gone = select_dumps_to_delete(fresh, now);
+        gone.sort();
+        assert_eq!(
+            gone,
+            vec![
+                PathBuf::from("fresh5.dmp"),
+                PathBuf::from("fresh6.dmp")
+            ]
+        );
+        // Within the count, anything past the age cap still goes.
+        let aged = vec![
+            dump("today.dmp", day),
+            dump("old.dmp", MAX_DUMP_AGE + day),
+        ];
+        assert_eq!(
+            select_dumps_to_delete(aged, now),
+            vec![PathBuf::from("old.dmp")]
+        );
+        // The sweep itself removes files from a real directory, bounded to the cap.
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..7 {
+            std::fs::write(dir.path().join(format!("butterpollo.1.{i}.dmp")), b"MDMP").unwrap();
+        }
+        std::fs::write(dir.path().join("panic.txt"), b"kept").unwrap();
+        prune_dumps(dir.path());
+        let left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(left.len(), 6, "{left:?}");
+        assert!(left.iter().any(|name| name == "panic.txt"), "{left:?}");
     }
 
     fn report(mode: &str) -> (tempfile::TempDir, Vec<u8>) {

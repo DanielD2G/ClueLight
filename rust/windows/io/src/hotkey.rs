@@ -49,7 +49,7 @@ impl Hotkey {
                 }
                 let _ = UnregisterHotKey(None, ID);
             })?;
-        match registered.recv() {
+        match registered.recv_timeout(std::time::Duration::from_secs(10)) {
             Ok(Ok(thread)) => Ok(Self {
                 thread,
                 worker: Some(worker),
@@ -58,7 +58,13 @@ impl Hotkey {
                 let _ = worker.join();
                 Err(error).context("another program may already use this key combination")
             }
-            Err(_) => {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // The worker never reached its registration report: waiting
+                // longer would hang the caller, and joining could hang too.
+                // The detached thread's send fails once it does register.
+                anyhow::bail!("the restore-hotkey worker did not start within 10 s")
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = worker.join();
                 anyhow::bail!("the hotkey thread stopped")
             }

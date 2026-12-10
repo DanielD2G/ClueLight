@@ -7,6 +7,9 @@ use tokio::sync::oneshot;
 
 pub(super) struct Pairing {
     pub(super) request_id: String,
+    /// The client's ephemeral P-256 public key (hex) for this attempt: the
+    /// credentials are sealed to it instead of sent in the clear.
+    pub(super) sealed_to: Option<String>,
     pub(super) entered: oneshot::Receiver<PinEntry>,
     pub(super) deadline: tokio::time::Instant,
 }
@@ -65,7 +68,13 @@ pub(super) fn name_problem(pin: &str, name: &str) -> Option<&'static str> {
 }
 
 impl Connection {
-    pub(super) fn request_pairing(&mut self, pin: &str, name: &str, out: &mut Vec<ServerMessage>) {
+    pub(super) fn request_pairing(
+        &mut self,
+        pin: &str,
+        name: &str,
+        pairing_public_key: Option<&str>,
+        out: &mut Vec<ServerMessage>,
+    ) {
         if self.client.is_some() {
             out.push(Self::error(
                 ErrorCode::AlreadyAuthenticated,
@@ -74,6 +83,41 @@ impl Connection {
             ));
             return;
         }
+        // The paired secret is a long-term credential and protocol v2 sends it in
+        // the `paired` reply. Over plain `ws://` anyone on the path could read
+        // that one exchange and sign in as this device from then on, so a pairing
+        // that would cross the network in the clear is refused before a PIN is
+        // asked for. A client that sends an ephemeral public key gets the reply
+        // sealed to it (see `butterpollo_crypto::pairing_seal`), which is safe
+        // over plain `ws://`; without one, pairing still works over the HTTPS
+        // play/console ports, or from this PC itself over loopback, where the
+        // secret never leaves the machine. Anything else fails closed.
+        if self.peer.opened.plain() && !self.peer.this_pc && pairing_public_key.is_none() {
+            tracing::info!(peer = %self.peer.address, "WebRTC pairing refused: no ephemeral key to seal the device secret for, so it would cross unencrypted ws:// in the clear");
+            out.push(Self::error(
+                ErrorCode::PairingFailed,
+                "request-pairing",
+                "Pairing over the unencrypted WebSocket needs a client that encrypts the pairing reply; update the client, or pair over HTTPS instead",
+            ));
+            return;
+        }
+        // A key that is not a curve point can never be sealed to: refuse it
+        // now, before a PIN is asked for and before the rate limit is spent.
+        let sealed_to = match pairing_public_key {
+            None => None,
+            Some(key) if butterpollo_crypto::pairing_seal::pairing_public_key_valid(key) => {
+                Some(key.to_owned())
+            }
+            Some(_) => {
+                tracing::info!(peer = %self.peer.address, "WebRTC pairing refused: pairingPublicKey is not a valid P-256 public key");
+                out.push(Self::error(
+                    ErrorCode::InvalidMessage,
+                    "request-pairing",
+                    "pairingPublicKey is not a valid P-256 public key",
+                ));
+                return;
+            }
+        };
         let name = if name.trim().is_empty() {
             "WebRTC client"
         } else {
@@ -133,6 +177,7 @@ impl Connection {
         let notice_id = request_id.clone();
         self.pairing = Some(Pairing {
             request_id,
+            sealed_to,
             entered,
             deadline,
         });
@@ -221,26 +266,63 @@ impl Connection {
                         out.push(failure(code, text));
                     }
                     Ok(credentials) => {
-                        self.challenge.discard();
-                        if self.peer.opened.plain() {
-                            // Protocol v2 has no encryption of its own: the secret is visible to
-                            // a passive observer on the local network during this one exchange.
-                            tracing::warn!(device = %name, peer = %self.peer.address, "WebRTC device paired over plain ws://: its secret crossed the local network unencrypted once. Unpair it on Devices if anyone could watch this network.");
-                        }
-                        out.push(ServerMessage::paired(
-                            credentials.client_id.clone(),
-                            credentials.secret.clone(),
-                        ));
-                        if self
-                            .clients
-                            .authenticate(self.id, &credentials.client_id)
-                            .is_ok()
-                        {
-                            self.client = Some(Authenticated {
-                                client_id: credentials.client_id,
-                                name,
+                        // The reply is sealed to the client's ephemeral key of
+                        // this attempt, bound to this connection's nonce, so
+                        // the secret never crosses plain `ws://` in the clear.
+                        // The key was validated when the request arrived, so
+                        // sealing does not fail in practice; if it ever did,
+                        // the pairing fails instead of falling back to plain.
+                        let sealed_to = pairing.sealed_to.clone();
+                        let nonce = self.challenge.nonce().unwrap_or_default().to_owned();
+                        let sealed = sealed_to
+                            .as_deref()
+                            .map(|key| {
+                                butterpollo_crypto::pairing_seal::seal_paired_credentials(
+                                    key,
+                                    &credentials.client_id,
+                                    &nonce,
+                                    &credentials.secret,
+                                )
+                            })
+                            .flatten();
+                        if sealed_to.is_some() && sealed.is_none() {
+                            tracing::warn!(device = %name, peer = %self.peer.address, "WebRTC pairing failed: the reply could not be sealed to the client's ephemeral key");
+                            out.push(failure(
+                                ErrorCode::PairingFailed,
+                                "Pairing failed: the encrypted pairing reply could not be prepared",
+                            ));
+                        } else {
+                            self.challenge.discard();
+                            if self.peer.opened.plain()
+                                && !self.peer.this_pc
+                                && sealed_to.is_none()
+                            {
+                                // No ephemeral key: the secret is visible to a
+                                // passive observer on the local network during
+                                // this one exchange.
+                                tracing::warn!(device = %name, peer = %self.peer.address, "WebRTC device paired over plain ws://: its secret crossed the local network unencrypted once. Unpair it on Devices if anyone could watch this network.");
+                            }
+                            out.push(match sealed {
+                                Some(blob) => ServerMessage::paired_sealed(
+                                    credentials.client_id.clone(),
+                                    blob,
+                                ),
+                                None => ServerMessage::paired(
+                                    credentials.client_id.clone(),
+                                    credentials.secret.clone(),
+                                ),
                             });
-                            self.startup(out);
+                            if self
+                                .clients
+                                .authenticate(self.id, &credentials.client_id)
+                                .is_ok()
+                            {
+                                self.client = Some(Authenticated {
+                                    client_id: credentials.client_id,
+                                    name,
+                                });
+                                self.startup(out);
+                            }
                         }
                     }
                 }

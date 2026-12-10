@@ -1339,6 +1339,32 @@
       "advanced": "고급"
     }
   },
+  "couch_menu": {
+    "title": "호스트 메뉴",
+    "back_to_game": "게임으로 돌아가기",
+    "radeon": "Radeon 설정",
+    "restore_radeon": "Radeon 설정 복원",
+    "back": "뒤로",
+    "profile": "프로필: ",
+    "disconnect": "연결 끊기(게임은 계속 실행됨)",
+    "end_session": "세션 종료",
+    "close_game": "게임 종료",
+    "run": "실행",
+    "next_stream": "다음 스트림부터 적용",
+    "confirm": "5초 이내에 다시 눌러 확인",
+    "working": "작업 중...",
+    "failed": "실패: ",
+    "needs_host_control": "호스트 제어 필요",
+    "on": "켬",
+    "off": "끔",
+    "hint": "Enter/A: 선택  Esc/B: 뒤로",
+    "items": {
+      "audio_night_mode": "야간 모드",
+      "audio_headphone_surround": "헤드폰 서라운드",
+      "encoder_focus": "인코더 포커스",
+      "sleep_after_idle_minutes": "유휴 시 절전"
+    }
+},
   "support": {
     "bundle_desc": "지원 번들에는 문제 해결을 위한 호스트 로그와 진단 정보가 들어 있으며, 주소, 사용자 및 기기 이름, 게임 제목은 표시로 바뀝니다.",
     "bundle_download": "지원 번들 다운로드",

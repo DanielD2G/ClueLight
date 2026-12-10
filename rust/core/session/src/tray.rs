@@ -20,6 +20,10 @@ pub enum Icon {
 pub struct Status {
     pub app: Option<String>,
     pub streaming: bool,
+    /// A session of any role is live (a stream, a remote monitor or an
+    /// input-only session): the icon shows streaming even though no app
+    /// runs and there is no pause to report.
+    pub active: bool,
 }
 /// A notification: title and text.
 pub type Notice = (&'static str, String);
@@ -33,10 +37,12 @@ pub struct Tracker {
 }
 impl Tracker {
     pub fn icon(&self) -> Icon {
-        match (&self.status.app, self.paused) {
-            (None, _) => Icon::Idle,
-            (Some(_), false) => Icon::Streaming,
-            (Some(_), true) => Icon::Paused,
+        if self.paused && self.status.app.is_some() {
+            Icon::Paused
+        } else if self.status.app.is_some() || self.status.active {
+            Icon::Streaming
+        } else {
+            Icon::Idle
         }
     }
     pub fn app(&self) -> Option<&str> {

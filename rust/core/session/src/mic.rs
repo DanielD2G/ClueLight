@@ -180,6 +180,9 @@ pub struct Playout {
     /// the next packet fades in, and the last sample it got (0 for silence).
     fade_in: bool,
     last: f32,
+    /// Room for the provisional concealment one `push_batch` crossfades from,
+    /// kept from packet to packet instead of allocated per packet.
+    scratch: Vec<f32>,
 }
 impl Playout {
     pub fn push(&mut self, samples: &[f32]) {
@@ -201,7 +204,8 @@ impl Playout {
         }
         self.packet = packet_frames;
         let start = self.queue.len() - self.provisional;
-        let mut ahead: Vec<f32> = self.queue.drain(start..).collect();
+        let mut ahead = std::mem::take(&mut self.scratch);
+        ahead.extend(self.queue.drain(start..));
         let fade = if ahead.is_empty() && !self.fade_in {
             0
         } else {
@@ -229,6 +233,8 @@ impl Playout {
                 s
             }
         }));
+        ahead.clear();
+        self.scratch = ahead;
         let limit = (2 * self.gap()).min(CAP).max(3 * packet_frames).max(ms(60));
         if self.queue.len() > limit {
             self.cut(self.queue.len().saturating_sub(self.depth()));

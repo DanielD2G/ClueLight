@@ -169,10 +169,23 @@ pub fn generate(
     edid[SERIAL_OFFSET..SERIAL_OFFSET + 4].copy_from_slice(&serial.to_le_bytes());
     // A rate too fast for the descriptor keeps the resolution at 60 Hz, which the mode
     // list always offers, so Windows' default is not the 1080p placeholder.
-    if let Some(d) = preferred.and_then(|(w, h, r)| dtd(w, h, r).or_else(|| dtd(w, h, 60_000))) {
-        edid[54..72].copy_from_slice(&d);
-    }
-    if let Some((w, h, _)) = preferred {
+    // The panel size stamps the timing actually written: a mode that does not
+    // fit keeps the 1920x1080 placeholder timing, so its size stays the
+    // placeholder's instead of advertising the requested size for it.
+    let written = preferred.and_then(|(w, h, r)| {
+        dtd(w, h, r)
+            .or_else(|| dtd(w, h, 60_000))
+            .map(|d| (d, (w, h)))
+    });
+    let stamp_size = match (preferred, written) {
+        (_, Some((d, size))) => {
+            edid[54..72].copy_from_slice(&d);
+            Some(size)
+        }
+        (Some(_), None) => Some((1920, 1080)),
+        (None, None) => None,
+    };
+    if let Some((w, h)) = stamp_size {
         edid[H_SIZE_CM_OFFSET] = size_cm(w);
         edid[V_SIZE_CM_OFFSET] = size_cm(h);
     }
@@ -341,6 +354,13 @@ mod tests {
         }
         let too_large = generate(1, lum, Some((7680, 4320, 60_000)));
         assert_eq!(too_large[54..72], placeholder[54..72]);
+        // The placeholder timing keeps the placeholder's panel size, not the
+        // requested 7680x4320 size stamped over a 1080p timing.
+        assert_eq!(
+            (too_large[0x15], too_large[0x16]),
+            (size_cm(1920), size_cm(1080))
+        );
+        assert_ne!(too_large[0x15], size_cm(7680));
     }
 
     #[test]

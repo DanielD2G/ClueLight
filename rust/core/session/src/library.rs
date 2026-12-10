@@ -26,7 +26,8 @@ pub use stores::{
     ea, ea_link2ea, epic, epic_cover_key, epic_covers, epic_v2, gog, gog_registry, ubisoft,
 };
 pub use sync::{
-    AppIndex, DISMISSED, MANAGED, SYNC_OWNER_VERSION, SYNCED_BY, Stamped, SyncChange, chosen,
+    AppIndex, DISMISSED, LAUNCHER_COMMAND, LAUNCHER_NAME, MANAGED, SYNC_OWNER_VERSION, SYNCED_BY,
+    Stamped, SyncChange, chosen,
     dismissal_keys, dismissed_key, hand_over, managed_key, playnite_dismissed_key, reconcile,
     reconcile_at, stamp_synced, synced_by,
 };
@@ -519,6 +520,10 @@ impl Game {
             "launcher-source": self.source, "launcher-id": self.id,
             "launcher-install-dir": self.install_dir,
             "launcher-command": command, "launcher-launch": launch,
+            // The name the launcher gave this game when the app was made: the baseline the
+            // launcher sync compares against before it renames a synced app, as
+            // `launcher-command` is the baseline for its command.
+            "launcher-name": self.name,
         });
         if let Some(cover) = &self.cover {
             app["image-path"] = json!(cover.to_string_lossy().replace('\\', "/"));
@@ -549,6 +554,10 @@ pub struct ImportResult {
 }
 
 pub fn import(apps: &mut Vec<Value>, games: &[Game], selected: &[Selection]) -> Vec<ImportResult> {
+    // Each selected game looks up its few candidate apps in the index ([`AppIndex`])
+    // instead of trying every app, and an app just added joins the index as a search
+    // would find it for the next selection.
+    let mut index = sync::AppIndex::new(apps);
     selected
         .iter()
         .map(|selection| {
@@ -567,11 +576,12 @@ pub fn import(apps: &mut Vec<Value>, games: &[Game], selected: &[Selection]) -> 
                 );
                 return result;
             };
-            if apps.iter().any(|app| game.matches(app)) {
+            if index.matches(apps, game) {
                 result.result = "already_present";
             } else {
                 match game.app() {
                     Ok(app) => {
+                        index.add(apps.len(), &app);
                         apps.push(app);
                         result.result = "added";
                     }

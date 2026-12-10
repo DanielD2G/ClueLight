@@ -4,8 +4,10 @@
 //! A paired TV or browser holds a 128-bit `clientId` and a 256-bit secret. On
 //! every connection the host sends a single-use 256-bit nonce, and the client
 //! answers with `HMAC-SHA256(secret, "moonlight-webrtc-tv-auth-v1:" + nonce_hex)`.
-//! Auth stops other LAN devices from using the stream; it does not make
-//! anything confidential (the WebSocket is plain `ws://`).
+//! Auth stops other LAN devices from using the stream. The secret itself
+//! crosses a plain `ws://` pairing only inside the sealed reply
+//! (`butterpollo_crypto::pairing_seal`) a client that sent an ephemeral
+//! public key receives; a plain pairing from the network is refused.
 use super::protocol::ErrorCode;
 use rand::RngCore;
 use ring::hmac;

@@ -12,6 +12,7 @@
   import EmptyState from '../EmptyState.svelte';
   import LoadState from '../LoadState.svelte';
   import Skeleton from '../Skeleton.svelte';
+  import { confirm } from '../../lib/feedback.svelte';
   import type { ArrangeDisplayItem, DisplayDevice } from '../../lib/api';
   import {
     applyBoxesToDisplays,
@@ -165,7 +166,7 @@
       selected = tile.id;
       return;
     } else if (event.key === 'Escape') {
-      if (dirty) reset();
+      if (dirty) void confirmReset();
       return;
     } else {
       return;
@@ -189,13 +190,25 @@
     if (!boxes) return;
     draftBoxes = setPrimaryBox(boxes, id);
     const tile = map?.tiles.find((t) => t.id === id);
-    if (tile) announcement = `${tile.name} set as primary display at 0, 0.`;
+    if (tile) announcement = `${tile.name} will be the primary display. Apply the arrangement to keep this change.`;
   }
 
   function reset() {
     draftBoxes = null;
     drag = null;
     announcement = 'Display arrangement reset.';
+  }
+
+  /** Reset asks first when the arrangement moved: Escape and the Reset button both land here. */
+  async function confirmReset() {
+    if (!dirty) return;
+    const ok = await confirm({
+      title: 'Reset the display arrangement?',
+      message: 'Your unsaved moves and the primary-display choice are lost. Rubylight keeps the arrangement it has now.',
+      confirm: 'Reset',
+      danger: true,
+    });
+    if (ok) reset();
   }
 
   async function apply() {
@@ -305,7 +318,7 @@
           >
             Apply arrangement
           </Button>
-          <Button size="sm" disabled={!dirty || applying} onclick={reset}>Reset</Button>
+          <Button size="sm" disabled={!dirty || applying} onclick={confirmReset}>Reset</Button>
           {#if selectedTile && !selectedTile.primary}
             <Button size="sm" variant="ghost" disabled={applying} onclick={() => makePrimary(selectedTile.id)}>
               Make {selectedTile.name} primary
@@ -321,9 +334,10 @@
     {/if}
     <ul class="list" aria-label="Displays">
       {#each map.tiles as tile (tile.id)}
+        <!-- One tab stop per display: while arranging, the tile is it and the row only describes it. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
         <li
-          tabindex="0"
+          tabindex={canArrange ? -1 : 0}
           class:lit={lit === tile.id || selected === tile.id}
           class:target={tile.target}
           onpointerenter={() => (lit = tile.id)}
@@ -333,7 +347,7 @@
         >
           <span class="number" aria-hidden="true">{tile.index}</span>
           <span class="who">
-            <span class="name" title={tile.name}>{tile.name}</span>
+            <span class="name">{tile.name}</span>
             <span class="facts">
               {#if tile.mode}<span class="mode">{tile.mode}</span>{/if}
               {#if map.spatial}<span class="coords">({tile.x}, {tile.y})</span>{/if}
@@ -353,7 +367,7 @@
     </ul>
     <p class="note">
       {#if canArrange}
-        Drag displays or focus one and press arrow keys (Shift for larger steps) to arrange them, then click Apply arrangement.
+        Drag displays or focus one and press arrow keys (Shift for larger steps) to arrange them, then click Apply arrangement. Escape asks before resetting your unsaved moves.
       {:else if map.spatial}
         Drawn as Windows arranges the displays. To move one, use Windows’ display settings.
       {:else}
@@ -522,12 +536,10 @@
     min-width: 0;
   }
   .name {
-    overflow: hidden;
     color: var(--ink);
     font-size: var(--text-sm);
     font-weight: var(--weight-medium);
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
   .facts {
     display: flex;

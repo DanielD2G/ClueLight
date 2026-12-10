@@ -396,7 +396,9 @@ fn restore(expected_generation: u64) -> Result<()> {
             .collect();
         if let Some(entry) = journal.entries.get_mut(ID) {
             entry.stale = false;
-            entry.dpi_baseline = None;
+            // Settled scales clear the baseline; a drifted scale keeps its
+            // entry so the next restore retries it, like other entries.
+            super::restore::retain_drifted_baseline(&mut entry.dpi_baseline, &drifted);
         }
     })?;
     if drifted.is_empty() {

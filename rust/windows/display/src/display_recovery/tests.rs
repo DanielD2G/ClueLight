@@ -698,3 +698,49 @@ fn reset_scope_replays_live_entries_owned_by_the_current_process() -> Result<()>
     );
     Ok(())
 }
+
+#[test]
+fn an_absent_virtual_entry_expires_at_once_and_a_physical_one_after_the_grace() {
+    let grace_ms = u64::try_from(ABSENT_EXPIRY_GRACE.as_millis()).unwrap();
+    let now = 100 * grace_ms;
+    // Rubylight virtual: absent means gone with its host, expiry is immediate.
+    assert!(expired_absent(true, None, now));
+    assert!(expired_absent(true, Some(now), now));
+    // Physical: kept until the grace since first seen absent has elapsed.
+    assert!(!expired_absent(false, None, now));
+    assert!(!expired_absent(false, Some(now), now));
+    assert!(!expired_absent(false, Some(now - grace_ms + 1), now));
+    assert!(expired_absent(false, Some(now - grace_ms), now));
+    // The virtual/absent markers survive the display-settings copy recovery
+    // keeps, and an older journal without them reads as physical/new.
+    let entry = Entry {
+        hdr: Some((false, true)),
+        virtual_display: true,
+        absent_since_unix_ms: Some(42),
+        ..Default::default()
+    };
+    let kept = entry.display_settings();
+    assert!(kept.virtual_display);
+    assert_eq!(kept.absent_since_unix_ms, Some(42));
+    let old: Entry = serde_json::from_str(r#"{"output":"","mode":null,"hdr":null}"#).unwrap();
+    assert!(!old.virtual_display && old.absent_since_unix_ms.is_none());
+}
+
+#[test]
+fn a_drifted_dpi_baseline_is_kept_for_retry_and_a_settled_one_clears() {
+    let mut baseline = Some(
+        [("tv".to_owned(), 100), ("side".to_owned(), 125)]
+            .into_iter()
+            .collect::<BTreeMap<_, _>>(),
+    );
+    // Only the drifted display stays owed; the settled one clears.
+    retain_drifted_baseline(&mut baseline, &["tv".to_owned()]);
+    assert_eq!(
+        baseline,
+        Some([("tv".to_owned(), 100)].into_iter().collect())
+    );
+    retain_drifted_baseline(&mut baseline, &[]);
+    assert_eq!(baseline, None);
+    retain_drifted_baseline(&mut baseline, &["tv".to_owned()]);
+    assert_eq!(baseline, None);
+}

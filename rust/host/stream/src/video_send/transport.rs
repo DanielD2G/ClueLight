@@ -379,8 +379,11 @@ impl Transport<'_> {
         let period = s.stream_mode().period();
         let peer = frame.peer;
         // An IPv4 client on a dual-stack socket arrives IPv4-mapped: its
-        // packets carry IPv4 headers, which the pacer counts too.
+        // packets carry IPv4 headers, which the pacer counts too. A
+        // tunnelled peer's sealing rides on every packet as well.
         let ipv6 = peer.ip().to_canonical().is_ipv6();
+        let wire_overhead = super::peer_wire_overhead(ipv6, peer);
+        let tunnelled = crate::network::tunnelled(peer);
         let bps = cur.bps;
         // The datagram size, pace and batch cap are constant for the frame,
         // so the batch payload limit is computed once, not for every batch.
@@ -401,7 +404,7 @@ impl Transport<'_> {
             .zip(&frame.counts)
             .map(|(block, count)| block[..*count].iter().map(Vec::len).sum::<usize>())
             .sum();
-        let part_wire = part_bytes + part_packets * network_pacing::overhead(ipv6);
+        let part_wire = part_bytes + part_packets * wire_overhead;
         cur.packets += part_packets;
         cur.frame_bytes += part_bytes;
         cur.wire_bytes += part_wire;
@@ -447,15 +450,23 @@ impl Transport<'_> {
                 }
                 let mut send_started = Instant::now();
                 if !line_rate && self.pacer.due() > send_started {
-                    self.timer.until_paced(self.pacer.due());
+                    if self
+                        .timer
+                        .until_paced_or_signal(self.pacer.due(), &self.shared.stop_signal)?
+                        || self.shared.stop.load(Ordering::Acquire)
+                        || s.stopping()
+                        || self.h.stop.load(Ordering::Acquire)
+                    {
+                        self.shared.stop();
+                        return Ok(true);
+                    }
                     let after_wait = Instant::now();
                     cur.pacing_wait += after_wait.saturating_duration_since(send_started);
                     send_started = after_wait;
                 }
                 let count = Batch::count(remaining, budget);
                 let batch_wire_bytes = if frame.idr {
-                    remaining[..count].iter().map(Vec::len).sum::<usize>()
-                        + count * network_pacing::overhead(ipv6)
+                    remaining[..count].iter().map(Vec::len).sum::<usize>() + count * wire_overhead
                 } else {
                     0
                 };
@@ -493,7 +504,7 @@ impl Transport<'_> {
                     s.transport_sent.record_mask(
                         &remaining[..count],
                         sent_mask,
-                        network_pacing::overhead(ipv6),
+                        wire_overhead,
                         send_at,
                     );
                 }
@@ -506,7 +517,18 @@ impl Transport<'_> {
                 remaining = &remaining[count..];
                 cur.sent_packets += count;
                 cur.sent_bytes += bytes;
-                self.pacer.sent(finished, bytes, sent_packets, ipv6, bps);
+                self.pacer.sent(
+                    finished,
+                    bytes
+                        + if tunnelled {
+                            sent_packets * super::TUNNEL_OVERHEAD
+                        } else {
+                            0
+                        },
+                    sent_packets,
+                    ipv6,
+                    bps,
+                );
                 if frame.idr {
                     cur.remaining_wire_bytes =
                         cur.remaining_wire_bytes.saturating_sub(batch_wire_bytes);
@@ -588,6 +610,12 @@ impl Transport<'_> {
         let frame_drops = self.batch.drops_since(drops_before);
         let (link_packets, link_bytes) =
             super::reached_socket(sent_packets, frame_drops.dropped, sent_bytes, ipv6);
+        let link_bytes = link_bytes
+            + (link_packets as u64)
+                * u64::try_from(
+                    super::peer_wire_overhead(ipv6, frame.peer) - network_pacing::overhead(ipv6),
+                )
+                .unwrap_or(0);
         s.record_link_sent(frame.wire_frame, link_packets, link_bytes);
         let non_route_unrecoverable = lost.unrecoverable();
         let unrecoverable = non_route_unrecoverable || frame_drops.route_unavailable > 0;

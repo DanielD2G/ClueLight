@@ -102,6 +102,19 @@ fn a_running_session_beats_once_a_minute_so_a_crash_does_not_count_its_downtime(
 }
 
 #[test]
+fn a_huge_grace_period_saturates_the_suspended_deadline_instead_of_wrapping() {
+    let suspended = suspended_machine();
+    let shown = suspended.snapshot(&facts(&[], &["me"]), Some(u64::MAX));
+    assert_eq!(
+        shown.suspended_until_unix_ms,
+        Some(20u64.saturating_add(MAX_GRACE_MS))
+    );
+    // An ordinary grace is unchanged.
+    let shown = suspended.snapshot(&facts(&[], &["me"]), Some(1_000));
+    assert_eq!(shown.suspended_until_unix_ms, Some(1_020));
+}
+
+#[test]
 fn a_failed_launch_falls_back_to_what_still_runs() {
     // Nothing before: idle.
     let mut m = Machine::default();

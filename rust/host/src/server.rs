@@ -636,7 +636,24 @@ async fn run_logged(
     drop(webrtc);
     guest_listener.abort();
     tasks.abort_all();
-    while tasks.join_next().await.is_some() {}
+    // Bounded drain: a listener task that ignores its abort must not hold
+    // the shutdown past the service's 20 s kill window. What is left is
+    // aborted again when the set drops.
+    let drain_deadline = Instant::now() + left(Duration::from_secs(2));
+    loop {
+        let remaining_time = drain_deadline.saturating_duration_since(Instant::now());
+        match tokio::time::timeout(remaining_time, tasks.join_next()).await {
+            Ok(Some(_)) => {}
+            Ok(None) => break,
+            Err(_) => {
+                tracing::warn!(
+                    remaining = tasks.len(),
+                    "host listener tasks had not ended within the shutdown wait"
+                );
+                break;
+            }
+        }
+    }
     // Tunnelled devices are told the host stops; their streams ended above.
     invite_sweep.abort();
     if let Some(internet_play) = internet_play {
@@ -690,7 +707,19 @@ async fn run_logged(
     if let Some(port_forward) = port_forward {
         port_forward.finish(left(Duration::from_secs(10))).await;
     }
-    drop(tray);
+    if let Some(tray) = tray {
+        // The tray's own drop joins its worker without a bound; run it on
+        // a thread and wait only within the shutdown budget, as the other
+        // shutdown steps do. A tray worker still running then ends with
+        // the host process.
+        if !within(left(Duration::from_secs(2)), "tray at shutdown", move || {
+            drop(tray)
+        })
+        .await
+        {
+            tracing::warn!("the tray had not ended when the host's shutdown wait ran out");
+        }
+    }
     drop(session_end_watch);
     let reason = stop_source.or_else(|| h.stop_reason()).unwrap_or("unknown");
     if let Some(code) = session_end::exit_code(supervised, session_ended) {

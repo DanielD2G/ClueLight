@@ -317,6 +317,46 @@ fn a_sign_in_set_while_the_host_runs_is_taken_up_and_not_written_back() {
     assert!(h.credentials.read().unwrap().is_none());
     assert!(h.paired.read().unwrap().document.get("username").is_none());
 }
+
+#[test]
+fn an_unreadable_sign_in_file_is_not_retried_until_it_changes() {
+    use super::super::test_support::Fixture;
+    let f = Fixture::new();
+    let h = &f.host;
+    let old = Credentials::new("apollo".into(), "old-password").unwrap();
+    h.save_credentials(&old).unwrap();
+    *h.credentials.write().unwrap() = Some(old);
+    // A damaged sign-in file keeps the current sign-in, and its stamp is
+    // taken (negative caching): a second reload of the unchanged file
+    // does not re-read and re-warn.
+    std::fs::write(&h.credentials_path, b"{").unwrap();
+    h.reload_credentials();
+    assert_eq!(
+        *h.credentials_stamp.lock().unwrap(),
+        file_stamp(&h.credentials_path)
+    );
+    let current = h.credentials.read().unwrap().clone().unwrap();
+    assert!(current.verifies("apollo", "old-password"));
+    h.reload_credentials();
+    let current = h.credentials.read().unwrap().clone().unwrap();
+    assert!(current.verifies("apollo", "old-password"));
+    // A repaired file (a new stamp) is taken up again.
+    let new = Credentials::new("apollo".into(), "new-password").unwrap();
+    let mut document = serde_json::json!({});
+    if let Some(values) = document.as_object_mut() {
+        values.extend(
+            serde_json::to_value(&new)
+                .unwrap()
+                .as_object()
+                .unwrap()
+                .clone(),
+        );
+    }
+    write_json(&h.credentials_path, &document).unwrap();
+    h.reload_credentials();
+    let current = h.credentials.read().unwrap().clone().unwrap();
+    assert!(current.verifies("apollo", "new-password"));
+}
 #[test]
 fn host_load_reuses_the_shared_virtual_display_guid_without_replacing_an_existing_one() {
     use super::super::test_support::Fixture;
@@ -641,13 +681,19 @@ fn concurrent_web_session_refresh_uses_short_rotation_grace_until_revoked() {
 fn reload_apps_retries_after_transient_read_error() {
     let f = super::super::test_support::Fixture::new();
     let h = &f.host;
-    // Truncated/invalid JSON does not burn the stamp, so a later valid read succeeds
-    // even if mtime/size check sees the updated write or retry.
+    // A damaged library keeps the apps in memory, and its stamp is taken
+    // anyway (negative caching): an unchanged damaged file is not
+    // re-read, re-parsed and re-warned on every call; only a changed
+    // file is retried.
     let before = h.apps.read().unwrap().len();
     std::fs::write(&h.apps_path, b"{").unwrap();
     h.reload_apps();
     assert_eq!(h.apps.read().unwrap().len(), before);
-    // Keep same size & clear cached stamp? Instead ensure file_stamp only updated on success:
     let failed_stamp = file_stamp(&h.apps_path);
-    assert_ne!(*h.apps_stamp.lock().unwrap(), failed_stamp);
+    assert_eq!(*h.apps_stamp.lock().unwrap(), failed_stamp);
+    // Repairing the file on disk directly (a different size and stamp)
+    // is retried and taken up.
+    std::fs::write(&h.apps_path, br#"{"apps":[]}"#).unwrap();
+    h.reload_apps();
+    assert_eq!(h.apps.read().unwrap().len(), 0);
 }

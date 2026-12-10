@@ -60,10 +60,17 @@
 
   // Whether devices can wake this PC, once one is paired: read on arrival and on Recheck, never polled.
   let power = $state<PowerStatus | null>(null);
+  /** Why wake-on-LAN could not be read; without it the wake check silently vanished. */
+  let powerError = $state<string | null>(null);
   let powerAsked = false;
   async function loadPower() {
-    try { power = checkPowerStatus(await api.power.status()); }
-    catch { power = null; }
+    try {
+      power = checkPowerStatus(await api.power.status());
+      powerError = null;
+    } catch (error) {
+      power = null;
+      powerError = reason(error);
+    }
   }
 
   // Live co-op games: one card each, with the paired devices to invite while one runs.
@@ -102,6 +109,15 @@
   const live = $derived(streams.filter((item) => item.state === 'RUNNING').length);
   const unavailable = $derived(Boolean(sessionsError || statusError || metadataError));
   const paired = $derived((metadata?.paired_devices ?? 0) > 0);
+  /** One summarized sentence per stale source, for the single banner below. */
+  const staleParts = $derived.by<string[]>(() => {
+    const parts: string[] = [];
+    if (sessionsError) parts.push(sessions ? `showing the last known stream state (${sessionsError})` : `streams could not be loaded (${sessionsError})`);
+    if (statusError) parts.push(`the running app could not be refreshed (${statusError})`);
+    if (metadataError) parts.push(`this PC's details could not be refreshed (${metadataError})`);
+    if (powerError && paired) parts.push(`wake-on-LAN status is unknown (${powerError})`);
+    return parts;
+  });
   const wakePower = $derived(paired ? power : null);
   // What needs a look, ranked: the hero leads with the first and its button fixes it.
   const found = $derived(metadata ? problems(metadata, wakePower, fixes.dismissed) : []);
@@ -395,9 +411,9 @@
 {/if}
 
 {#if quick && isSuspended(quick)}<SuspendedGameBanner {quick} onchange={refreshSessions} />{/if}
-{#if sessionsError}<p class="notice danger" role="alert">{sessions ? 'Showing the last known stream state. ' : ''}{sessionsError}</p>{/if}
-{#if statusError}<p class="notice danger" role="alert">Could not refresh the running app: {statusError}</p>{/if}
-{#if metadataError}<p class="notice danger" role="alert">Could not refresh this PC's details: {metadataError}</p>{/if}
+{#if staleParts.length}
+  <p class="notice danger" role="alert">Some of this page is out of date: {staleParts.join('; ')}.</p>
+{/if}
 
 {#if showChecks}
   <div id="checks" class="anchor"><HostReadiness {metadata} power={wakePower} error={metadataError} checking={rechecking} onrecheck={recheck} onfixed={fixed}

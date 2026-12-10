@@ -210,9 +210,30 @@ fn the_sync_updates_and_removes_only_the_apps_it_stamped() {
     settings.sync_all_installed = true;
     settings.remove_uninstalled = true;
     let dota = game(570, "Dota 2", 10);
+    // A synced app whose command is no longer the sync's was edited outside the
+    // console: it is handed over, not rewritten, and stays when the game leaves.
     let mut apps = vec![
         json!({"name":"Old name","uuid":canonical_uuid(570),"steam-id":"570",
             "steam-managed":"auto","synced-by":"steam","cmd":"old","auto-detach":false}),
+    ];
+    assert!(reconcile(
+        &mut apps,
+        &[&dota],
+        &settings,
+        &HashMap::new(),
+        &[]
+    ));
+    assert_eq!(apps[0]["name"], "Old name");
+    assert_eq!(apps[0]["cmd"], "old");
+    assert_eq!(apps[0]["auto-detach"], false);
+    assert_eq!(apps[0].get("synced-by"), None);
+    assert_eq!(apps[0]["steam-managed"], "manual");
+    assert!(!reconcile(&mut apps, &[], &settings, &HashMap::new(), &[]));
+    assert_eq!(apps.len(), 1, "handed over: the user's app stays");
+    // An untouched synced app is updated as before, and removed when uninstalled.
+    let mut apps = vec![
+        json!({"name":"Old name","uuid":canonical_uuid(570),"steam-id":"570",
+            "steam-managed":"auto","synced-by":"steam","cmd":launch_command(570),"auto-detach":false}),
     ];
     assert!(reconcile(
         &mut apps,
@@ -239,6 +260,35 @@ fn the_sync_updates_and_removes_only_the_apps_it_stamped() {
     assert!(reconcile(&mut apps, &[], &recent, &HashMap::new(), &[]));
     assert_eq!(apps, [unstamped]);
 }
+#[test]
+fn a_synced_app_whose_cover_was_replaced_outside_the_console_is_handed_over() {
+    let mut settings = Settings::from_config(&Config::default());
+    settings.sync_all_installed = true;
+    settings.remove_uninstalled = true;
+    let dota = game(570, "Dota 2", 10);
+    let covers = HashMap::from([(570, PathBuf::from("C:\\covers\\steam_570.png"))]);
+    // The user's cover replaced the sync's (`steam-artwork-client-path`): handing
+    // over keeps the sync from overwriting it with Steam's own.
+    let mut apps = vec![json!({"name":"Mine Dota","uuid":canonical_uuid(570),"steam-id":"570",
+        "steam-managed":"auto","synced-by":"steam","cmd":launch_command(570),
+        "steam-artwork-client-path":"C:/covers/steam_570.png","image-path":"D:/mine.png"})];
+    assert!(reconcile(&mut apps, &[&dota], &settings, &covers, &[]));
+    assert_eq!(apps[0]["image-path"], "D:/mine.png");
+    assert_eq!(apps[0]["name"], "Mine Dota", "handed over: no rewrite at all");
+    assert_eq!(apps[0].get("synced-by"), None);
+    assert_eq!(apps[0]["steam-managed"], "manual");
+    assert!(!reconcile(&mut apps, &[&dota], &settings, &covers, &[]));
+    // A SteamGridDB cover still gives way to Steam's own, as before.
+    let ours = "C:/covers/sgdb_x.png";
+    let mut apps = vec![json!({"name":"Dota 2","uuid":canonical_uuid(570),"steam-id":"570",
+        "steam-managed":"auto","synced-by":"steam","cmd":launch_command(570),
+        "steam-artwork-client-path":"C:/covers/old.png","image-path":ours,
+        crate::steamgriddb::COVER_FIELD: ours})];
+    assert!(reconcile(&mut apps, &[&dota], &settings, &covers, &[]));
+    assert_eq!(apps[0]["image-path"], "C:/covers/steam_570.png");
+    assert_eq!(apps[0]["synced-by"], "steam");
+}
+
 #[test]
 fn a_steam_game_deleted_from_the_library_is_not_added_again() {
     let mut settings = Settings::from_config(&Config::default());

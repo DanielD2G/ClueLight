@@ -112,6 +112,12 @@ fn the_app_index_finds_what_trying_every_app_finds() {
                 "{} among {end} apps",
                 game.name
             );
+            assert_eq!(
+                index.find(apps, game),
+                apps.iter().find(|app| game.matches(app)),
+                "{} among {end} apps",
+                game.name
+            );
             found += usize::from(expected);
             missed += usize::from(!expected);
         }

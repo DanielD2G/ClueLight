@@ -484,7 +484,8 @@ fn launch_back_half(
         // A background stream runs only in Nucleus Co-op: an app it can't
         // run is refused, never streamed from the PC's displays.
         (None, true) => Some(crate::nucleus::Game::Background(
-            app.as_ref().context(APPLICATION_NOT_FOUND)?,
+            app.as_ref()
+                .ok_or_else(|| anyhow::Error::new(LaunchFailure(404, APPLICATION_NOT_FOUND)))?,
         )),
         (None, false) => None,
     };
@@ -543,19 +544,27 @@ fn launch_back_half(
         let mut sessions = h.sessions.lock().unwrap();
         if let (Some(permission), Some(paired)) = (required_permission, paired.as_ref()) {
             let uuid = butterpollo_session::state::device_uuid(&launch.client.uuid);
-            let valid = paired.clients.iter().any(|c| {
+            // Not paired, paired but disabled, and paired without the permission are three
+            // different fixes on the PC, so each refuses with its own status and words.
+            let mut refusal = client_launch_refusal(None);
+            for c in paired
+                .clients
+                .iter()
+                .filter(|c| c.uuid == uuid && crypto::equal(c.cert.as_bytes(), launch.client.cert.as_bytes()))
+            {
                 let permitted = if permission == 1 << 25 {
                     c.perm & VIEW != 0
                 } else {
                     c.allows(permission)
                 };
-                c.uuid == uuid
-                    && c.enabled
-                    && permitted
-                    && crypto::equal(c.cert.as_bytes(), launch.client.cert.as_bytes())
-            });
-            if !valid {
-                anyhow::bail!("client is not paired or is disabled");
+                if c.enabled && permitted {
+                    refusal = None;
+                    break;
+                }
+                refusal = client_launch_refusal(Some((c.enabled, permitted)));
+            }
+            if let Some(refusal) = refusal {
+                return Err(refusal.into());
             }
         }
         sessions.queue(launch.clone())?
@@ -1030,14 +1039,31 @@ fn effective_resume(
         || has_guest
 }
 
-/// A failed app lookup keeps its own status: only an unknown app is a 404.
-pub(super) fn launch_app_error(error: anyhow::Error) -> anyhow::Error {
-    if error.downcast_ref::<LaunchFailure>().is_none() && error.to_string() == APPLICATION_NOT_FOUND
-    {
-        LaunchFailure(404, APPLICATION_NOT_FOUND).into()
-    } else {
-        error
+/// This device has no pairing record (or presents another device's certificate).
+const CLIENT_NOT_PAIRED: &str = "this device is not paired with the PC; pair it before streaming";
+/// This device's pairing record exists but the PC has it switched off.
+const CLIENT_DISABLED: &str = "this device is disabled on this PC; enable it on the PC to stream";
+/// This device is paired and enabled but lacks the permission this launch needs.
+const CLIENT_NOT_PERMITTED: &str = "this device is not permitted to stream from this PC";
+
+/// The refusal for a launch whose paired record is `(enabled, permitted)`, or `None` when the
+/// record (if any) allows it. `None` input means no record matched the device and its
+/// certificate. Each refusal carries its own status and words, so the client can say which
+/// fix on the PC unblocks the stream instead of one text for all three.
+fn client_launch_refusal(entry: Option<(bool, bool)>) -> Option<LaunchFailure> {
+    match entry {
+        None => Some(LaunchFailure(401, CLIENT_NOT_PAIRED)),
+        Some((false, _)) => Some(LaunchFailure(403, CLIENT_DISABLED)),
+        Some((true, false)) => Some(LaunchFailure(403, CLIENT_NOT_PERMITTED)),
+        Some((true, true)) => None,
     }
+}
+
+/// A failed app lookup keeps its own typed status. An unknown app is refused by its producers
+/// as `LaunchFailure(404, APPLICATION_NOT_FOUND)`; statuses are never guessed from message
+/// text, so a failure that merely says the same words keeps the status it arrived with.
+pub(super) fn launch_app_error(error: anyhow::Error) -> anyhow::Error {
+    error
 }
 
 #[cfg(test)]
@@ -1046,6 +1072,29 @@ mod tests {
     use butterpollo_media_policy::display_session_machine::{
         JoinAsk, JoinedGame, SessionRole, joined_display,
     };
+
+    #[test]
+    fn an_unpaired_device_and_a_disabled_one_are_refused_differently() {
+        let unpaired = client_launch_refusal(None).expect("no record refuses");
+        let disabled = client_launch_refusal(Some((false, true))).expect("disabled refuses");
+        let unpermitted = client_launch_refusal(Some((true, false))).expect("unpermitted refuses");
+        assert_eq!((unpaired.0, disabled.0), (401, 403), "distinct statuses");
+        assert_ne!(unpaired.1, disabled.1, "distinct words");
+        assert_ne!(unpermitted.1, disabled.1, "the permission refusal is its own words too");
+        assert_eq!(unpermitted.0, 403);
+        assert!(client_launch_refusal(Some((true, true))).is_none(), "an allowed record launches");
+    }
+
+    #[test]
+    fn launch_failures_keep_their_status_instead_of_matching_message_text() {
+        let typed = launch_app_error(LaunchFailure(404, APPLICATION_NOT_FOUND).into());
+        assert_eq!(typed.downcast_ref::<LaunchFailure>().map(|f| f.0), Some(404));
+        let words = launch_app_error(anyhow::anyhow!(APPLICATION_NOT_FOUND));
+        assert!(
+            words.downcast_ref::<LaunchFailure>().is_none(),
+            "message text alone never becomes a 404: {words}"
+        );
+    }
 
     #[test]
     fn joining_running_app_sets_resumes_game_display_without_affecting_replacement() {

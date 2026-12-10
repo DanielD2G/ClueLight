@@ -77,6 +77,8 @@ pub(super) fn run(
         let mut first_sent = None;
         let drops_before = batch.drops();
         let ipv6 = frame.peer.ip().to_canonical().is_ipv6();
+        let wire_overhead = crate::video_send::peer_wire_overhead(ipv6, frame.peer);
+        let tunnelled = crate::network::tunnelled(frame.peer);
         current
             .stats
             .video_frame
@@ -130,7 +132,7 @@ pub(super) fn run(
                         stride,
                         count,
                         sent_mask,
-                        network_pacing::overhead(ipv6),
+                        wire_overhead,
                         send_at,
                     );
                 }
@@ -138,7 +140,18 @@ pub(super) fn run(
                 first_sent.get_or_insert(finished);
                 sent += bytes;
                 sent_packets += left;
-                pacer.sent(finished, bytes, left, ipv6, bps);
+                pacer.sent(
+                    finished,
+                    bytes
+                        + if tunnelled {
+                            left * crate::video_send::TUNNEL_OVERHEAD
+                        } else {
+                            0
+                        },
+                    left,
+                    ipv6,
+                    bps,
+                );
                 current
                     .stats
                     .packets
@@ -182,7 +195,7 @@ pub(super) fn run(
         current.record_link_sent(
             frame.wire_frame,
             sent_packets,
-            (sent + sent_packets * network_pacing::overhead(ipv6)) as u64,
+            (sent + sent_packets * wire_overhead) as u64,
         );
         // The packetizer dropped the rest of it (and counted it dropped): no
         // frame was sent.
@@ -270,8 +283,10 @@ pub(super) fn discard_rest(shared: &Slot, handed: impl Iterator<Item = SentBlock
 }
 
 /// The video socket's send buffer, sized to the pace
-/// ([`network_pacing::paced_send_buffer`]). Set again only when the size
-/// changes, which the whole-MiB steps keep rare.
+/// ([`network_pacing::paced_send_buffer`]). The socket is shared by every
+/// session and each sender thread owns one of these, so the size only ever
+/// grows: a falling pace, or a second session at a lower pace, never shrinks
+/// the shared socket under a session another thread already sized it for.
 pub(crate) struct SendBuffer {
     /// The size last asked for; the socket starts at the floor.
     size: usize,
@@ -291,19 +306,30 @@ impl Default for SendBuffer {
 }
 
 impl SendBuffer {
-    /// The size the socket needs at `bps`, if it differs from the last one.
-    /// Never shrinks the process-wide shared video socket below `SEND_BUFFER_DEFAULT`
-    /// (4 MiB), so subsequent stock Moonlight sessions keep full burst headroom.
+    /// The size the socket needs at `bps`, if it grows past the last one
+    /// asked for. Never shrinks the process-wide shared video socket below
+    /// `SEND_BUFFER_DEFAULT` (4 MiB), so subsequent stock Moonlight sessions
+    /// keep full burst headroom; and never shrinks it at all mid-flight: the
+    /// kernel size is the max over every active session's pace.
     fn wanted(&self, bps: u64) -> Option<usize> {
         let size = network_pacing::paced_send_buffer(bps)
             .max(butterpollo_win_io::net::SEND_BUFFER_DEFAULT);
-        (size != self.size).then_some(size)
+        (size > self.size).then_some(size)
     }
 
     pub(crate) fn fit(&mut self, socket: &std::net::UdpSocket, bps: u64) {
         let Some(size) = self.wanted(bps) else {
             return;
         };
+        // Another session's sender may already have raised this shared
+        // socket to (or past) `size`: grow-only means adopt that size here
+        // instead of setting a smaller one back under it, frame after frame.
+        if let Ok(kernel) = socket2::SockRef::from(socket).send_buffer_size() {
+            if kernel >= size {
+                self.size = kernel;
+                return;
+            }
+        }
         // Record the size only once the kernel took it: recording first would make a
         // failed resize look applied and never retry at this pace.
         match socket2::SockRef::from(socket).set_send_buffer_size(size) {
@@ -312,8 +338,6 @@ impl SendBuffer {
                 if !self.logged {
                     self.logged = true;
                     tracing::info!(bytes = size, pacing_bps = bps, "video send buffer sized");
-                } else {
-                    tracing::debug!(bytes = size, pacing_bps = bps, "video send buffer sized");
                 }
             }
             Err(error) if !self.refused => {
@@ -472,7 +496,8 @@ mod tests {
     }
 
     /// The video socket's buffer follows the pace in whole MiB steps above the
-    /// shared video socket's 4 MiB default, and never shrinks below that default.
+    /// shared video socket's 4 MiB default, grows only, and never shrinks
+    /// below that default or back under a size another session raised it to.
     #[test]
     fn the_send_buffer_follows_the_pace_and_is_set_only_on_a_change() {
         let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
@@ -490,9 +515,23 @@ mod tests {
         assert!(kernel >= 5 << 20, "{kernel}");
         assert_eq!(buffer.wanted(3_800_000_000), None, "the same step");
         assert_eq!(buffer.wanted(4_500_000_000), Some(6 << 20));
-        // The pace falls back (a send loss): returns to the 4 MiB shared default, never 1 MiB.
+        // The pace falls back (a send loss): grow-only, so the size this
+        // session already raised the socket to stays; it never returns to
+        // (or below) the 4 MiB shared default mid-session.
         buffer.fit(&socket, 500_000_000);
-        assert_eq!(buffer.size, butterpollo_win_io::net::SEND_BUFFER_DEFAULT);
+        assert_eq!(buffer.size, 5 << 20);
+        // A second session's sender on the same shared socket: its lower pace
+        // must not shrink the kernel size the first session raised, and its
+        // own record adopts the shared size instead of fighting over it.
+        let mut other = SendBuffer::default();
+        other.fit(&socket, 500_000_000);
+        let kernel = socket2::SockRef::from(&socket).send_buffer_size().unwrap();
+        assert!(kernel >= 5 << 20, "{kernel}", "the lower pace shrank nothing");
+        // A pace wanting the size already there adopts the kernel size
+        // instead of setting it again.
+        other.fit(&socket, 3_600_000_000);
+        assert_eq!(other.size, kernel);
+        assert_eq!(other.wanted(500_000_000), None);
     }
 
     /// A client's link and pace hints pace a PyroWave stream until the client roams:

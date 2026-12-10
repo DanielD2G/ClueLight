@@ -491,7 +491,19 @@ impl<T> Latest<T> {
         wake: &Consumer,
         deadline: Instant,
     ) -> Result<Option<Arc<T>>> {
-        self.wait_if(timer, wake, deadline, false, None, |state| {
+        self.wait_for_frame_or(timer, wake, deadline, None)
+    }
+    /// As [`Self::wait_for_frame`], with an extra signal (such as the encoder's
+    /// output event) also ending the wait: the caller can collect finished
+    /// encoder output and re-wait instead of holding it until the next frame.
+    pub(super) fn wait_for_frame_or(
+        &self,
+        timer: &Timer,
+        wake: &Consumer,
+        deadline: Instant,
+        extra: Option<&Signal>,
+    ) -> Result<Option<Arc<T>>> {
+        self.wait_if(timer, wake, deadline, false, extra, |state| {
             // A reset must release the encoder immediately, not wait another
             // frame period while the capture worker waits for its release.
             state.image.is_none() && wake.released.load(Ordering::Acquire) == state.generation

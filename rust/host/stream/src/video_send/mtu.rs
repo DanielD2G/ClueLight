@@ -1,6 +1,57 @@
 //! Video socket accounting (`reached_socket`) and path-MTU warnings for jumbo streams.
 
 use crate::state::Session;
+use std::net::{IpAddr, SocketAddr};
+
+/// Bytes an internet-play (traverse) tunnel sealing adds to the media
+/// datagram it carries: the 24-byte wire header plus the 16-byte AEAD tag
+/// (`traverse::wire::OVERHEAD`). There is no PMTU discovery on the punched
+/// path, so the host must size tunnelled packets to fit with this included.
+pub(crate) const TUNNEL_OVERHEAD: usize = 40;
+
+/// Outer IP+UDP header bytes on a punched path (IPv4).
+const TUNNEL_OUTER_OVERHEAD: usize = 28;
+
+/// Total outer IP packet budget for a stream to a tunnelled peer: under the
+/// 1500-byte paths punched tunnels commonly ride (and under PPPoE tunnels),
+/// with the tunnel sealing and outer headers counted in. A stock encrypted
+/// 1392-byte packet otherwise reaches 1392 + 16 + 32 + 40 + 28 = 1508 bytes
+/// on the outer wire and is dropped whole by a 1500-byte hop that cannot
+/// fragment it onward.
+const TUNNEL_MTU_BUDGET: usize = 1400;
+
+/// `packet_size` capped so a stream to a tunnelled peer fits
+/// [`TUNNEL_MTU_BUDGET`] on the outer wire: the datagram is
+/// `packet_size` + 16 (RTP) + 32 (the encryption envelope, when encrypted),
+/// then the tunnel sealing and the outer IP/UDP header. Rounded down to a
+/// multiple of 16, as Moonlight rounds its packet size. A peer that is not
+/// tunnelled (and Nightjar's 1024-byte Auto size, already under the cap)
+/// keeps its negotiated size unchanged.
+pub(crate) fn tunnel_capped_packet_size(
+    packet_size: usize,
+    encrypted: bool,
+    peer: IpAddr,
+) -> usize {
+    if !crate::network::tunnelled(SocketAddr::new(peer, 0)) {
+        return packet_size;
+    }
+    let envelope = if encrypted { 32 } else { 0 };
+    let room = TUNNEL_MTU_BUDGET
+        .saturating_sub(TUNNEL_OUTER_OVERHEAD + TUNNEL_OVERHEAD + 16 + envelope);
+    packet_size.min(room & !15)
+}
+
+/// Per-datagram IP/UDP header bytes for `peer`, plus the tunnel sealing
+/// overhead when the peer is tunnelled: what the pacer and the link-rate
+/// accounting must count for each packet actually on the outer wire.
+pub(crate) fn peer_wire_overhead(ipv6: bool, peer: SocketAddr) -> usize {
+    butterpollo_media_policy::network_pacing::overhead(ipv6)
+        + if crate::network::tunnelled(peer) {
+            TUNNEL_OVERHEAD
+        } else {
+            0
+        }
+}
 
 /// What of a frame reached the socket, for the link-rate controller: the
 /// `offered` packets less the `refused` ones (the batch's drops while the

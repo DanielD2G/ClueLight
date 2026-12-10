@@ -162,7 +162,7 @@ impl CurtainHandle {
             })
             .context("starting privacy curtain thread")?;
 
-        match ready_rx.recv() {
+        match ready_rx.recv_timeout(std::time::Duration::from_secs(10)) {
             Ok(Ok(monitors_covered)) => Ok(Self {
                 thread_id,
                 monitors_covered,
@@ -172,7 +172,13 @@ impl CurtainHandle {
                 let _ = worker.join();
                 anyhow::bail!("{message}");
             }
-            Err(_) => {
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // The curtain thread never reported in: joining could hang
+                // with it, so it is left detached; its report send fails
+                // once it paints.
+                anyhow::bail!("privacy curtain thread did not start within 10 s");
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = worker.join();
                 anyhow::bail!("privacy curtain thread exited before startup");
             }

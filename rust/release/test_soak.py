@@ -4,6 +4,10 @@ try:
     from soak import cases, gpu_load_command, hdr_skip_reason
     from e2e_host import stage_fault_host
 except ModuleNotFoundError as exc:
+    # A missing module under test is an error, never a skip; only a missing
+    # third-party dependency (requests/urllib3, via soak/e2e_host) skips.
+    if exc.name in ('soak', 'e2e_host'):
+        raise
     raise unittest.SkipTest(f'requires optional dependency ({exc.name})')
 
 

@@ -176,10 +176,10 @@
       </div>
       <span class="count num" aria-live="polite">{matchLabel}</span>
       <div class="steps">
-        <button class="step" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={!hits.total} onclick={() => go(-1)}>
+        <button class="step" aria-label="Previous match" aria-keyshortcuts="Shift+Enter" title="Previous match (Shift+Enter)" disabled={!hits.total} onclick={() => go(-1)}>
           <span class="up"><Icon name="chevron" size={15} /></span>
         </button>
-        <button class="step" aria-label="Next match" title="Next match (Enter)" disabled={!hits.total} onclick={() => go(1)}>
+        <button class="step" aria-label="Next match" aria-keyshortcuts="Enter" title="Next match (Enter)" disabled={!hits.total} onclick={() => go(1)}>
           <span class="down"><Icon name="chevron" size={15} /></span>
         </button>
       </div>
@@ -242,7 +242,7 @@
     max-width: 440px;
   }
   .live {
-    margin-left: auto;
+    margin-inline-start: auto;
     gap: var(--space-3);
   }
   .search {

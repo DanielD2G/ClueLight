@@ -1339,6 +1339,32 @@
       "advanced": "Gelişmiş"
     }
   },
+  "couch_menu": {
+    "title": "Ana bilgisayar menüsü",
+    "back_to_game": "Oyuna dön",
+    "radeon": "Radeon ayarları",
+    "restore_radeon": "Radeon ayarlarını geri yükle",
+    "back": "Geri",
+    "profile": "Profil: ",
+    "disconnect": "Bağlantıyı kes (oyun çalışmaya devam eder)",
+    "end_session": "Oturumu bitir",
+    "close_game": "Oyunu kapat",
+    "run": "Çalıştır",
+    "next_stream": "Sonraki yayından itibaren geçerli",
+    "confirm": "Onaylamak için 5 s içinde yeniden basın",
+    "working": "Çalışıyor...",
+    "failed": "Başarısız: ",
+    "needs_host_control": "Ana bilgisayar kontrolü gerekli",
+    "on": "Açık",
+    "off": "Kapalı",
+    "hint": "Enter/A: seç  Esc/B: geri",
+    "items": {
+      "audio_night_mode": "Gece modu",
+      "audio_headphone_surround": "Kulaklık surround",
+      "encoder_focus": "Kodlayıcı odağı",
+      "sleep_after_idle_minutes": "Boştayken uyu"
+    }
+},
   "support": {
     "bundle_desc": "Destek paketi, sorun giderme için ana bilgisayarın günlüklerini ve tanılama bilgilerini içerir; adresler, kullanıcı ve cihaz adları ve oyun adları işaretlerle değiştirilir.",
     "bundle_download": "Destek paketini indir",

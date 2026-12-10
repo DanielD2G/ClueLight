@@ -247,6 +247,12 @@ pub fn app_uuid(id: &str) -> String {
 }
 /// Converted cover and icon files for a game, by lower-case id.
 pub type Artwork = HashMap<String, (Option<PathBuf>, Option<PathBuf>)>;
+/// The app field holding the name the sync gave the game when its app was made: the
+/// baseline the sync renames from only while the app still carries it, as the launcher
+/// sync's `launcher-name` does. An owned app whose name no longer matches it was edited
+/// outside the console and is handed over, never renamed back.
+pub const PLAYNITE_NAME: &str = "playnite-name";
+
 fn apply_game(app: &mut Value, game: &Game, artwork: &Artwork) {
     if !app.is_object() {
         *app = json!({});
@@ -254,6 +260,7 @@ fn apply_game(app: &mut Value, game: &Game, artwork: &Artwork) {
     let fields = app.as_object_mut().unwrap();
     if !game.name.is_empty() {
         fields.insert("name".into(), json!(game.name));
+        fields.insert(PLAYNITE_NAME.into(), json!(game.name));
     }
     fields.insert("playnite-id".into(), json!(game.id));
     // Playnite starts the game; the app has no command of its own.
@@ -465,6 +472,13 @@ pub fn reconcile(
             continue;
         };
         matched.insert(key(&game.id));
+        // Hand over an owned app edited outside the console (its name no longer the
+        // baseline the sync gave it), as the launcher sync does: from here it is the
+        // user's, so the cover-only treatment below is all it gets.
+        let name_baseline = field(app, PLAYNITE_NAME).to_owned();
+        if owned(app) && !name_baseline.is_empty() && field(app, "name") != name_baseline {
+            library::hand_over(app, "playnite");
+        }
         if !owned(app) {
             // A cover from SteamGridDB stands in only until Playnite has one.
             if (field(app, "image-path").is_empty() || crate::steamgriddb::fetched_cover(app))
@@ -477,7 +491,19 @@ pub fn reconcile(
             }
             continue;
         }
+        // An app from before the name baseline existed keeps its name: nobody can tell
+        // a rename from the launcher from one the user made, so the baseline this
+        // refresh would write goes again.
+        let prior_name = name_baseline.is_empty().then(|| field(app, "name").to_owned());
         apply_game(app, game, artwork);
+        if let Some(prior) = prior_name {
+            if !prior.is_empty() {
+                app["name"] = json!(prior);
+            }
+            if let Some(fields) = app.as_object_mut() {
+                fields.remove(PLAYNITE_NAME);
+            }
+        }
         if let Some(source) = flags.get(&key(&game.id)) {
             app["playnite-source"] = json!(source_label(*source));
             app["playnite-managed"] = json!("auto");

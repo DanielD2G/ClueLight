@@ -95,6 +95,9 @@ pub enum Leave {
     Kicked,
     Revoked,
     OwnerEnded,
+    /// The same device rejoined with the same link: this earlier connection is replaced, so a
+    /// rejoin never takes a second seat beside the ghost of the first.
+    Replaced,
 }
 
 impl Leave {
@@ -103,6 +106,10 @@ impl Leave {
             Self::Kicked => ("kicked", "The host removed you from the stream."),
             Self::Revoked => ("revoked", "The host withdrew this invite link."),
             Self::OwnerEnded => ("ended", "The host's stream ended."),
+            Self::Replaced => (
+                "replaced",
+                "You rejoined the stream, so this earlier connection ended.",
+            ),
         }
     }
 }
@@ -118,6 +125,8 @@ pub enum JoinError {
     Full,
     /// Too many pages are opening sockets.
     Busy,
+    /// The estimated uplink cannot carry another guest at this picture quality.
+    OverBudget,
 }
 
 impl JoinError {
@@ -142,6 +151,11 @@ impl JoinError {
             Self::Busy => (
                 "busy",
                 "Too many guest pages are open on this host; try again shortly.".into(),
+            ),
+            Self::OverBudget => (
+                "busy",
+                "This host's connection cannot carry another guest at this picture quality; try again when fewer guests are watching, or ask the host to lower the stream's bitrate."
+                    .into(),
             ),
         }
     }
@@ -168,6 +182,14 @@ struct Joined {
     link: InviteInfo,
     since: u64,
     leave: UnboundedSender<Leave>,
+    /// Its address by [`peer_key`], so the same device rejoining with the same link replaces
+    /// this seat instead of taking a second one.
+    peer: IpAddr,
+    /// The last bitrate its transport's BWE estimated for it (kbps); the encode follows the
+    /// smallest of these across guests.
+    bwe_kbps: Option<u32>,
+    /// The routed-link estimate for its address (kbps); 0 when unknown.
+    uplink_kbps: u64,
 }
 
 #[derive(Default)]
@@ -262,6 +284,10 @@ pub struct Status {
     pub max_guests: u16,
     pub invites: Vec<InviteInfo>,
     pub guests: Vec<GuestInfo>,
+    /// The codec id (`h264`, `hevc`, `av1`) of the stream guests join, while one runs: a
+    /// guest browser that cannot decode it is refused with this named, so the panel can warn
+    /// before a guest tries. None while nothing streams.
+    pub codec: Option<String>,
 }
 
 impl Inner {
@@ -405,6 +431,10 @@ impl Guests {
         self.sync_network(&mut inner);
         Status {
             streaming: inner.owner.is_some(),
+            codec: inner
+                .owner
+                .as_ref()
+                .map(|(_, owner)| owner.spec.video.codec.wire_id().to_string()),
             max_guests: MAX_GUESTS,
             invites,
             guests: inner
@@ -496,7 +526,21 @@ impl Guests {
         name: &str,
         now: Instant,
     ) -> Result<Admission, JoinError> {
-        self.join_at(peer, token, name, now, unix_now())
+        self.join_at(peer, token, name, now, unix_now(), 0)
+    }
+
+    /// [`join`](Self::join) with the routed-link estimate for `peer` (kbps, 0 when unknown):
+    /// every watching transport carries the whole encode, so admission refuses a guest the
+    /// estimated uplink plainly cannot carry beside the ones already watching.
+    pub fn join_with_uplink(
+        &self,
+        peer: IpAddr,
+        token: &str,
+        name: &str,
+        now: Instant,
+        uplink_kbps: u64,
+    ) -> Result<Admission, JoinError> {
+        self.join_at(peer, token, name, now, unix_now(), uplink_kbps)
     }
 
     fn join_at(
@@ -506,6 +550,7 @@ impl Guests {
         name: &str,
         now: Instant,
         unix: u64,
+        uplink_kbps: u64,
     ) -> Result<Admission, JoinError> {
         let mut inner = self.inner.lock().unwrap();
         if !inner.lookups.allowed(peer, now) {
@@ -522,10 +567,41 @@ impl Guests {
         let Some((_, owner)) = inner.owner.clone() else {
             return Err(JoinError::NotStreaming);
         };
+        // The same device rejoining with the same link replaces its earlier seat (the ghost a
+        // dropped connection leaves behind) instead of consuming a second one: the earlier
+        // connection is told to leave and its slot comes back before admission counts.
+        let peer = peer_key(peer);
+        if let Some((old_id, old_leave)) = inner
+            .joined
+            .iter()
+            .find(|(_, j)| j.link.id == link.id && j.peer == peer)
+            .map(|(id, j)| (*id, j.leave.clone()))
+        {
+            let _ = old_leave.send(Leave::Replaced);
+            inner.joined.remove(&old_id);
+        }
         let Some(slot) = (0..MAX_GUESTS).find(|s| inner.joined.values().all(|j| j.slot != *s))
         else {
             return Err(JoinError::Full);
         };
+        // Every transport carries the whole encode: the owner's screenshots plus each guest's.
+        // With an uplink estimate in hand, a seat whose copy plainly does not fit beside the
+        // others is refused here rather than joining to a picture nobody can carry.
+        if uplink_kbps > 0 {
+            let streams = inner.joined.len() as u64 + 2;
+            let encode = u64::from(owner.spec.video.bitrate_kbps);
+            if crate::bwe::aggregate_egress_kbps(owner.spec.video.bitrate_kbps, streams as u32)
+                > uplink_kbps
+            {
+                tracing::warn!(
+                    streams,
+                    encode_kbps = encode,
+                    uplink_kbps,
+                    "guest refused: the estimated uplink cannot carry another copy of the stream"
+                );
+                return Err(JoinError::OverBudget);
+            }
+        }
         inner.next_guest += 1;
         let id = inner.next_guest;
         let name = guest_name(name);
@@ -541,6 +617,9 @@ impl Guests {
                 link,
                 since: unix,
                 leave,
+                peer,
+                bwe_kbps: None,
+                uplink_kbps,
             },
         );
         self.sync_network(&mut inner);
@@ -574,6 +653,42 @@ impl Guests {
         }
     }
 
+    /// Record guest `id`'s latest BWE estimate (kbps) and return the smallest estimate across
+    /// the watching guests: the encode every transport forwards follows that minimum, so one
+    /// guest on a poor link lowers the shared picture instead of drowning in it alone. None
+    /// when no guest has reported yet.
+    pub fn note_guest_bwe(&self, id: u64, kbps: u32) -> Option<u32> {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(joined) = inner.joined.get_mut(&id) {
+            joined.bwe_kbps = Some(kbps);
+        }
+        inner.joined.values().filter_map(|j| j.bwe_kbps).min()
+    }
+
+    /// The smallest guest BWE estimate reported so far; None when none has.
+    pub fn min_guest_bwe(&self) -> Option<u32> {
+        self.inner
+            .lock()
+            .unwrap()
+            .joined
+            .values()
+            .filter_map(|j| j.bwe_kbps)
+            .min()
+    }
+
+    /// The smallest routed-link uplink estimate among watching guests (kbps); None when every
+    /// estimate is unknown.
+    pub fn min_guest_uplink(&self) -> Option<u64> {
+        self.inner
+            .lock()
+            .unwrap()
+            .joined
+            .values()
+            .map(|j| j.uplink_kbps)
+            .filter(|u| *u > 0)
+            .min()
+    }
+
     /// A guest in a seat, without its media.
     #[cfg(any(test, feature = "test-support"))]
     pub fn seat_for_test(&self) -> u64 {
@@ -596,6 +711,9 @@ impl Guests {
                 link,
                 since: 0,
                 leave: unbounded_channel().0,
+                peer: peer_key(IpAddr::from([127, 0, 0, 1])),
+                bwe_kbps: None,
+                uplink_kbps: 0,
             },
         );
         self.sync_network(&mut inner);

@@ -81,7 +81,10 @@ test('only a link that still works waits, and a withdrawn or wrong one is final'
   const kicked = guest.ending({ type: 'ended', reason: 'kicked', message: 'The host removed you from the stream.' });
   assert.equal(kicked.wait || kicked.final, false);
   assert.equal(guest.ending({ type: 'error', code: 'full', message: 'x' }).final, false);
-  assert.deepEqual(guest.ending({}), { code: 'connection-lost', message: 'The connection to the PC was lost. Check your network and join again.', wait: false, final: false });
+  // A lost connection waits too: the page rejoins with backoff while the token still works.
+  assert.deepEqual(guest.ending({}), { code: 'connection-lost', message: 'The connection to the PC was lost. Check your network and join again.', wait: true, final: false });
+  assert.equal(guest.ending({ type: 'error', code: 'timeout', message: 'x' }).wait, true);
+  assert.equal(guest.ending({ type: 'error', code: 'unsupported-codec', message: 'x' }).wait, false);
   assert.ok(!guest.gamepads('view') && !guest.keyboardMouse('view'));
   assert.ok(guest.gamepads('controller') && !guest.keyboardMouse('controller'));
   assert.ok(guest.gamepads('controller-keyboard-mouse') && guest.keyboardMouse('controller-keyboard-mouse'));
@@ -157,6 +160,75 @@ test('a refused socket, a revoked link and a lost connection each say so once', 
   run.socket.open();
   run.socket.onclose?.({});
   assert.deepEqual(run.endings.map((e) => e.code), ['connection-lost']);
+});
+
+test('a browser that cannot decode the owner’s codec refuses before answering, naming the codec', () => {
+  const caps = (...codecs) => ({ codecs: codecs.map((c) => (typeof c === 'string' ? { mimeType: c } : c)), headerExtensions: [] });
+  assert.equal(guest.guestCodecSupported('AV1', caps('video/av1')), true);
+  assert.equal(guest.guestCodecSupported('AV1', caps('video/h264')), false);
+  assert.equal(guest.guestCodecSupported('HEVC', caps('video/h265')), true);
+  assert.equal(guest.guestCodecSupported('H.264', caps({ mimeType: 'video/h264', sdpFmtpLine: 'profile-level-id=42e01f' })), true);
+  assert.equal(guest.guestCodecSupported('H.264', caps({ mimeType: 'video/h264', sdpFmtpLine: 'profile-level-id=640032' })), false);
+  // No capability list: attempt the stream and let negotiation decide, as before.
+  assert.equal(guest.guestCodecSupported('AV1', null), true);
+  assert.equal(guest.guestCodecSupported('AV1', undefined), true);
+  const ending = guest.unsupportedCodecEnding('AV1');
+  assert.equal(ending.code, 'unsupported-codec');
+  assert.match(ending.message, /AV1/);
+  assert.match(ending.message, /switch the stream to H\.264/);
+  assert.equal(ending.wait, false);
+});
+
+test('the guest join and input open are timed, and joining can be cancelled', async () => {
+  const { socket, endings } = joining();
+  socket.open();
+  // The offer path preflights and answers only with a decodable codec; with no capability
+  // list in Node the attempt goes ahead — here the fake pc proves candidates trickle.
+  const fakePc = {
+    localDescription: { sdp: 'v=0' },
+    onicecandidate: null,
+    ontrack: null,
+    ondatachannel: null,
+    async setRemoteDescription() {},
+    async createAnswer() {
+      return { type: 'answer', sdp: ['v=0', 'm=audio 9 UDP/TLS/RTP/SAVPF 111', 'a=rtpmap:111 opus/48000/2', ''].join('\r\n') };
+    },
+    async setLocalDescription() {},
+    createDataChannel() {
+      const channel = { readyState: 'open', onopen: null, onclose: null, send() {} };
+      queueMicrotask(() => channel.onopen?.());
+      return channel;
+    },
+    close() {},
+  };
+  globalThis.RTCPeerConnection = class {
+    constructor() {
+      return fakePc;
+    }
+  };
+  try {
+    socket.say({ type: 'offer', sdp: 'v=0', name: 'Host', permission: 'controller-keyboard-mouse', codec: 'H.264', width: 1920, height: 1080, fps: 60 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(endings.length, 0, JSON.stringify(endings));
+    assert.ok(socket.sent.some((m) => m.type === 'answer'), JSON.stringify(socket.sent));
+    assert.equal(typeof fakePc.onicecandidate, 'function', 'trickle wiring installed');
+    fakePc.onicecandidate({ candidate: { candidate: 'candidate:1 1 udp 1 192.168.1.2 50000 typ host', sdpMid: '0' } });
+    assert.ok(socket.sent.some((m) => m.type === 'candidate' && m.candidate.startsWith('candidate:1')), JSON.stringify(socket.sent));
+    fakePc.onicecandidate({ candidate: null });
+    assert.equal(socket.sent.filter((m) => m.type === 'candidate').length, 1, 'end-of-candidates sends nothing');
+    // Mark connected so the connection watch stops instead of ticking on in the test.
+    fakePc.connectionState = 'connected';
+    fakePc.onconnectionstatechange?.();
+    } finally {
+    delete globalThis.RTCPeerConnection;
+  }
+  // The joining card offers Cancel while a join is in flight.
+  const card = (props) => render(JoinCard, { props: { name: 'Sam', onjoin() {}, onleave() {}, ...props } }).body;
+  assert.match(card({ phase: 'joining' }), />Cancel</);
+  const guestSrc = readFileSync(new URL('./src/lib/webrtc/guest.ts', import.meta.url), 'utf8');
+  assert.match(guestSrc, /JOIN_TIMEOUT_MS = 15_000/);
+  assert.match(guestSrc, /INPUT_OPEN_TIMEOUT_MS = 10_000/);
+  assert.match(guestSrc, /input channel did not open in time/);
 });
 
 test('leaving tells the host and ends without a message', () => {
@@ -517,4 +589,34 @@ test('GuestStream answers host-initiated ICE restart offers without replacing th
   const sent = socket.sent.at(-1);
   assert.equal(sent.type, 'answer');
   assert.match(sent.sdp, /stereo=1;sprop-stereo=1/);
+});
+
+test('a failed guest ICE restart ends as a lost connection the page rejoins', async () => {
+  const { stream, socket, endings } = joining();
+  socket.open();
+  const fakePc = {
+    localDescription: null,
+    async setRemoteDescription() {
+      throw new Error('Failed to set remote offer');
+    },
+    async createAnswer() {
+      return { type: 'answer', sdp: 'v=0' };
+    },
+    async setLocalDescription() {},
+    close() {},
+  };
+  Object.assign(stream, { pc: fakePc });
+  socket.say({ type: 'offer', sdp: 'v=0\r\na=ice-ufrag:guestrestart\r\n' });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(endings.length, 1);
+  assert.equal(endings[0].code, 'connection-lost');
+  assert.equal(endings[0].wait, true, 'the page rejoins with backoff while the token works');
+  assert.match(endings[0].message, /could not be restored/);
+});
+
+test('the guest page asks Xbox Edge for gamepad input like the play page does', () => {
+  const guest = readFileSync(new URL('./src/guest/Guest.svelte', import.meta.url), 'utf8');
+  assert.match(guest, /gamepadInputEmulation = 'gamepad'/);
+  const play = readFileSync(new URL('./src/play/Play.svelte', import.meta.url), 'utf8');
+  assert.match(play, /gamepadInputEmulation = 'gamepad'/);
 });

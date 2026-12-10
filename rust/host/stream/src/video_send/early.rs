@@ -7,7 +7,6 @@
 //! own thread (031dc57e5) had lost it. Each block is a [`Prepared`] part, as
 //! for a streamed frame, and the first carries the whole frame's wire bytes.
 use super::*;
-use butterpollo_media_policy::network_pacing;
 
 /// Packetize `frame` and enqueue its blocks as they are built. `part` makes
 /// a block's [`Prepared`] from its buffers, packet count, layout, place in
@@ -35,7 +34,8 @@ pub(super) fn send(
 ) -> Result<Option<anyhow::Error>> {
     let packets: usize = layout.iter().map(|(data, parity)| data + parity).sum();
     let frame_wire = packets
-        * (datagram(packetizer) + network_pacing::overhead(peer.ip().to_canonical().is_ipv6()));
+        * (datagram(packetizer)
+            + super::peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer));
     let mut next = match packetizer.conventional_blocks_planned_with_options(
         &frame.bytes,
         frame.idr,
@@ -96,7 +96,7 @@ pub(super) fn send_gf16(
     ) -> Prepared,
 ) -> Result<Option<anyhow::Error>> {
     let wire_per_packet =
-        datagram(packetizer) + network_pacing::overhead(peer.ip().to_canonical().is_ipv6());
+        datagram(packetizer) + super::peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer);
     let (packets, gf_blocks, mut next) = match packetizer.gf16_blocks_with_options(
         &frame.bytes,
         frame.idr,

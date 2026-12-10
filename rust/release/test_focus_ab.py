@@ -1,5 +1,5 @@
 # Encoder focus A/B tests on synthetic scores and stubbed processes; no GPU. They need numpy and pillow
-# (chroma_fixtures), which CI does not install.
+# (chroma_fixtures; tools/requirements-test.txt, installed by CI's lint job).
 # Run: python -m unittest discover -s rust/release -p test_focus_ab.py
 import contextlib, io, json, math, pathlib, subprocess, sys, tempfile, types, unittest
 from unittest import mock
@@ -7,8 +7,13 @@ from gpu_hang import EXIT_GPU_HANG
 import focus_ab_result as result
 try:
     import focus_ab as ab
-    import chroma_fixtures  # noqa: F401 - required by quality/level fixtures in CI-less check
+    import chroma_fixtures  # noqa: F401 - required by quality/level fixtures
 except ModuleNotFoundError as exc:
+    # A missing module under test is an error, never a skip; only a missing
+    # third-party dependency (numpy/Pillow via chroma_fixtures, requests via
+    # e2e_host) skips.
+    if exc.name in ('focus_ab', 'chroma_fixtures'):
+        raise
     raise unittest.SkipTest(f'requires optional dependency ({exc.name})')
 
 

@@ -403,6 +403,7 @@ fn block_pool_trims_oversized_gf16_burst_blocks_and_clears_on_finish() {
         changed: Condvar::new(),
         ready_changed: Condvar::new(),
         stop: AtomicBool::new(false),
+        stop_signal: butterpollo_win_graphics::timing::Signal::new().unwrap(),
         stream_id: "teardown".into(),
     };
     slot.finish(Ok(()));

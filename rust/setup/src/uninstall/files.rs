@@ -28,6 +28,35 @@ pub(super) fn profile_note(root: &Path, left: &[PathBuf]) -> Option<String> {
         paths.join(", ")
     ))
 }
+/// Whether `name` names a copy setup moved aside from `root_name` itself:
+/// `Butterpollo.untrusted-<seconds>` beside `Butterpollo`.
+pub(super) fn is_untrusted_sibling(root_name: &str, name: &str) -> bool {
+    name.strip_prefix(root_name)
+        .is_some_and(|rest| rest.starts_with(".untrusted-"))
+}
+/// The `.untrusted-*` sibling folders of `root` (real folders only, beside
+/// it). A factory reset deletes the whole data folder, these copies of it
+/// included; anything else beside `root` is not setup's to delete.
+pub(super) fn untrusted_siblings(root: &Path) -> Vec<PathBuf> {
+    let (Some(parent), Some(root_name)) = (root.parent(), root.file_name()) else {
+        return Vec::new();
+    };
+    let root_name = root_name.to_string_lossy();
+    let Ok(entries) = std::fs::read_dir(parent) else {
+        return Vec::new();
+    };
+    let mut siblings: Vec<PathBuf> = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .is_some_and(|name| is_untrusted_sibling(&root_name, &name.to_string_lossy()))
+                && std::fs::symlink_metadata(path).is_ok_and(|meta| meta.is_dir())
+        })
+        .collect();
+    siblings.sort();
+    siblings
+}
 /// Delete `root` for a factory reset, all but `keep` (files inside it).
 /// Every step is tried; what is still there afterwards is returned.
 pub(super) fn remove_profile(root: &Path, keep: &[PathBuf]) -> Vec<PathBuf> {

@@ -14,10 +14,12 @@ pub(crate) use drivers::{
     install_drivers,
 };
 pub(crate) use profile::{
-    prepare_install, prepare_profile, trust_console_or_warn, unrepairable, untrust_console,
-    updates_in_place,
+    prepare_install, prepare_profile, trust_console, trust_console_or_warn, unrepairable,
+    untrust_console, updates_in_place,
 };
-pub(crate) use side_by_side::{SIDE_BY_SIDE_MARK, ensure_idle, probe, streaming, wait_ready};
+pub(crate) use side_by_side::{
+    SIDE_BY_SIDE_MARK, ensure_idle, probe, rust_host_version, streaming, wait_ready,
+};
 pub use side_by_side::{pc_address, side_by_side_result, web_port};
 pub(crate) use staging::{
     prepare_staging_root, register, remove_legacy_staging, replace_file, secure_install,
@@ -26,9 +28,9 @@ pub(crate) use staging::{
 
 use driver_repair::remember_driver_choice;
 use profile::{
-    Target, import_error, migration_source, nvprefs_undo_pending, outside_other_hosts,
-    refuse_foreign_service, secure_profile, stop_running, target, trust_console,
-    undo_profile_on_error,
+    Target, begin_import, clear_import_marker, import_error, migration_source,
+    nvprefs_undo_pending, outside_other_hosts, recover_interrupted_import, refuse_foreign_service,
+    secure_profile, stop_running, target, undo_profile_on_error,
 };
 use side_by_side::{earlier_settings_moved, pc_name, port_free, prepare_side_by_side_profile};
 use staging::{SwitchFailure, copy_package, create_install, remove_legacy, switch_service, unpack};
@@ -313,6 +315,10 @@ fn install_with(
     let previous = if side_by_side {
         None
     } else {
+        // A setup that died mid-import left a partial profile that
+        // `migration_source` would refuse forever; journal recovery wipes
+        // it only when nothing of Rubylight's exists yet (see profile.rs).
+        recover_interrupted_import(&found, &profile)?;
         migration_source(&found, &profile, &install)?
     };
     let created = create_install(&install)?;
@@ -378,6 +384,7 @@ fn install_with(
                 } else {
                     root.clone()
                 };
+                begin_import(&profile, &source)?;
                 let (code, output) = system::run(
                     &staging.path().join("butterpollo.exe").display().to_string(),
                     &[
@@ -412,7 +419,8 @@ fn install_with(
                 payload::packaged_stub(staging.path(), &entries)?.as_deref(),
             )
         },
-    )?;
+    )
+    .inspect_err(|_| clear_import_marker(&profile))?;
     if let Some(aside) = earlier {
         notes.push(earlier_settings_moved(aside));
     }
@@ -438,11 +446,29 @@ fn install_with(
         SERVICE_DESCRIPTION,
         &install.join("butterpollo-service.exe"),
     )?;
-    system::firewall_allow(FIREWALL_RULE, &install.join("butterpollo.exe"))?;
+    // The import committed once Rubylight's service runs from the new
+    // installation: a later run must never wipe this profile as a partial
+    // import again.
+    clear_import_marker(&profile);
+    // From here the installation stands (files copied, previous host
+    // removed, service registered), so a cosmetic step that fails is a
+    // note, not an error rolling the finished dialog back.
+    if let Err(error) =
+        system::firewall_allow(FIREWALL_RULE, &install.join("butterpollo.exe"))
+    {
+        notes.push(format!(
+            "The Windows Firewall rule could not be created: {error:#}"
+        ));
+    }
     for rule in plan.firewall_rules {
         system::firewall_remove(rule);
     }
-    secure_profile(&profile)?;
+    if let Err(error) = secure_profile(&profile) {
+        notes.push(format!(
+            "The permissions of {} could not be restricted: {error:#}",
+            profile.display()
+        ));
+    }
 
     remember_driver_choice(&profile, options.display_driver, options.gamepad_driver);
     restart_needed |= install_drivers(
@@ -486,21 +512,31 @@ fn install_with(
         crate::uninstall::remove_stale_layers();
     }
     crate::uninstall::remove_earlier_folder(&install);
-    register(&install, &entries)?;
+    if let Err(error) = register(&install, &entries) {
+        notes.push(format!("Rubylight could not be listed in Apps: {error:#}"));
+    }
 
     let web_port = web_port(&profile);
     if options.start {
         progress.set("Starting Rubylight…");
-        if system::start_service_unless_disabled(service)? {
-            wait_ready(probe(&profile), Some(env!("CARGO_PKG_VERSION")))?;
-            // The host made the console's certificate as it started.
-            if let Err(error) = trust_console(&profile) {
-                notes.push(format!(
-                    "Browsers will warn about the console's certificate: its root could not be trusted: {error:#}"
-                ));
-            }
-        } else {
-            notes.push(crate::update::DISABLED_WARNING.into());
+        match system::start_service_unless_disabled(service) {
+            Ok(true) => match wait_ready(probe(&profile), Some(env!("CARGO_PKG_VERSION"))) {
+                Ok(()) => {
+                    // The host made the console's certificate as it started.
+                    if let Err(error) = trust_console(&profile) {
+                        notes.push(format!(
+                            "Browsers will warn about the console's certificate: its root could not be trusted: {error:#}"
+                        ));
+                    }
+                }
+                Err(error) => notes.push(format!(
+                    "Rubylight is installed but did not answer when started: {error:#}. Start the {service} service in Services, or run setup again; the setup log has the details."
+                )),
+            },
+            Ok(false) => notes.push(crate::update::DISABLED_WARNING.into()),
+            Err(error) => notes.push(format!(
+                "Rubylight is installed but its service could not be started: {error:#}. Start the {service} service in Services; the setup log has the details."
+            )),
         }
     }
     restart.services.clear();

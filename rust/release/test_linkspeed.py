@@ -3,6 +3,10 @@ from unittest import mock
 try:
     import linkspeed as ls
 except ModuleNotFoundError as exc:
+    # A missing module under test is an error, never a skip; only a missing
+    # third-party dependency (cryptography/requests, via linkspeed) skips.
+    if exc.name == 'linkspeed':
+        raise
     raise unittest.SkipTest(f'requires optional dependency ({exc.name})')
 
 

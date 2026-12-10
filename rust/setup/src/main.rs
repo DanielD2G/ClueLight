@@ -166,7 +166,7 @@ rubylight-setup.exe --uninstall [--quiet] [--factory-reset] [--remove-drivers]\n
 rubylight-setup.exe --repair-drivers [--driver display|gamepad]... [--now]\n\
 rubylight-setup.exe --repair [--quiet]\n\n\
 --repair-drivers sets the virtual display and gamepad drivers up again from this installation, or only those --driver names. The Rubylight service runs it by itself for a driver that went missing, at most once a day per driver and version, never during a stream and never for a driver left out with --no-display-driver or --no-gamepad-driver. --now is for a person: it shows progress and the result and ignores those limits, though it still refuses while a stream runs.\n\n\
---repair repairs the installed Rubylight once: it starts the service again when it is stopped or does not answer, sets both drivers up again (without the daily limit, but never one left out at install) and puts back the Windows Firewall rule and the Start menu shortcut.\n\n\
+--repair repairs the installed Rubylight once: it starts the service again when it is stopped or does not answer (or puts the service back when only the Apps entry and package remain), sets both drivers up again (without the daily limit, but never one left out at install) and puts back the Windows Firewall rule, the Start menu shortcut, the console certificate trust and the Apps entry.\n\n\
 A quiet setup refuses to install while Rubylight is streaming; --end-streams ends the stream instead, and the client can reconnect once setup has finished.\n\n\
 --usbip-driver installs the bundled Steam Deck and DualSense USB audio and haptics driver. It is optional, off by default, and its choice is kept for updates. --no-usbip-driver skips it without removing a shared driver.\n\n\
 --wake-on-lan turns on the wake settings of the wired network adapters, so a client can wake this PC from sleep. It is optional, off by default, and its choice is kept for updates. --no-wake-on-lan leaves the adapters as they are.\n\n\
@@ -220,8 +220,54 @@ fn main() {
             }
         });
     }
+    // The setup log lives in %TEMP%: open it before anything can refuse,
+    // so even a refusal before elevation is logged and can name the log.
+    log::open();
+    // Read-only refusals first, before the UAC prompt: Rubylight streams
+    // only through AMD AMF or NVIDIA NVENC, and an install or update needs
+    // this setup.exe to carry its package. Neither needs administrator
+    // rights to decide, so a PC that cannot run Rubylight (or a package-less
+    // setup) is refused without ever asking to elevate.
+    let installs = !args.uninstall && !args.repair_drivers && !args.repair;
+    let refusal = installs.then(gpu::refusal).flatten();
+    let payload_problem = installs
+        .then(|| match payload::Payload::open() {
+            Ok(Some(_)) => None,
+            Ok(None) => Some(anyhow::anyhow!(
+                "this setup.exe carries no package; build it with build.ps1 -Package"
+            )),
+            Err(error) => Some(error),
+        })
+        .flatten();
+    let preflight = if let Some(refusal) = refusal {
+        Some(("This PC cannot run Rubylight", anyhow::Error::new(refusal)))
+    } else {
+        payload_problem.map(|error| {
+            (
+                if args.update {
+                    "Rubylight could not be updated"
+                } else {
+                    "Rubylight could not be installed"
+                },
+                error,
+            )
+        })
+    };
+    if let Some((heading, error)) = &preflight {
+        if args.update {
+            // The console shows the update record, so it says why there.
+            update::record_refusal(&install::profile(), None, error);
+        }
+        std::process::exit(failed(args.quiet, heading, error));
+    }
     if !system::elevated() {
         let code = match system::relaunch_elevated() {
+            // Declining the UAC prompt is a cancellation, not a failure:
+            // exit 1223 silently, with no error dialog behind it.
+            Ok(1223) => {
+                log::line("cancelled at the administrator prompt");
+                1223
+            }
             Ok(code) => code,
             Err(error) => {
                 if !args.quiet {
@@ -245,22 +291,38 @@ fn main() {
         } else {
             log::open();
         }
-    } else {
-        log::open();
     }
-    // Rubylight streams only through AMD AMF or NVIDIA NVENC: refuse
-    // before anything changes, in every mode that installs or updates it.
-    let refusal = (!args.uninstall && !args.repair_drivers && !args.repair)
-        .then(gpu::refusal)
-        .flatten();
-    let code = if let Some(refusal) = refusal {
-        let error = anyhow::Error::new(refusal);
-        if args.update {
-            // The console shows the update record, so it says why there.
-            update::record_refusal(&install::profile(), None, &error);
+    // One setup at a time, in every mode: a second setup (a fresh install
+    // while an update runs, either while a repair runs) would stage,
+    // switch and remove under the first. The service's unattended driver
+    // repair is the one exception: it skips quietly and the service asks
+    // again later, as it does on the driver lock.
+    let _setup_lock = match system::try_setup_lock() {
+        Ok(file) => Some(file),
+        Err(error) if system::setup_lock_contended(&error) => {
+            log::line("another Rubylight setup is running; not starting a second one");
+            if args.repair_drivers && !args.now {
+                std::process::exit(0);
+            }
+            std::process::exit(failed(
+                args.quiet,
+                "Another Rubylight setup is running",
+                &anyhow::anyhow!(
+                    "Another Rubylight setup is running on this PC. Close it, then run setup again. Nothing has been changed."
+                ),
+            ));
         }
-        failed(args.quiet, "This PC cannot run Rubylight", &error)
-    } else if args.repair_drivers {
+        Err(error) => {
+            log::line(format!(
+                "warning: the setup-wide lock could not be taken ({error}); continuing without it"
+            ));
+            None
+        }
+    };
+    // Tasks and ephemeral folders of setups that died mid-run, now that no
+    // other setup is live to own one (see system::sweep_stale_setup_tasks).
+    system::sweep_stale_setup_tasks();
+    let code = if args.repair_drivers {
         // The service runs it unattended and quiet; a person sees progress
         // and the result.
         let by_hand = args.now;
@@ -276,7 +338,12 @@ fn main() {
             Ok(repair) => {
                 if by_hand {
                     let text = repair.text();
-                    ui::finished(TITLE, "The drivers are repaired", &text, true, None);
+                    let heading = if repair.repaired.is_empty() && !repair.skipped.is_empty() {
+                        "No driver was set up again"
+                    } else {
+                        "The drivers are repaired"
+                    };
+                    ui::finished(TITLE, heading, &text, true, None);
                 }
                 if repair.restart { 3010 } else { 0 }
             }
@@ -389,6 +456,10 @@ fn run_install(args: &Arguments) -> i32 {
         Ok(side_by_side) => side_by_side,
         Err(error) => return failed(args.quiet, "Rubylight could not be installed", &error),
     };
+    // Sampled for the dialogs below and re-probed before installing (see
+    // the re-probe after them); both stay false in a quiet run.
+    let mut streaming = false;
+    let mut previous_host = false;
     if !args.quiet {
         // A side-by-side installation is never converted without saying so.
         if found.installed_side_by_side() {
@@ -442,8 +513,15 @@ fn run_install(args: &Arguments) -> i32 {
         // Rubylight restarts and the client connects again afterwards, as
         // with Vibepollo's installer. A new side-by-side installation has no
         // host of its own to ask; the default port's answer is the other's.
-        let streaming =
+        streaming =
             (found.current().is_some() || !side_by_side) && install::streaming(&install::profile());
+        // A previous host that setup stops is warned about even when it
+        // cannot positively report a stream: Vibepollo, Apollo and
+        // Sunshine blank the counts, and install ends their processes
+        // all the same.
+        previous_host = found.current().is_some()
+            || (!side_by_side
+                && (!found.other_hosts().is_empty() || !found.other_services.is_empty()));
         let choosable = args.install_dir.is_none() && detect::folder_choosable(&found);
         loop {
             let mut text = detect::summary(
@@ -454,6 +532,8 @@ fn run_install(args: &Arguments) -> i32 {
             );
             if streaming {
                 text.push_str("\n\nRubylight is streaming. Installing ends the stream and closes games started from Moonlight; connect again when setup has finished.");
+            } else if previous_host {
+                text.push_str("\n\nA streaming host is already installed on this PC. Setup stops it, so any stream it is serving ends and games started from it close; connect again when setup has finished.");
             }
             let choice = ui::ask(
                 TITLE,
@@ -488,7 +568,7 @@ fn run_install(args: &Arguments) -> i32 {
             if !choice.accepted {
                 return 1223;
             }
-            end_streams |= streaming;
+            end_streams |= streaming || previous_host;
             break;
         }
         if args.usbip_driver.is_none() {
@@ -529,6 +609,21 @@ fn run_install(args: &Arguments) -> i32 {
             }
             wake_on_lan = choice.checked;
         }
+    }
+    // The dialogs above took time, and the streaming answer was sampled
+    // before the first of them: probe again immediately before the
+    // progress phase, and say so once if a stream started in between
+    // (a quiet setup keeps refusing in `install` instead).
+    let streaming_now =
+        (found.current().is_some() || !side_by_side) && install::streaming(&install::profile());
+    if streaming_now && !streaming && !previous_host && !args.quiet {
+        ui::message_box(
+            TITLE,
+            "Rubylight is streaming. Installing ends the stream and closes games started from Moonlight; connect again when setup has finished.",
+        );
+    }
+    if !args.quiet {
+        end_streams |= streaming_now;
     }
     let options = install::Options {
         install_dir: Some(folder),
@@ -604,12 +699,12 @@ fn run_uninstall(args: &Arguments) -> i32 {
             if detect::side_by_side() {
                 "Streaming stops and the Rubylight service is removed. Other hosts on this PC and the drivers they use are not changed."
             } else {
-                "Streaming stops and the Rubylight service is removed. Drivers stay installed unless removal was requested; shared USBip always stays installed and can be removed separately in Windows Settings."
+                "Streaming stops and the Rubylight service is removed. Drivers stay installed unless you run uninstall with --remove-drivers; shared USBip always stays installed and can be removed separately in Windows Settings."
             },
             "Remove Rubylight",
             None,
             Some((
-                "Also delete settings, paired devices and logs",
+                "Factory reset: delete all settings, paired devices, logs, clips, backups and Nucleus copies",
                 args.factory_reset,
             )),
         );
@@ -632,7 +727,7 @@ fn run_uninstall(args: &Arguments) -> i32 {
                     None,
                 );
             }
-            0
+            if removed.restart { 3010 } else { 0 }
         }
         Err(error) => failed(args.quiet, "Rubylight could not be removed", &error),
     }
@@ -825,6 +920,23 @@ mod tests {
                 .trim_start()
                 .starts_with("repair::run_repair(args.quiet)")
         );
+    }
+    #[test]
+    fn read_only_refusals_come_before_elevation_and_uac_decline_is_silent() {
+        let main = include_str!("main.rs");
+        let at = |needle: &str| main.find(needle).unwrap_or_else(|| panic!("{needle}"));
+        // The GPU refusal and the payload-presence check are decided
+        // before relaunching elevated, so neither costs a UAC prompt.
+        assert!(at("installs.then(gpu::refusal)") < at("system::relaunch_elevated()"));
+        assert!(at("payload::Payload::open()") < at("system::relaunch_elevated()"));
+        // Declining UAC is 1223 with no error dialog behind it.
+        assert!(main.contains("Ok(1223) =>"));
+        assert!(main.contains("cancelled at the administrator prompt"));
+        // One setup at a time; the service's unattended repair skips.
+        assert!(main.contains("system::try_setup_lock()"));
+        assert!(main.contains("Another Rubylight setup is running"));
+        assert!(main.contains("args.repair_drivers && !args.now"));
+        assert!(main.contains("system::sweep_stale_setup_tasks()"));
     }
     #[test]
     fn upgrades_preserve_declined_driver_choices_and_respect_cli_flags() {

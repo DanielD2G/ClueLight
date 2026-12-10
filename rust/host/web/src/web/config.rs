@@ -312,6 +312,9 @@ pub(super) fn save_setting_tx<P, T>(
     // The idle loop follows some settings by their own deadlines (the update
     // interval, the restore hotkey): a save wakes it to look at once.
     h.wake_maintenance();
+    // As a console settings save does: the cached hardware metadata answers
+    // for the old settings, so clear it here too.
+    h.metadata.lock().unwrap().take();
     after_commit(staged);
     Ok(())
 }
@@ -350,15 +353,21 @@ fn hardware_inventory(
     gpu_inventory: impl FnOnce() -> anyhow::Result<Vec<butterpollo_win_graphics::capture::Gpu>>,
     display_inventory: impl FnOnce() -> anyhow::Result<Vec<butterpollo_win_graphics::capture::Display>>,
 ) -> anyhow::Result<CachedMetadata> {
-    let mut cached = shared.metadata.lock().unwrap();
-    if let Some((checked, value)) = cached.as_ref()
-        && (checked.elapsed() < METADATA_TTL || metadata_streaming(shared))
     {
-        if value.get("_hardware_inventory").is_some() {
-            return Ok(CachedMetadata::Inventory(value.clone()));
+        let cached = shared.metadata.lock().unwrap();
+        if let Some((checked, value)) = cached.as_ref()
+            && (checked.elapsed() < METADATA_TTL || metadata_streaming(shared))
+        {
+            if value.get("_hardware_inventory").is_some() {
+                return Ok(CachedMetadata::Inventory(value.clone()));
+            }
+            return Ok(CachedMetadata::FullResponse(value.clone()));
         }
-        return Ok(CachedMetadata::FullResponse(value.clone()));
     }
+    // The inventory itself runs unlocked: holding the metadata lock across
+    // the GPU/display enumeration stalls settings saves, which take the same
+    // lock to clear the cache. Two callers may inventory at once; the later
+    // store wins.
     let _com = butterpollo_win_graphics::capture::ComGuard::new()?;
     let virtual_display = butterpollo_win_display::display::virtual_display_status();
     let audio = butterpollo_win_io::audio_route::endpoints();
@@ -376,7 +385,7 @@ fn hardware_inventory(
         "audio_error": audio.as_ref().err().map(|e| e.to_string()),
         "lan_addresses": lan_addresses,
     });
-    *cached = Some((Instant::now(), inventory.clone()));
+    *shared.metadata.lock().unwrap() = Some((Instant::now(), inventory.clone()));
     Ok(CachedMetadata::Inventory(inventory))
 }
 

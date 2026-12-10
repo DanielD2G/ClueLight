@@ -74,6 +74,19 @@ fn a_tool_that_hangs_fails_the_test_instead_of_holding_it() {
 }
 
 #[test]
+fn missing_slots_are_errors_not_panics_at_the_acquisition_validators() {
+    // SAFETY: null interfaces are the validators' documented rejection.
+    unsafe {
+        assert!(validate_surface(std::ptr::null_mut(), "test surface").is_err());
+        assert!(validate_plane(std::ptr::null_mut(), "test plane").is_err());
+        assert!(validate_buffer(std::ptr::null_mut(), "test buffer").is_err());
+        assert!(validate_data(std::ptr::null_mut(), "test data").is_err());
+    }
+    assert!(slot::<usize>(None, "test slot").is_err());
+    assert_eq!(slot(Some(7usize), "test slot").unwrap(), 7);
+}
+
+#[test]
 fn missing_output_type_uses_the_matching_submission_after_buffering_or_recreation() {
     // A buffered initial keyframe and a recovery keyframe at a continued wire
     // index still start a decoder when the driver cannot report its output type.

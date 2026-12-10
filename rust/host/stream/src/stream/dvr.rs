@@ -15,7 +15,7 @@ use rubylight_native_api::dvr::{ClipSummary, DvrReason, DvrState, DvrStatus};
 use rubylight_protocol::stream_dvr::{Reason, State};
 use std::collections::VecDeque;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -64,6 +64,9 @@ pub(crate) struct Live {
     pub buffered_secs: u16,
     pub recording_since: Option<Instant>,
     pub quota_used_bytes: u64,
+    /// Bytes of a replay clip being written on `dvr-write` right now, counted in
+    /// `quota_used_bytes` and in other writers' quota plans.
+    pub replay_in_flight_bytes: u64,
 }
 
 /// One stream's DVR, shared by its worker, the host's [`crate::dvr_store::DvrStore`], the
@@ -71,9 +74,13 @@ pub(crate) struct Live {
 pub struct Shared {
     pub(crate) session_id: String,
     pub(crate) app_title: String,
-    pub(crate) capacity_secs: u16,
+    /// The effective replay-buffer length and clips quota: snapshotted at arm, then kept in
+    /// step with the settings by the worker (which applies them live), so what status reports
+    /// is what this stream actually uses. The clips folder cannot move under a live worker
+    /// and stays the arm-time `clips_dir` until the next stream.
+    capacity_secs: AtomicU16,
     pub(crate) clips_dir: PathBuf,
-    pub(crate) quota_limit: u64,
+    quota_limit: AtomicU64,
     /// Requests for the worker, and whether it still takes them (`false` once it finishes).
     commands: Mutex<(VecDeque<Command>, bool)>,
     commands_pending: AtomicBool,
@@ -97,9 +104,9 @@ impl Shared {
         Arc::new(Self {
             session_id: session_id.to_owned(),
             app_title,
-            capacity_secs,
+            capacity_secs: AtomicU16::new(capacity_secs),
             clips_dir,
-            quota_limit,
+            quota_limit: AtomicU64::new(quota_limit),
             commands: Mutex::new((VecDeque::new(), true)),
             commands_pending: AtomicBool::new(false),
             stop: AtomicBool::new(false),
@@ -110,6 +117,7 @@ impl Shared {
                 buffered_secs: 0,
                 recording_since: None,
                 quota_used_bytes: 0,
+                replay_in_flight_bytes: 0,
             }),
             worker: Mutex::default(),
             recording_id: Mutex::default(),
@@ -160,6 +168,22 @@ impl Shared {
     pub(crate) fn stopping(&self) -> bool {
         self.stop.load(Ordering::Acquire)
     }
+
+    /// The effective replay-buffer length this stream runs with.
+    pub(crate) fn capacity_secs(&self) -> u16 {
+        self.capacity_secs.load(Ordering::Relaxed)
+    }
+
+    /// The effective clips quota this stream runs with.
+    pub(crate) fn quota_limit(&self) -> u64 {
+        self.quota_limit.load(Ordering::Relaxed)
+    }
+
+    /// Applies new live limits (the worker calls this when the settings change mid-stream).
+    pub(crate) fn set_live_limits(&self, capacity_secs: u16, quota_limit: u64) {
+        self.capacity_secs.store(capacity_secs, Ordering::Relaxed);
+        self.quota_limit.store(quota_limit, Ordering::Relaxed);
+    }
 }
 
 /// Why `s` cannot have a replay buffer, if it cannot.
@@ -209,6 +233,9 @@ pub(crate) fn start(h: &HostShared, s: &Arc<Session>, c: &Config) -> Option<Arc<
 /// in this stream (the setting was turned off and on again) or the worker did not start.
 fn arm(h: &HostShared, s: &Arc<Session>, c: &Config) -> Option<Arc<Shared>> {
     let clips_dir = crate::dvr_store::clips_dir(&h.config_path, c);
+    // Resolve what an earlier writer left behind (orphans, a stale `.tmp`) before this worker
+    // plans quota against the folder; this stream's own files are newer than the sweep cutoff.
+    crate::dvr_store::sweep_at_arm(&clips_dir);
     let capacity_secs = c.dvr_ring_seconds();
     let shared = Shared::new(
         &s.launch.id,
@@ -296,7 +323,14 @@ pub(crate) fn end(h: &HostShared, s: &Session) {
         if handle.is_finished() {
             let _ = handle.join();
         } else {
-            tracing::warn!("stream dvr: the worker is still finishing after the stream ended");
+            // The worker's own finish path is bounded the same way and unregisters itself (and
+            // arms the next stream) when it gets there. Staying registered until then keeps a
+            // second worker out of the same clips folder while the first is still writing;
+            // dropping the handle here only detaches its thread.
+            tracing::warn!(
+                "stream dvr: the worker is still finishing after the stream ended; the replay buffer stays registered until it unregisters itself"
+            );
+            return;
         }
     }
     h.dvr.unregister(&s.launch.id, &shared);
@@ -353,31 +387,56 @@ fn tap_video_armed(s: &Session, output: &[butterpollo_win_graphics::encoder::Enc
     }
 }
 
-/// The host's DVR state for the native API and the console.
+/// The clips folder the running replay buffer actually writes to: the arm-time folder while a
+/// stream has the buffer (a settings change to the folder applies to the next stream), and the
+/// configured folder otherwise.
+pub fn effective_clips_dir(h: &HostShared) -> PathBuf {
+    match h.dvr.active() {
+        Some(shared) => shared.clips_dir.clone(),
+        None => crate::dvr_store::clips_dir(&h.config_path, &h.config_snapshot()),
+    }
+}
+
+/// The host's DVR state for the native API and the console. While a stream has the replay
+/// buffer every number is the effective one that stream runs with (the worker applies ring
+/// and quota settings live; the folder is the arm-time one, named in `settings_note` when the
+/// configured folder has since changed) and the quota used counts what is being written right
+/// now, not only completed clips.
 pub fn status(h: &HostShared) -> DvrStatus {
     let config = h.config_snapshot();
-    let dir = crate::dvr_store::clips_dir(&h.config_path, &config);
-    let used = crate::dvr_store::used_bytes_fast(&dir);
+    let configured_dir = crate::dvr_store::clips_dir(&h.config_path, &config);
+    if let Some(shared) = h.dvr.active() {
+        let live = shared.live();
+        let dir = &shared.clips_dir;
+        return DvrStatus {
+            state: api_state(live.state),
+            reason: api_reason(live.reason),
+            ring_buffered_secs: u32::from(live.buffered_secs),
+            ring_capacity_secs: u32::from(shared.capacity_secs()),
+            recording: live.recording_since.is_some(),
+            recording_elapsed_secs: live
+                .recording_since
+                .map_or(0, |since| since.elapsed().as_secs() as u32),
+            quota_used_bytes: live.quota_used_bytes,
+            quota_limit_bytes: shared.quota_limit(),
+            clips_dir_available: crate::dvr_store::available(dir),
+            container: "mp4".into(),
+            settings_note: if *dir != configured_dir {
+                "Clips folder changes apply to the next stream; this stream keeps saving to the folder it started in.".into()
+            } else {
+                String::new()
+            },
+        };
+    }
+    let used = crate::dvr_store::used_bytes_fast(&configured_dir);
     let mut status = DvrStatus {
         ring_capacity_secs: u32::from(config.dvr_ring_seconds()),
         quota_used_bytes: used,
         quota_limit_bytes: crate::dvr_store::quota_bytes(&config),
-        clips_dir_available: crate::dvr_store::available(&dir),
+        clips_dir_available: crate::dvr_store::available(&configured_dir),
         container: "mp4".into(),
         ..Default::default()
     };
-    if let Some(shared) = h.dvr.active() {
-        let live = shared.live();
-        status.state = api_state(live.state);
-        status.reason = api_reason(live.reason);
-        status.ring_buffered_secs = u32::from(live.buffered_secs);
-        status.ring_capacity_secs = u32::from(shared.capacity_secs);
-        status.recording = live.recording_since.is_some();
-        status.recording_elapsed_secs = live
-            .recording_since
-            .map_or(0, |since| since.elapsed().as_secs() as u32);
-        return status;
-    }
     let (state, reason) = idle(h, &config);
     status.state = api_state(state);
     status.reason = api_reason(reason);

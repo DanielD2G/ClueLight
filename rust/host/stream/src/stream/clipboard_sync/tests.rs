@@ -636,3 +636,45 @@ fn large_png_uses_kind_ref_and_files_offer_honors_permissions() {
         Accepted::Write(Item::Files(offer))
     );
 }
+
+#[test]
+fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
+    let fake = Fake::default();
+    let mut watch = Watch::new(fake.clone(), ALL);
+    let outbox = Arc::new(Outbox::default());
+    let wake = Arc::new(UdpSocket::bind("127.0.0.1:0").unwrap());
+    let offer = FileOffer {
+        version: FileOffer::VERSION,
+        id: "ab".repeat(32),
+        source: "clipboard".into(),
+        total_size: 10,
+        expires_in: 3600,
+        files: vec![FileOfferEntry {
+            path: "a.txt".into(),
+            size: 10,
+            dir: false,
+            mtime: 0,
+        }],
+    };
+    // No chunk ever arrives: materializing would block until its per-chunk
+    // timeout. Writing the offer must return at once anyway.
+    let started = Instant::now();
+    watch
+        .write(Item::Files(offer), Some(outbox), Some(wake))
+        .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(5), "the offer went to its own thread");
+    assert!(watch.pending_files.is_some());
+    // A text copy behind it is written without waiting for the files.
+    watch.write(Item::Text("after".into()), None, None).unwrap();
+    assert_eq!(fake.read().unwrap(), "after");
+    // Cancelling the device's tickets (as a disconnect does) ends the download;
+    // applying it must not overwrite the newer text copy.
+    CLIPBOARD_BLOBS.cancel_device_tickets("test-device");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while watch.pending_files.is_some() && Instant::now() < deadline {
+        watch.apply_materialized();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(watch.pending_files.is_none(), "the cancelled download finished");
+    assert_eq!(fake.read().unwrap(), "after", "the newer copy stands");
+}

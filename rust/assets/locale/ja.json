@@ -1339,6 +1339,32 @@
       "advanced": "詳細"
     }
   },
+  "couch_menu": {
+    "title": "ホストメニュー",
+    "back_to_game": "ゲームに戻る",
+    "radeon": "Radeon 設定",
+    "restore_radeon": "Radeon 設定を復元",
+    "back": "戻る",
+    "profile": "プロファイル: ",
+    "disconnect": "切断（ゲームは続行されます）",
+    "end_session": "セッションを終了",
+    "close_game": "ゲームを終了",
+    "run": "実行",
+    "next_stream": "次のストリームから適用",
+    "confirm": "5 秒以内に再押下して確認",
+    "working": "処理中...",
+    "failed": "失敗: ",
+    "needs_host_control": "ホスト制御が必要です",
+    "on": "オン",
+    "off": "オフ",
+    "hint": "Enter/A: 選択  Esc/B: 戻る",
+    "items": {
+      "audio_night_mode": "ナイトモード",
+      "audio_headphone_surround": "ヘッドホンサラウンド",
+      "encoder_focus": "エンコーダー フォーカス",
+      "sleep_after_idle_minutes": "アイドル時にスリープ"
+    }
+},
   "support": {
     "bundle_desc": "サポートバンドルには、トラブルシューティング用のホストのログと診断情報が含まれます。アドレス、ユーザー名とデバイス名、ゲームタイトルは記号に置き換えられます。",
     "bundle_download": "サポートバンドルをダウンロード",

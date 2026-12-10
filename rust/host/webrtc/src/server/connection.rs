@@ -434,9 +434,11 @@ impl Connection {
             ClientMessage::Authenticate { client_id, proof } => {
                 self.authenticate(&client_id, &proof, out)
             }
-            ClientMessage::RequestPairing { pin, client_name } => {
-                self.request_pairing(&pin, &client_name, out)
-            }
+            ClientMessage::RequestPairing {
+                pin,
+                client_name,
+                pairing_public_key,
+            } => self.request_pairing(&pin, &client_name, pairing_public_key.as_deref(), out),
             _ if self.client.is_none() => out.push(Self::error(
                 ErrorCode::NotAuthenticated,
                 kind,

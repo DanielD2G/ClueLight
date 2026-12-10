@@ -124,7 +124,10 @@ impl WebRtcVideoSink for FanoutVideoSink {
         }
         let feeds = self.followers.snapshot();
         if let Some(feeds) = &feeds {
-            let kbps = session.bitrate.load(Ordering::Acquire);
+            // A guest room has no owner transport: the followers alone share the uplink.
+            let kbps = self
+                .followers
+                .capped_bitrate(session.bitrate.load(Ordering::Acquire), false);
             for (_, feed) in feeds.iter() {
                 feed.set_bitrate_kbps(kbps);
             }

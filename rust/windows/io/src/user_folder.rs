@@ -194,14 +194,57 @@ impl UserFolder {
     }
 
     /// A directory of a shared folder that `pin` holds open, as the folder
-    /// uploads go to. Nothing is created and nothing swept: the folder is
-    /// the user's, so a hidden `.part` file there can be anyone's. One a
-    /// stopped host left behind stays, hidden and never listed.
+    /// uploads go to. Nothing is created; stale `.part` files a stopped host
+    /// left behind are swept (age-gated, hidden-marked — see
+    /// [`Self::sweep_stale_shared_parts`]).
     pub(crate) fn pinned(path: PathBuf, token: Option<Arc<OwnedHandle>>, pin: File) -> Self {
-        Self {
+        let folder = Self {
             path,
             token,
             _pin: Some(Arc::new(pin)),
+        };
+        folder.sweep_stale_shared_parts();
+        folder
+    }
+
+    /// Deletes the `.part` files a stopped host left in this shared folder, once
+    /// they are a day old. Only this host's hidden-marked parts are touched — a
+    /// shared folder is the user's, so their own `*.part` files stay — and one
+    /// still being written is open without delete sharing, so it fails with a
+    /// sharing violation and stays, however old it looks.
+    fn sweep_stale_shared_parts(&self) {
+        let swept = self.as_user(|| {
+            for entry in fs::read_dir(&self.path)?.flatten() {
+                let Ok(metadata) = entry.metadata() else { continue };
+                let name = entry.file_name();
+                let stale = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|modified| modified.elapsed().ok())
+                    .is_some_and(|age| age > std::time::Duration::from_secs(24 * 60 * 60));
+                if !plain(&metadata)
+                    || metadata.file_attributes() & PART_MARKER.0 == 0
+                    || !name.to_str().is_some_and(file_transfer::has_part_suffix)
+                    || !stale
+                {
+                    continue;
+                }
+                match fs::remove_file(entry.path()) {
+                    Ok(()) => tracing::info!(
+                        "File transfer deleted the incomplete upload {} a stopped host left in a shared folder",
+                        name.display()
+                    ),
+                    Err(error) if error.raw_os_error() == Some(ERROR_SHARING_VIOLATION.0 as i32) => {}
+                    Err(error) => tracing::warn!(
+                        "File transfer could not delete the incomplete upload {} in a shared folder: {error}",
+                        name.display()
+                    ),
+                }
+            }
+            Ok(())
+        });
+        if let Err(error) = swept {
+            tracing::warn!("File transfer could not sweep stale incomplete uploads in a shared folder: {error}");
         }
     }
 

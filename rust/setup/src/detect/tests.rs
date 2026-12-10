@@ -379,6 +379,37 @@ fn the_summary_promises_settings_only_when_there_are_some() {
 }
 
 #[test]
+fn another_users_host_is_noted_but_never_claimed_for_this_user() {
+    assert!(is_user_hive("S-1-5-21-1001-1002-1003-1001"));
+    assert!(!is_user_hive(".DEFAULT"));
+    assert!(!is_user_hive("S-1-5-21-1001_Classes"));
+    let mut found = Found::default();
+    let apollo = Product {
+        name: "Apollo".into(),
+        ..product("Apollo", "Apollo")
+    };
+    assert_eq!(other_user_host(&found, &apollo).as_deref(), Some("Apollo"));
+    // The same host already found through this user's HKCU is not also
+    // another user's.
+    found.legacy.push(apollo.clone());
+    assert_eq!(other_user_host(&found, &apollo), None);
+    // Not a host setup cares about.
+    let other = Product {
+        name: "Some Editor".into(),
+        ..product("Some Editor", "SomeEditor")
+    };
+    assert_eq!(other_user_host(&Found::default(), &other), None);
+    // The summary notes it, read-only, in the words shown before installing.
+    let found = Found {
+        other_user_hosts: vec!["Apollo".to_owned()],
+        ..Default::default()
+    };
+    let text = summary(&found, &default_folder(), false, false);
+    assert!(text.contains("installed for another Windows user"), "{text}");
+    assert!(text.contains("cannot remove it while running as administrator"), "{text}");
+}
+
+#[test]
 fn non_msi_vibepollo_and_vibeshine_become_legacy_and_hkcu_drops_uninstall_commands() {
     use windows::Win32::System::Registry::HKEY_CURRENT_USER;
     let mut found = Found::default();

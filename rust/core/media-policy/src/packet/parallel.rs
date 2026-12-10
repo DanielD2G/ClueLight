@@ -99,6 +99,7 @@ impl Pool {
     }
 
     fn worker_loop(&'static self) {
+        raise_above_normal();
         let mut seen = 0u64;
         loop {
             let job_ptr = {
@@ -223,6 +224,32 @@ impl Pool {
         );
     }
 }
+
+/// Raise this worker above normal priority: the submitting thread is the
+/// MMCSS-raised packetizer, which spins briefly then parks on `done_cvar`
+/// waiting for these workers, so workers left at normal priority invert the
+/// schedule — an MMCSS thread waits on background threads a busy system may
+/// not run. Above-normal keeps the half of each FEC/AEAD burst the workers
+/// own moving while the submitter waits, without the workers ever outranking
+/// the submitter's own class. A plain Win32 call (no `windows` crate dep in
+/// this portable crate); best-effort, and a no-op off Windows.
+#[cfg(windows)]
+fn raise_above_normal() {
+    // THREAD_PRIORITY_ABOVE_NORMAL.
+    const ABOVE_NORMAL: i32 = 1;
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut std::ffi::c_void;
+        fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+    }
+    // SAFETY: both calls take only the current-thread pseudo-handle (valid
+    // for the call) and a priority value; failure just leaves the default.
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), ABOVE_NORMAL);
+    }
+}
+
+#[cfg(not(windows))]
+fn raise_above_normal() {}
 
 #[inline]
 fn run_job(job: &Job) {

@@ -2,6 +2,21 @@
 
 use super::*;
 
+/// The fixed 32 MiB PyroWave probe body, built once and shared: each request
+/// clones the [`Bytes`] handle (a refcount), never a fresh 32 MiB allocation
+/// and fill on the async worker.
+fn pyrowave_probe_payload() -> Bytes {
+    static PAYLOAD: std::sync::OnceLock<Bytes> = std::sync::OnceLock::new();
+    PAYLOAD
+        .get_or_init(|| {
+            Bytes::from(vec![
+                0xa5;
+                butterpollo_media_policy::bandwidth_probe::PYROWAVE_BYTES as usize
+            ])
+        })
+        .clone()
+}
+
 /// `GET /pyrowave-bandwidth-probe`: a fixed 32 MiB body a paired client times. Held to what
 /// `/bandwidth-probe` is: refused while a stream runs or starts (409), and past each client's
 /// cooldown and budget (429 with `Retry-After`, [`probe::PYROWAVE`]).
@@ -18,7 +33,7 @@ pub(super) async fn pyrowave_bandwidth(
         return refused;
     }
     tracing::info!(client = %client.name, bytes = probe::PYROWAVE_BYTES, "PyroWave bandwidth probe");
-    let payload = Bytes::from(vec![0xa5; probe::PYROWAVE_BYTES as usize]);
+    let payload = pyrowave_probe_payload();
     (
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
@@ -310,4 +325,25 @@ pub(super) async fn pyrowave_udp_probe(
         axum::body::Body::from_stream(tokio_util::io::ReaderStream::new(reader)),
     )
         .into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pyrowave_probe_payload_is_shared_not_rebuilt_per_request() {
+        let first = pyrowave_probe_payload();
+        let second = pyrowave_probe_payload();
+        assert_eq!(
+            first.len(),
+            butterpollo_media_policy::bandwidth_probe::PYROWAVE_BYTES as usize
+        );
+        assert!(first.iter().all(|&b| b == 0xa5));
+        assert_eq!(
+            first.as_ptr(),
+            second.as_ptr(),
+            "both handles share the one allocation"
+        );
+    }
 }

@@ -350,11 +350,19 @@ pub(super) fn handle_command(engine: &mut Engine, shared: &Shared, command: Comm
         Command::RemoteCandidate(candidate) => {
             engine.add_remote_candidate(&candidate);
         }
-        Command::IceRestartAnswer(sdp) => {
-            if let Err(error) = engine.accept_ice_restart_answer(&sdp) {
+        Command::IceRestartAnswer(sdp) => match engine.accept_ice_restart_answer(&sdp) {
+            Ok(true) => {}
+            Ok(false) => {
+                // No restart is pending: the answer was already accepted, or ICE recovered on
+                // its own and cleared the offer. Not an error worth a warning.
+                tracing::debug!(
+                    "webrtc: ICE restart answer with no pending restart ignored (already answered or recovered)"
+                );
+            }
+            Err(error) => {
                 tracing::warn!("webrtc: ignoring ICE restart answer: {error:#}");
             }
-        }
+        },
         Command::Stop => {}
     }
 }

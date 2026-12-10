@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, mpsc};
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Result, bail};
 use rubylight_protocol::clipboard_sync::{
@@ -417,6 +417,61 @@ pub struct StagingGuard {
     dir: PathBuf,
 }
 
+/// How long a staging leaf may sit before a later guard creation sweeps it, when
+/// no live guard holds it (a leaf whose guard was dropped with the process).
+const STALE_STAGING_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// Staging leaves held by a live guard in this process: a sweep never touches one,
+/// however old the clipboard files in it still are.
+static LIVE_STAGING: LazyLock<Mutex<std::collections::HashSet<PathBuf>>> =
+    LazyLock::new(|| Mutex::new(std::collections::HashSet::new()));
+
+fn staging_is_live(dir: &Path) -> bool {
+    LIVE_STAGING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .contains(dir)
+}
+
+/// Sweeps stale leaves under other sessions' staging directories (never the
+/// session about to stage, never a live guard's leaf, never a link), and any
+/// session directory left empty. A live session's directory is never removed
+/// from under it: `remove_dir` fails while its leaves are there.
+fn sweep_stale_staging_at(root: &Path, keep_session_dir: &Path, now: SystemTime) {
+    let Ok(sessions) = fs::read_dir(root) else { return };
+    for session in sessions.flatten() {
+        let session_path = session.path();
+        if session_path == keep_session_dir {
+            continue;
+        }
+        let Ok(meta) = fs::symlink_metadata(&session_path) else { continue };
+        if is_reparse_or_symlink(&meta) || !meta.is_dir() {
+            continue;
+        }
+        if let Ok(leaves) = fs::read_dir(&session_path) {
+            for leaf in leaves.flatten() {
+                let path = leaf.path();
+                if staging_is_live(&path) {
+                    continue;
+                }
+                let Ok(meta) = fs::symlink_metadata(&path) else { continue };
+                if is_reparse_or_symlink(&meta) || !meta.is_dir() {
+                    continue;
+                }
+                let stale = meta
+                    .modified()
+                    .ok()
+                    .and_then(|modified| now.duration_since(modified).ok())
+                    .is_some_and(|age| age > STALE_STAGING_AGE);
+                if stale {
+                    let _ = fs::remove_dir_all(&path);
+                }
+            }
+        }
+        let _ = fs::remove_dir(&session_path);
+    }
+}
+
 fn staging_base_dir() -> Result<PathBuf> {
     #[cfg(windows)]
     if butterpollo_win_io::process::is_system() {
@@ -488,6 +543,9 @@ impl StagingGuard {
             &safe_tag
         });
         ensure_real_dir(&session_dir)?;
+        // Arm-time sweep of the other sessions' staging: leaves a stopped host
+        // left behind, and their empty session directories.
+        sweep_stale_staging_at(&root, &session_dir, SystemTime::now());
         // Unique random suffix prevents re-receiving the same `offer_id` from staging into
         // the active directory and then having the old `StagingGuard::drop` delete the new files.
         let leaf = session_dir.join(format!("{offer_id}-{}", &random_hex_64()[..16]));
@@ -496,6 +554,10 @@ impl StagingGuard {
         if is_reparse_or_symlink(&meta) || !meta.is_dir() {
             bail!("refusing symlink or reparse point in clipboard staging leaf");
         }
+        LIVE_STAGING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(leaf.clone());
         Ok(Self { dir: leaf })
     }
 
@@ -553,11 +615,20 @@ impl StagingGuard {
 
 impl Drop for StagingGuard {
     fn drop(&mut self) {
+        LIVE_STAGING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.dir);
         if let Ok(meta) = fs::symlink_metadata(&self.dir)
             && !is_reparse_or_symlink(&meta)
             && meta.is_dir()
         {
             let _ = fs::remove_dir_all(&self.dir);
+            // The session directory goes too, once its last leaf is gone;
+            // `remove_dir` fails while another live leaf remains.
+            if let Some(parent) = self.dir.parent() {
+                let _ = fs::remove_dir(parent);
+            }
         }
     }
 }
@@ -852,5 +923,31 @@ mod tests {
         drop(first);
         assert!(!first_file.exists());
         assert_eq!(fs::read(&second_file).unwrap(), b"v2");
+    }
+
+    #[test]
+    fn staging_sweep_removes_stale_leaves_but_never_live_or_current_ones() {
+        let tmp = TempDir::new("staging-sweep");
+        let root = tmp.path().join("rubylight-clipboard-files");
+        let keep_session = root.join("current");
+        let other_session = root.join("other");
+        let stale_leaf = other_session.join("stale-leaf");
+        let live_leaf = other_session.join("live-leaf");
+        let current_leaf = keep_session.join("current-leaf");
+        for dir in [&stale_leaf, &live_leaf, &current_leaf] {
+            fs::create_dir_all(dir).unwrap();
+        }
+        LIVE_STAGING
+            .lock()
+            .unwrap()
+            .insert(live_leaf.clone());
+        let now = SystemTime::now();
+        sweep_stale_staging_at(&root, &keep_session, now);
+        assert!(stale_leaf.exists() && live_leaf.exists() && current_leaf.exists(), "fresh leaves stay");
+        sweep_stale_staging_at(&root, &keep_session, now + Duration::from_secs(25 * 60 * 60));
+        assert!(!stale_leaf.exists(), "an unheld stale leaf is swept");
+        assert!(live_leaf.exists(), "a live guard's leaf is never swept");
+        assert!(current_leaf.exists(), "the current session is never swept");
+        LIVE_STAGING.lock().unwrap().remove(&live_leaf);
     }
 }

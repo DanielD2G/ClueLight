@@ -9,12 +9,39 @@ export interface Toast {
 export const toasts = $state<Toast[]>([]);
 let next = 1;
 
-export function notify(message: string, tone: Tone = 'info', ms = tone === 'danger' ? 8000 : 4000) {
+/** Auto-dismiss timers, kept out of the reactive toast list. */
+const timers = new Map<number, { timer: ReturnType<typeof setTimeout>; deadline: number; remaining: number }>();
+
+export function notify(message: string, tone: Tone = 'info', ms = 4000) {
   const id = next++;
   toasts.push({ id, tone, message });
-  setTimeout(() => dismiss(id), ms);
+  // A danger toast stays until dismissed: an 8-second error the user blinked past is a lost error.
+  if (tone !== 'danger' && ms > 0) arm(id, ms);
+}
+function arm(id: number, ms: number) {
+  disarm(id);
+  timers.set(id, { timer: setTimeout(() => dismiss(id), ms), deadline: Date.now() + ms, remaining: ms });
+}
+/** Hold a toast's timer while the pointer or keyboard is on it; resumeToast restarts it. */
+export function pauseToast(id: number) {
+  const held = timers.get(id);
+  if (!held) return;
+  clearTimeout(held.timer);
+  held.remaining = Math.max(0, held.deadline - Date.now());
+}
+export function resumeToast(id: number) {
+  const held = timers.get(id);
+  if (!held) return;
+  held.deadline = Date.now() + held.remaining;
+  held.timer = setTimeout(() => dismiss(id), held.remaining);
+}
+function disarm(id: number) {
+  const held = timers.get(id);
+  if (held) clearTimeout(held.timer);
+  timers.delete(id);
 }
 export function dismiss(id: number) {
+  disarm(id);
   const index = toasts.findIndex((toast) => toast.id === id);
   if (index >= 0) toasts.splice(index, 1);
 }

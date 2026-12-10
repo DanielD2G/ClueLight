@@ -81,6 +81,10 @@
     background: var(--accent-ink);
     transform: translateX(18px);
   }
+  /* RTL: the thumb starts at the right (inset-inline-start), so it must travel left. */
+  .toggle:dir(rtl) input:checked + .track .thumb {
+    transform: translateX(-18px);
+  }
   input:focus-visible + .track {
     outline: var(--focus-width) solid var(--focus);
     outline-offset: 2px;

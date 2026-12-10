@@ -514,10 +514,16 @@ fn wired_streams_default_to_following_confirmed_multi_gigabit_client_links() {
 }
 
 #[test]
-fn line_rate_bypass_engages_only_at_or_above_90_percent_of_wired_host_link() {
+fn line_rate_bypass_engages_only_at_or_above_95_percent_of_wired_host_link() {
     const M: u64 = 1_000_000;
     assert!(is_line_rate(2_375 * M, 2_500 * M, false, 0));
     assert!(is_line_rate(9_500 * M, 10_000 * M, false, 0));
+    // Regression: the default 800 Mbps wired ceiling is 80% of 1 GbE, so a
+    // hint-less stock client at the ceiling must stay software-paced; the
+    // bypass engages only once the pace is within 5% of the route.
+    assert!(!is_line_rate(800 * M, 1_000 * M, false, 0));
+    assert!(!is_line_rate(949 * M, 1_000 * M, false, 0));
+    assert!(is_line_rate(950 * M, 1_000 * M, false, 0));
     // Never bypass on slower client link, loopback (route_bps=0), Wi-Fi, or manual cap.
     assert!(!is_line_rate(950 * M, 2_500 * M, false, 0));
     assert!(!is_line_rate(2_375 * M, 0, false, 0));

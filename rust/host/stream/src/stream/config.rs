@@ -599,6 +599,26 @@ pub(super) fn audio_capture_mode_is_game(config: &Config) -> bool {
     config.get("audio_capture_mode", "system") == "game"
 }
 
+/// The `audio_capture_mode` setting itself.
+pub(super) fn audio_capture_mode_setting(config: &Config) -> &str {
+    config.get("audio_capture_mode", "system")
+}
+
+/// Whether the stream carries sound at all (`stream_audio`).
+pub(super) fn audio_stream_enabled(config: &Config) -> bool {
+    config.boolean("stream_audio", true)
+}
+
+/// Whether a remote monitor session is muted (`remote_monitor_mute_audio`).
+pub(super) fn remote_monitor_audio_muted(config: &Config) -> bool {
+    config.boolean("remote_monitor_mute_audio", false)
+}
+
+/// Whether the capture/send cadence trace is on (`audio_cadence_trace`).
+pub(super) fn audio_cadence_trace_enabled(config: &Config) -> bool {
+    config.boolean("audio_cadence_trace", false)
+}
+
 pub(super) fn capture_setting(config: &Config) -> &str {
     config.get("capture", "")
 }

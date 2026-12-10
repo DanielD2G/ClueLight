@@ -48,17 +48,17 @@ pub(super) async fn handle(
         ("GET", "/clips") => {
             let (limit, cursor) = page_query(query);
             blocking(move || {
-                let config = h
-                    .config
-                    .read()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .clone();
-                let list = dvr_store::page(
+                // The effective folder and quota while a stream has the buffer (a folder
+                // changed mid-stream applies to the next stream), and the live quota used,
+                // which counts bytes being written right now.
+                let status = dvr::status(&h);
+                let mut list = dvr_store::page(
                     dvr_store::list(&clips_dir(&h)),
                     limit,
                     cursor.as_deref(),
-                    dvr_store::quota_bytes(&config),
+                    status.quota_limit_bytes,
                 );
+                list.quota_used_bytes = status.quota_used_bytes;
                 Json(list).into_response()
             })
             .await
@@ -113,8 +113,8 @@ fn clip_route(rest: &str) -> Option<(&str, &str)> {
 }
 
 fn clips_dir(h: &Shared) -> PathBuf {
-    let config = h.config.read().unwrap_or_else(PoisonError::into_inner);
-    dvr_store::clips_dir(&h.config_path, &config)
+    // Where this stream's clips actually are: the arm-time folder while the buffer runs.
+    dvr::effective_clips_dir(h)
 }
 
 fn page_query(query: Option<&str>) -> (Option<usize>, Option<String>) {

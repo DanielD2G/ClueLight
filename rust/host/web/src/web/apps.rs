@@ -693,6 +693,10 @@ fn delete_apps_with(
     // A deleted game stays deleted: no sync adds it again until an import or a restore
     // brings it back.
     let count = deleted.len();
+    let deleted_apps: Vec<Value> = deleted
+        .iter()
+        .filter_map(|app| app.as_ref().ok().cloned())
+        .collect();
     for app in deleted {
         butterpollo_stream::library::dismiss(&mut doc, &app?);
     }
@@ -702,6 +706,10 @@ fn delete_apps_with(
     *h.app_document.write().unwrap() = doc;
     h.config_version
         .fetch_add(1, std::sync::atomic::Ordering::Release);
+    // The deleted apps' converted covers go with them (the library sweep's rules,
+    // with the apps write lock released first).
+    drop(apps);
+    butterpollo_stream::library::cleanup_deleted_covers(h, &deleted_apps);
     Ok(Deleted { count, kept })
 }
 

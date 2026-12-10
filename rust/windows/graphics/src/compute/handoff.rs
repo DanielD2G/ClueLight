@@ -197,11 +197,7 @@ impl Compute {
             let texture: ID3D11Texture2D = device
                 .OpenSharedResource1(HANDLE(handle.as_raw_handle()))
                 .context("opening a D3D12 texture on the capture device")?;
-            {
-                let mut foreign = self.foreign.lock().unwrap();
-                foreign.insert(texture.as_raw() as usize, (texture.clone(), resource));
-                self.has_foreign.store(true, Ordering::Release);
-            }
+            self.insert_foreign(texture.as_raw() as usize, (texture.clone(), resource));
             Ok((texture, handle))
         }
     }
@@ -525,6 +521,19 @@ impl Drop for Returns {
 /// Fence waits and signals take no time on the graphics engine, and nothing
 /// blocks the capture thread: blocking it until DWM finished held the frame
 /// from DWM meanwhile and halved the frame rate beside a game.
+/// Above this many remembered source keys, [`Handoff::open`] prunes keys
+/// the adapter-wide `Compute::opened` cache (capacity 16) no longer holds:
+/// at `Handoff` drop those keys need no cleanup because the cache already
+/// released them, so remembering them only grew the set for the session.
+const OPENED_KEYS_PRUNE_BOUND: usize = 32;
+
+/// Drop `remembered` keys absent from `live`; returns how many were dropped.
+fn prune_opened_keys(remembered: &mut HashSet<usize>, live: &HashSet<usize>) -> usize {
+    let before = remembered.len();
+    remembered.retain(|key| live.contains(key));
+    before - remembered.len()
+}
+
 pub struct Handoff {
     compute: Arc<Compute>,
     pub(super) queue: ID3D12CommandQueue,
@@ -595,6 +604,13 @@ impl Handoff {
         if let Some((_, resource)) = self.imported.get(&(texture.as_raw() as usize)) {
             Ok(resource.clone())
         } else {
+            // Prune before inserting this key, so the key about to be
+            // opened is remembered while it lives in `Compute::opened`;
+            // keys the bounded cache already evicted need no drop-time
+            // cleanup (see `OPENED_KEYS_PRUNE_BOUND`).
+            if self.opened.len() > OPENED_KEYS_PRUNE_BOUND {
+                prune_opened_keys(&mut self.opened, &self.compute.opened_keys());
+            }
             self.opened.insert(texture.as_raw() as usize);
             self.compute.open(texture)
         }
@@ -788,5 +804,23 @@ impl Drop for Handoff {
             }
         }
         work.finish(&self.compute);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OPENED_KEYS_PRUNE_BOUND, prune_opened_keys};
+    use std::collections::HashSet;
+
+    #[test]
+    fn pruning_remembers_only_keys_still_in_compute_opened_cache() {
+        assert_eq!(OPENED_KEYS_PRUNE_BOUND, 32);
+        let mut remembered: HashSet<usize> = (0..100).collect();
+        let live: HashSet<usize> = [3, 41, 99].into_iter().collect();
+        assert_eq!(prune_opened_keys(&mut remembered, &live), 97);
+        assert_eq!(remembered, live);
+        // Pruning again against the same live set drops nothing.
+        assert_eq!(prune_opened_keys(&mut remembered, &live), 0);
+        assert_eq!(remembered, live);
     }
 }

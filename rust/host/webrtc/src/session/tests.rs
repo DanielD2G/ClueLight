@@ -274,6 +274,31 @@ fn bwe_respects_bitrate_adaptation_off_and_client_bitrate_ownership() {
 }
 
 #[test]
+fn bwe_never_raises_the_encode_above_the_smallest_guest_estimate() {
+    let f = Fixture::new();
+    let session = session(&f);
+    let guests = Arc::new(crate::guests::Guests::default());
+    let guest = guests.seat_for_test();
+    let (bridge, _events) = bridge();
+    bridge.bind(&session);
+    bridge.attach_guests(guests.clone());
+
+    // The owner's link estimates 12 Mbps, but the guest's is 6 Mbps: the shared encode is 6.
+    guests.note_guest_bwe(guest, 6_000);
+    bridge.event(TransportEvent::BitrateEstimate {
+        target_kbps: 12_000,
+    });
+    assert_eq!(session.bitrate.load(Ordering::Acquire), 6_000);
+
+    // Once the guest's link recovers, the owner's own estimate governs again.
+    guests.note_guest_bwe(guest, 20_000);
+    bridge.event(TransportEvent::BitrateEstimate {
+        target_kbps: 9_000,
+    });
+    assert_eq!(session.bitrate.load(Ordering::Acquire), 9_000);
+}
+
+#[test]
 fn commands_inbox_is_bounded_without_blocking() {
     let (commands, mut rx) = Commands::test_channel(COMMAND_CAP);
     for _ in 0..COMMAND_CAP {

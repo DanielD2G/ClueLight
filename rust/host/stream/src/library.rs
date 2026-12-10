@@ -176,7 +176,104 @@ pub fn invalidate(h: &Shared) {
     if let Some(cache) = lock_caches().get_mut(&h.directory) {
         cache.stale = true;
     }
+    if let Some(cache) = lock_discovery_caches().get_mut(&h.directory) {
+        cache.stale = true;
+    }
     installed(h);
+}
+
+/// One host's cached launcher discovery, for the Add games list: the games and source
+/// statuses of the last scan, with the settings it ran under.
+#[derive(Default)]
+struct DiscoveryCache {
+    games: Option<Vec<library::Game>>,
+    sources: Option<Value>,
+    at: Option<Instant>,
+    running: bool,
+    /// Something changed (an import) or the settings moved: scan again soon.
+    stale: bool,
+    settings: String,
+}
+static DISCOVERY_CACHES: LazyLock<Mutex<HashMap<PathBuf, DiscoveryCache>>> =
+    LazyLock::new(Default::default);
+fn lock_discovery_caches() -> MutexGuard<'static, HashMap<PathBuf, DiscoveryCache>> {
+    DISCOVERY_CACHES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+/// The launcher discovery, cached like [`installed`]: a fresh scan (at most five
+/// minutes old, under the same settings) is reused, a stale one is served while a
+/// new scan runs on its own thread, and concurrent first requests share the one
+/// scan, which runs in background mode so it never competes with a stream.
+fn discovery_games(h: &Shared) -> (Vec<library::Game>, Value) {
+    let settings = settings(h);
+    let key = format!("{settings:?}");
+    let mut caches = lock_discovery_caches();
+    let cache = caches.entry(h.directory.clone()).or_default();
+    let fresh = !cache.stale
+        && cache.settings == key
+        && cache.games.is_some()
+        && cache
+            .at
+            .is_some_and(|at| at.elapsed() < SCAN_EVERY);
+    if fresh {
+        return (
+            cache.games.clone().unwrap_or_default(),
+            cache.sources.clone().unwrap_or_else(|| json!([])),
+        );
+    }
+    if cache.games.is_some() {
+        if !cache.running {
+            cache.running = true;
+            cache.stale = false;
+            cache.settings = key;
+            let directory = h.directory.clone();
+            let scanner = settings.clone();
+            let spawned = std::thread::Builder::new()
+                .name("library-discovery".into())
+                .spawn(move || {
+                    let catalog = std::panic::catch_unwind(move || {
+                        butterpollo_win_io::library::in_background(|| {
+                            butterpollo_win_io::library::discover(&scanner)
+                        })
+                    });
+                    let mut caches = lock_discovery_caches();
+                    let cache = caches.entry(directory).or_default();
+                    match catalog {
+                        Ok(catalog) => {
+                            cache.sources = serde_json::to_value(&catalog.sources).ok();
+                            cache.games = Some(catalog.games);
+                            cache.at = Some(Instant::now());
+                        }
+                        Err(_) => {
+                            tracing::error!("the launcher discovery panicked");
+                            cache.at = retry_soon();
+                        }
+                    }
+                    cache.running = false;
+                });
+            if let Err(error) = spawned {
+                tracing::error!(%error, "the launcher discovery could not start");
+                cache.running = false;
+                cache.at = retry_soon();
+            }
+        }
+        return (
+            cache.games.clone().unwrap_or_default(),
+            cache.sources.clone().unwrap_or_else(|| json!([])),
+        );
+    }
+    // Nothing cached yet: scan now, under the lock, so concurrent first requests
+    // coalesce onto this one scan instead of each starting their own.
+    let catalog = butterpollo_win_io::library::in_background(|| {
+        butterpollo_win_io::library::discover(&settings)
+    });
+    cache.sources = serde_json::to_value(&catalog.sources).ok();
+    cache.games = Some(catalog.games.clone());
+    cache.at = Some(Instant::now());
+    cache.settings = key;
+    (
+        catalog.games,
+        cache.sources.clone().unwrap_or_else(|| json!([])),
+    )
 }
 fn refresh(
     directory: &Path,
@@ -222,7 +319,7 @@ fn refresh(
 }
 
 pub fn discovery(h: &Shared) -> Result<Value> {
-    let mut catalog = butterpollo_win_io::library::discover(&settings(h));
+    let (mut found, sources) = discovery_games(h);
     let apps: Vec<Value> = h
         .apps
         .read()
@@ -230,9 +327,12 @@ pub fn discovery(h: &Shared) -> Result<Value> {
         .iter()
         .map(serde_json::to_value)
         .collect::<Result<_, _>>()?;
+    // Each game looks up its few candidate apps in the index ([`library::AppIndex`])
+    // instead of trying every app, with its name keys recomputed per comparison.
+    let index = library::AppIndex::new(&apps);
     let mut games = vec![];
-    for game in &mut catalog.games {
-        let existing = apps.iter().find(|app| game.matches(app));
+    for game in &mut found {
+        let existing = index.find(&apps, game);
         game.already_added = existing.is_some();
         let mut value = serde_json::to_value(&*game)?;
         value["uuid"] = existing
@@ -244,7 +344,7 @@ pub fn discovery(h: &Shared) -> Result<Value> {
         );
         games.push(value);
     }
-    Ok(json!({ "status": true, "sources": catalog.sources, "games": games }))
+    Ok(json!({ "status": true, "sources": sources, "games": games }))
 }
 
 /// The games deleted from the library that no sync may bring back.
@@ -332,32 +432,50 @@ pub fn stamp_synced(h: &Shared) -> Result<()> {
     Ok(())
 }
 
-/// A launcher's PNG cover in the profile's covers folder, converted once: the launcher's own
-/// file (read while impersonating the active session user when running as SYSTEM so SYSTEM
-/// never discloses admin/SYSTEM-only files), or the box art on its image server (`cover_url`,
-/// Epic's), downloaded once as Steam's store portrait is.
-fn launcher_cover(h: &Shared, game: &mut library::Game) {
+/// A launcher's PNG cover in the profile's covers folder, converted once per source
+/// version: the launcher's own file (read while impersonating the active session user
+/// when running as SYSTEM so SYSTEM never discloses admin/SYSTEM-only files), or the
+/// box art on its image server (`cover_url`, Epic's), downloaded once as Steam's store
+/// portrait is. The converted file's `.meta` stamp (the source's path, size and time,
+/// as Steam's covers keep) says when it was converted: a source file that changed
+/// since — a launcher replaced its box art — is converted again instead of the old
+/// cover sticking forever, and a downloaded source is deleted once converted.
+fn launcher_cover(h: &Shared, game: &mut library::Game, budget: &crate::steam::CoverBudget) {
     let folder = h.directory.join("covers");
     let destination = folder.join(format!("launcher_{}.png", game.uuid()));
+    let download = folder.join(format!("launcher_{}.download", game.uuid()));
     let (source, user_sourced) = match game.cover.take() {
         Some(source) => (source, true),
         None => {
             let Some(url) = game.cover_url.as_deref() else {
                 return;
             };
-            if destination.is_file() {
+            // Already converted and no fresher download waiting to convert.
+            if destination.is_file() && !download.is_file() {
                 game.cover = Some(destination);
                 return;
             }
-            match downloaded_cover(&folder, &game.uuid(), url) {
+            match downloaded_cover(&folder, &game.uuid(), url, budget) {
                 Some(file) => (file, false),
                 None => return,
             }
         }
     };
-    if destination.is_file() {
-        game.cover = Some(destination);
-        return;
+    let meta = folder.join(format!("launcher_{}.png.meta", game.uuid()));
+    let stamp = launcher_source_stamp(&source, user_sourced);
+    match (&stamp, destination.is_file()) {
+        // Converted from this very source already.
+        (Some(stamp), true) if std::fs::read_to_string(&meta).is_ok_and(|saved| saved == *stamp) => {
+            game.cover = Some(destination);
+            return;
+        }
+        // The source cannot be stamped (a launcher file that is gone): the converted
+        // cover, if any, is the best there is, as Steam's covers keep theirs.
+        (None, true) => {
+            game.cover = Some(destination);
+            return;
+        }
+        _ => {}
     }
     let converted = if user_sourced {
         let Some(bytes) = butterpollo_win_io::steam::read_user_artwork(
@@ -372,16 +490,54 @@ fn launcher_cover(h: &Shared, game: &mut library::Game) {
         butterpollo_win_graphics::image::to_png(&source, &destination)
     };
     match converted {
-        Ok(_) => game.cover = Some(destination),
+        Ok(_) => {
+            if let Some(stamp) = &stamp {
+                let _ = butterpollo_session::state::atomic_write(&meta, stamp.as_bytes());
+            }
+            // The downloaded source has done its job; keeping it would only be
+            // converted again after every later change of the stamp.
+            if !user_sourced {
+                let _ = std::fs::remove_file(&source);
+            }
+            game.cover = Some(destination)
+        }
         Err(error) => {
             tracing::debug!(%error, source = %source.display(), "Launcher cover unavailable")
         }
     }
 }
+/// The stamp a launcher cover was converted from: its source's path, size and time,
+/// `None` when the source cannot be stated (a user file read as the signed-in user
+/// when the host runs as SYSTEM, as Steam's covers stat theirs).
+fn launcher_source_stamp(source: &Path, user_sourced: bool) -> Option<String> {
+    let (size, modified) = if user_sourced {
+        butterpollo_win_io::steam::stat_user_artwork(
+            source,
+            butterpollo_win_graphics::image::MAX_SOURCE_BYTES,
+        )?
+    } else {
+        let metadata = std::fs::metadata(source).ok()?;
+        let modified = metadata
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs());
+        (metadata.len(), modified)
+    };
+    Some(format!(
+        "version=1\npath={}\nsize={size}\nmtime={modified}\n",
+        source.display()
+    ))
+}
 
 /// The launcher's box art at `url`, downloaded into `folder` for the game `uuid`. A failed
 /// download waits as long as a failed Steam store portrait before the next try.
-fn downloaded_cover(folder: &Path, uuid: &str, url: &str) -> Option<PathBuf> {
+fn downloaded_cover(
+    folder: &Path,
+    uuid: &str,
+    url: &str,
+    budget: &crate::steam::CoverBudget,
+) -> Option<PathBuf> {
     let file = folder.join(format!("launcher_{uuid}.download"));
     if file.is_file() {
         return Some(file);
@@ -397,6 +553,11 @@ fn downloaded_cover(folder: &Path, uuid: &str, url: &str) -> Option<PathBuf> {
                     .is_ok_and(|age| age < crate::steam::portrait_retry_after(failures))
             });
     if waiting {
+        return None;
+    }
+    // This pass's download budget spent: no try and no failure marker; the next
+    // pass retries it (see `crate::steam::CoverBudget`).
+    if !budget.allow_download() {
         return None;
     }
     let saved = crate::steam::download_artwork(url).and_then(|bytes| {
@@ -534,13 +695,25 @@ fn prepare_covers(h: &Shared, games: &mut [library::Game]) -> Result<()> {
             ))
         })
         .collect();
+    // Downloads and conversions are budgeted per pass (see
+    // `crate::steam::CoverBudget`): a cover deferred here is prepared on the next
+    // pass, its raw launcher file dropped so only a converted cover reaches the
+    // library.
+    let budget = crate::steam::CoverBudget::new(
+        crate::steam::COVER_DOWNLOADS_PER_PASS,
+        crate::steam::COVER_PASS_BUDGET,
+    );
     for game in games {
+        if budget.expired() {
+            game.cover = None;
+            continue;
+        }
         let wants_cover = match own.get(&(game.source.key(), game.id.as_str())) {
             Some(covered) => !covered,
             None => !index.matches(&apps, game),
         };
         if wants_cover {
-            launcher_cover(h, game);
+            launcher_cover(h, game, &budget);
         } else {
             game.cover = None;
         }
@@ -602,6 +775,165 @@ fn steam_stamp(_: &crate::steam::Roots) -> u64 {
     0
 }
 
+/// How often the covers folder is swept for files no live app references.
+const COVER_SWEEP_EVERY: Duration = Duration::from_secs(60 * 60);
+/// How long a cover file no app references is left alone anyway: a conversion or
+/// download in flight, or a cover a sync just made for an app about to be saved,
+/// must not be swept from under it.
+const COVER_GRACE: Duration = Duration::from_secs(60 * 60);
+/// The last cover sweep by profile directory.
+static SWEPT: LazyLock<Mutex<HashMap<PathBuf, Instant>>> = LazyLock::new(Default::default);
+/// The apps as JSON values, for the cover sweeps.
+fn app_values(h: &Shared) -> Vec<Value> {
+    h.apps
+        .read()
+        .unwrap()
+        .iter()
+        .filter_map(serde_json::to_value)
+        .collect()
+}
+/// The hour's cover sweep, from the housekeeping tick ([`watch`]): the profile's
+/// covers folder holds a converted cover per game ever synced, and nothing else
+/// ever removed one. Only regular files with this host's own cover prefixes are
+/// ever considered, and only past [`COVER_GRACE`].
+fn sweep_covers(h: &Shared) {
+    {
+        let mut swept = SWEPT.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = Instant::now();
+        if swept
+            .get(&h.directory)
+            .is_some_and(|at| now.duration_since(*at) < COVER_SWEEP_EVERY)
+        {
+            return;
+        }
+        swept.insert(h.directory.clone(), now);
+    }
+    let referenced = referenced_cover_cores(&app_values(h));
+    let removed = sweep_cover_files(&h.directory.join("covers"), &referenced, false, COVER_GRACE);
+    if removed > 0 {
+        tracing::debug!(removed, "unreferenced covers swept");
+    }
+}
+/// A deleted app's covers, removed at once: the [`sweep_covers`] file rules for the
+/// deleted apps' cores, except a core a remaining app still references stays (two
+/// apps can share a cover file). Returns how many files went. Called by the console's
+/// delete path (`web::apps`) after the library is saved.
+pub fn cleanup_deleted_covers(h: &Shared, deleted: &[Value]) -> usize {
+    let live = referenced_cover_cores(&app_values(h));
+    let gone: HashSet<String> = referenced_cover_cores(deleted)
+        .difference(&live)
+        .cloned()
+        .collect();
+    if gone.is_empty() {
+        return 0;
+    }
+    let removed = sweep_cover_files(&h.directory.join("covers"), &gone, true, Duration::ZERO);
+    if removed > 0 {
+        tracing::debug!(removed, "deleted apps' covers removed");
+    }
+    removed
+}
+/// The cover names the profile's own syncs write into the covers folder.
+const COVER_PREFIXES: [&str; 4] = ["sgdb_", "launcher_", "steam_", "playnite_"];
+/// A cover file's core name: its prefix and key, without the extension or any
+/// companion suffix (`.meta`, `.failed`, `.download`, …), lower-cased as the names
+/// are looked up.
+fn cover_core(name: &str) -> String {
+    let mut core = name.to_ascii_lowercase();
+    loop {
+        let stripped = [".download.failed", ".png.meta", ".png.src", ".download", ".failed", ".part", ".meta", ".src"]
+            .iter()
+            .find_map(|suffix| core.strip_suffix(suffix));
+        match stripped {
+            Some(stripped) => core = stripped.to_owned(),
+            None => break,
+        }
+    }
+    match core.rsplit_once('.') {
+        Some((stem, _)) if !stem.is_empty() => stem.to_owned(),
+        _ => core,
+    }
+}
+/// The cores of every cover the apps reference: the cover fields they carry, plus the
+/// canonical file names of their uuid, Steam game and Playnite game, whose covers a
+/// sync may (re)make whether or not the app names them today.
+fn referenced_cover_cores(apps: &[Value]) -> HashSet<String> {
+    const COVER_FIELDS: [&str; 8] = [
+        "image-path",
+        "steam-artwork-client-path",
+        "steam-artwork-path",
+        "steam-icon-path",
+        "steam-hero-path",
+        "steam-header-path",
+        "steam-boxart-path",
+        "playnite-icon-path",
+    ];
+    let mut cores = HashSet::new();
+    let mut add_path = |path: &str| {
+        let base = path.rsplit(['/', '\\']).next().unwrap_or_default();
+        if !base.is_empty() {
+            cores.insert(cover_core(base));
+        }
+    };
+    for app in apps {
+        for field in COVER_FIELDS {
+            if let Some(path) = app[field].as_str() {
+                add_path(path);
+            }
+        }
+        if let Some(uuid) = app["uuid"].as_str().filter(|uuid| !uuid.trim().is_empty()) {
+            cores.insert(format!("sgdb_{uuid}").to_ascii_lowercase());
+            cores.insert(format!("launcher_{uuid}").to_ascii_lowercase());
+        }
+        if let Some(appid) = butterpollo_session::steam::game_of(app) {
+            cores.insert(format!("steam_{appid}"));
+            cores.insert(format!("steam_{appid}_600x900_2x"));
+        }
+        if let Some(id) = app["playnite-id"].as_str().filter(|id| !id.trim().is_empty()) {
+            let id = id.to_ascii_lowercase();
+            cores.insert(format!("playnite_{id}"));
+            cores.insert(format!("playnite_icon_{id}"));
+        }
+    }
+    cores
+}
+/// Removes the covers folder's own regular files whose core is not in `cores`
+/// (`delete` false) or is in it (`delete` true: a deleted app's covers), skipping
+/// any younger than `grace`. Returns how many files went.
+fn sweep_cover_files(folder: &Path, cores: &HashSet<String>, delete: bool, grace: Duration) -> usize {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return 0;
+    };
+    let mut removed = 0;
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        if !COVER_PREFIXES.iter().any(|prefix| name.starts_with(prefix)) {
+            continue;
+        }
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        if cores.contains(&cover_core(&name)) != delete {
+            continue;
+        }
+        let young = metadata
+            .modified()
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+            .is_some_and(|age| age < grace);
+        if young {
+            continue;
+        }
+        if std::fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
+        }
+    }
+    removed
+}
+
 /// The automatic launcher sync, from the 30-second housekeeping tick: at once when the launcher
 /// settings change or Steam's library does, else every five minutes like the cached scan. A game
 /// installed or removed in Steam, or a collection edited, reaches the next library request after
@@ -610,6 +942,7 @@ pub fn watch(h: &Shared, steam: &crate::steam::Roots) {
     if crate::updater::streaming(h) {
         return;
     }
+    sweep_covers(h);
     watch_stamp(h, steam_stamp(steam));
 }
 fn watch_stamp(h: &Shared, stamp: u64) {
@@ -640,9 +973,12 @@ fn watch_stamp(h: &Shared, stamp: u64) {
 
 pub fn import(h: &Shared, selected: &[Selection]) -> Result<Value> {
     ensure!(!selected.is_empty(), "Select at least one installed game.");
+    let settings = settings(h);
     let result = import_games(
         h,
-        butterpollo_win_io::library::discover(&settings(h)).games,
+        butterpollo_win_io::library::in_background(|| {
+            butterpollo_win_io::library::discover(&settings).games
+        }),
         selected,
     );
     invalidate(h);
@@ -661,17 +997,23 @@ pub(crate) fn import_games(
         .iter()
         .map(serde_json::to_value)
         .collect::<Result<_, _>>()?;
+    // Each game looks up its few candidate apps in the index ([`library::AppIndex`])
+    // and the selection once in a set, instead of trying every app per game.
+    let index = library::AppIndex::new(&existing);
+    let chosen: HashSet<(library::Source, String)> =
+        selected.iter().map(|entry| (entry.source, entry.id.clone())).collect();
+    let budget = crate::steam::CoverBudget::new(
+        crate::steam::COVER_DOWNLOADS_PER_PASS,
+        crate::steam::COVER_PASS_BUDGET,
+    );
     for game in &mut games {
-        if existing.iter().any(|app| game.matches(app)) {
+        if index.matches(&existing, game) {
             continue;
         }
-        if !selected
-            .iter()
-            .any(|entry| entry.source == game.source && entry.id == game.id)
-        {
+        if !chosen.contains(&(game.source, game.id.clone())) {
             continue;
         }
-        launcher_cover(h, game);
+        launcher_cover(h, game, &budget);
     }
     let mut results = vec![];
     crate::steam::update_library(h, |apps, document| {

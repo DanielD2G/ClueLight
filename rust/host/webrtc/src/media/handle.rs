@@ -136,6 +136,10 @@ type FirstAttachHook = Arc<dyn Fn() + Send + Sync>;
 #[derive(Default)]
 pub struct Followers {
     feeds: std::sync::Mutex<Arc<[(u64, Feed)]>>,
+    /// Latest BWE estimate (kbps) per guest transport, for the shared egress budget.
+    bwe: std::sync::Mutex<std::collections::HashMap<u64, u32>>,
+    /// The aggregate uplink estimate (kbps) every transport shares; 0 when unknown.
+    uplink_kbps: AtomicU64,
     /// `feeds`' length, read without the lock: with nobody following, a frame takes no lock.
     count: AtomicUsize,
     /// Wakes parked video threads immediately when the first follower attaches (`0 -> 1`).
@@ -184,7 +188,37 @@ impl Followers {
         let before = feeds.len();
         *feeds = feeds.iter().filter(|(i, _)| *i != id).cloned().collect();
         self.count.store(feeds.len(), Ordering::Release);
+        self.bwe.lock().unwrap().remove(&id);
         feeds.len() != before
+    }
+
+    /// Record guest `id`'s latest BWE estimate (kbps); returns the smallest across guests.
+    pub fn note_bwe(&self, id: u64, kbps: u32) -> Option<u32> {
+        let mut bwe = self.bwe.lock().unwrap();
+        bwe.insert(id, kbps);
+        bwe.values().copied().min()
+    }
+
+    /// The smallest guest BWE estimate recorded; None when none has.
+    pub fn min_bwe(&self) -> Option<u32> {
+        self.bwe.lock().unwrap().values().copied().min()
+    }
+
+    /// The aggregate uplink estimate (kbps) the transports share; 0 when unknown.
+    pub fn set_uplink_kbps(&self, kbps: u64) {
+        self.uplink_kbps.store(kbps, Ordering::Release);
+    }
+
+    pub fn uplink_kbps(&self) -> u64 {
+        self.uplink_kbps.load(Ordering::Acquire)
+    }
+
+    /// The bitrate one follower transport may pace at when the shared uplink estimate caps the
+    /// encode: the uplink split over the followers plus the owner's own transport when it has
+    /// one (a PC-owned guest room has none). Unknown uplink leaves the encode untouched.
+    pub fn capped_bitrate(&self, encode_kbps: u32, owner_present: bool) -> u32 {
+        let streams = self.len() as u32 + u32::from(owner_present);
+        crate::bwe::egress_capped_kbps(encode_kbps, self.uplink_kbps(), streams)
     }
 
     pub fn len(&self) -> usize {
@@ -592,8 +626,11 @@ impl MediaHandle {
     pub fn set_bitrate_kbps(&self, bitrate_kbps: u32) {
         set_stream_kbps(&self.shared, bitrate_kbps);
         if let Some(followers) = self.followers.snapshot() {
+            // The followers share one uplink with this transport: each paces at its share of
+            // the aggregate budget, not at the whole encode copy each.
+            let capped = self.followers.capped_bitrate(bitrate_kbps, true);
             for (_, feed) in followers.iter() {
-                feed.set_bitrate_kbps(bitrate_kbps);
+                feed.set_bitrate_kbps(capped);
             }
         }
     }

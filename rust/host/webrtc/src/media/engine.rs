@@ -232,11 +232,15 @@ impl Engine {
     /// local host candidates. Returns the edited SDP offer text to send over signalling, or
     /// `Ok(None)` if an ICE restart offer is already in flight.
     pub fn begin_ice_restart(&mut self) -> Result<Option<String>> {
-        self.start_ice_restart(false)
+        self.start_ice_restart()
     }
 
-    fn start_ice_restart(&mut self, replace_pending: bool) -> Result<Option<String>> {
-        if !replace_pending && self.pending_ice_restart.is_some() {
+    /// Start a restart only while none is in flight: a second trigger while an offer waits for
+    /// its answer is skipped, never overwriting the pending offer the client is answering.
+    /// The pending offer clears when its answer lands, when ICE recovers on its own, or when
+    /// the disconnect grace ends the session.
+    fn start_ice_restart(&mut self) -> Result<Option<String>> {
+        if self.pending_ice_restart.is_some() {
             return Ok(None);
         }
         let mut api = self.rtc.sdp_api();
@@ -342,7 +346,7 @@ impl Engine {
         let wake = self.poll(now)?;
         match self.ice.poll(now) {
             IceAction::None => {}
-            IceAction::TriggerRestart => match self.start_ice_restart(true) {
+            IceAction::TriggerRestart => match self.start_ice_restart() {
                 Ok(Some(offer_sdp)) => {
                     tracing::warn!(
                         "webrtc: ICE path stayed down past fast-recovery threshold; generated ICE restart offer"
@@ -351,7 +355,9 @@ impl Engine {
                         .push(TransportEvent::IceRestartNeeded { offer_sdp });
                 }
                 Ok(None) => {
-                    tracing::debug!("webrtc: ICE restart requested but produced no SDP changes");
+                    tracing::debug!(
+                        "webrtc: ICE restart requested but one is already in flight (or produced no SDP changes)"
+                    );
                 }
                 Err(error) => {
                     tracing::warn!("webrtc: failed to generate ICE restart offer: {error:#}");

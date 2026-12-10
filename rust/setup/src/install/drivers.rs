@@ -70,6 +70,9 @@ pub(super) struct DriverStepOutcome {
     /// True once `system::run_as_system` actually launched and completed execution (even if
     /// the script itself returned warnings/errors); false when task creation/launch failed.
     pub(super) executed: bool,
+    /// True when Windows is too old for the virtual display driver and setup
+    /// skipped it without running its script: a reported skip, not a repair.
+    pub(super) unsupported: bool,
 }
 
 /// Rubylight's virtual gamepad driver, then the removal of the earlier virtual
@@ -102,6 +105,7 @@ pub(super) fn gamepad_step_outcome(
         restart: restart_needed,
         own_notes: gamepad_notes,
         executed,
+        unsupported: false,
     }
 }
 
@@ -175,16 +179,7 @@ pub(super) fn display_step_for_build_outcome(
     build: Option<u32>,
 ) -> DriverStepOutcome {
     if !system::virtual_display_supported(build) {
-        line(format!(
-            "skipping virtual display driver: Windows build {} is below IddCx 1.10 minimum ({})",
-            build.unwrap_or_default(),
-            system::IDDCX_1_10_BUILD
-        ));
-        return DriverStepOutcome {
-            restart: false,
-            own_notes: 0,
-            executed: false,
-        };
+        return unsupported_display_step(notes, build);
     }
     let before = notes.len();
     let (mut restart_needed, executed) =
@@ -201,6 +196,57 @@ pub(super) fn display_step_for_build_outcome(
         restart: restart_needed,
         own_notes: display_notes,
         executed,
+        unsupported: false,
+    }
+}
+/// The registry key whose `Problem` value the host shows in the console when
+/// the virtual display driver cannot open (`driver.rs` in the display crate).
+pub(super) const VIRTUAL_DISPLAY_STATE: &str = "SOFTWARE\\Rubylight\\VirtualDisplay";
+/// Why there is no virtual display driver on this Windows, in the words the
+/// driver's install script uses for its `DRIVER_UNSUPPORTED` line.
+pub(super) fn unsupported_display_text(build: Option<u32>) -> String {
+    format!(
+        "Rubylight's virtual display driver requires Windows 11 23H2 or later (IddCx 1.10, build {}; this PC is on build {}), so streams use a physical display.",
+        system::IDDCX_1_10_BUILD,
+        build.unwrap_or_default()
+    )
+}
+/// Record why the driver is unavailable where the host reads it, so the
+/// console explains instead of a bare "not installed". Best effort: a
+/// failure here must not fail the install that already succeeded.
+pub(super) fn record_display_problem(text: &str) {
+    use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
+    if let Err(error) = system::write_key(
+        HKEY_LOCAL_MACHINE,
+        VIRTUAL_DISPLAY_STATE,
+        &[("Problem", system::Value::Text(text))],
+    ) {
+        line(format!(
+            "warning: could not record why the virtual display driver is unavailable: {error:#}"
+        ));
+    }
+}
+/// The skipped virtual display driver on a Windows below IddCx 1.10: a
+/// user-facing note (not only a log line) and the recorded `Problem`. The
+/// legacy driver is not removed: the new one never ran, so nothing has
+/// replaced it.
+pub(super) fn unsupported_display_step(
+    notes: &mut Vec<String>,
+    build: Option<u32>,
+) -> DriverStepOutcome {
+    let text = unsupported_display_text(build);
+    line(format!("skipping virtual display driver: {text}"));
+    // Only this PC's real build: a forced build (a unit probe) must not
+    // write a Problem for a Windows that is not the one running.
+    if build == system::windows_build() {
+        record_display_problem(&text);
+    }
+    notes.push(format!("The virtual display driver was not installed: {text}"));
+    DriverStepOutcome {
+        restart: false,
+        own_notes: 1,
+        executed: false,
+        unsupported: true,
     }
 }
 /// The installer of Rubylight's own display driver in a package.
@@ -226,11 +272,7 @@ fn rubylight_display_driver_for_build_outcome(
     build: Option<u32>,
 ) -> (bool, bool) {
     if !system::virtual_display_supported(build) {
-        line(format!(
-            "skipping virtual display driver: Windows build {} is below IddCx 1.10 minimum ({})",
-            build.unwrap_or_default(),
-            system::IDDCX_1_10_BUILD
-        ));
+        let _ = unsupported_display_step(notes, build);
         return (false, false);
     }
     let script = install.join(RUBYLIGHT_DISPLAY_SCRIPT);

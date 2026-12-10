@@ -5,7 +5,7 @@
 // `input` channel. The host checks all of it again.
 import { Pads, rumble, type PadMessage, type PadSnapshot } from './gamepad';
 import { browserOffer, stereoAnswer } from './client';
-import { Held, INPUT_LABEL, INPUT_OPTIONS, type InputMessage } from './input';
+import { Held, INPUT_LABEL, INPUT_OPTIONS, MoveQueue, type InputMessage } from './input';
 import { guestFailure, offeredAddress, watchConnection } from './reach';
 
 export const GUEST_PROTOCOL = 'rubylight.guest.v1';
@@ -35,6 +35,61 @@ export function inviteToken(hash: string): string | null {
 export const gamepads = (permission: Permission) => permission !== 'view';
 export const keyboardMouse = (permission: Permission) => permission === 'controller-keyboard-mouse';
 
+/** How long a join may take to reach an offer before it is given up and retried. */
+export const JOIN_TIMEOUT_MS = 15_000;
+/** How long the `input` channel may take to open once the picture connected. */
+export const INPUT_OPEN_TIMEOUT_MS = 10_000;
+
+/** The mimeType a guest offer's codec name decodes with, for the preflight below. */
+const CODEC_MIME: Readonly<Record<string, string>> = {
+  'H.264': 'video/h264',
+  HEVC: 'video/h265',
+  AV1: 'video/av1',
+};
+
+/**
+ * Whether this browser can play a stream of `codec` before any answer is sent: the owner's
+ * codec is offered to guests without negotiation, and the host refuses a changed one, so a
+ * browser that cannot decode it says so at once instead of failing on the answer. When the
+ * browser cannot list its codecs (`null`/`undefined`) the stream is attempted and the
+ * negotiation decides, as before. An H.264 entry counts only with the profile the host
+ * offers (`42e0…`), matching `receivableCodecs` in the console client.
+ */
+export function guestCodecSupported(
+  codec: string,
+  capabilities: RTCRtpCapabilities | null | undefined = safeVideoCapabilities(),
+): boolean {
+  if (!capabilities) return true;
+  const mime = CODEC_MIME[codec];
+  if (!mime) return false;
+  return (capabilities.codecs ?? []).some((c) => {
+    if (c.mimeType.toLowerCase() !== mime) return false;
+    if (mime !== 'video/h264') return true;
+    const fmtp = (c as { sdpFmtpLine?: string }).sdpFmtpLine?.toLowerCase();
+    const profile = fmtp ? /profile-level-id=([0-9a-f]{6})/.exec(fmtp)?.[1] : undefined;
+    return !profile || profile.startsWith('42e0');
+  });
+}
+
+function safeVideoCapabilities(): RTCRtpCapabilities | null {
+  try {
+    const receiver = (globalThis as { RTCRtpReceiver?: { getCapabilities?: (kind: string) => RTCRtpCapabilities | null } }).RTCRtpReceiver;
+    return receiver?.getCapabilities?.('video') ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The ending a guest sees when its browser cannot decode the owner's codec. */
+export function unsupportedCodecEnding(codec: string): Ending {
+  return {
+    code: 'unsupported-codec',
+    message: `This browser cannot play the host's ${codec} stream. Ask the host to switch the stream to H.264, then join again.`,
+    wait: false,
+    final: false,
+  };
+}
+
 const LOST = guestFailure('lost', null);
 const REFUSED = 'The host refused this page’s connection.';
 /** What the host says of a link that opens nothing; its guest port answers 404 once no link works. */
@@ -48,7 +103,14 @@ const pageStatus: Probe = () => fetch(location.pathname, { method: 'HEAD', cache
 export function ending(message: { type?: unknown; code?: unknown; reason?: unknown; message?: unknown }): Ending {
   const code = String((message.type === 'ended' ? message.reason : message.code) ?? 'connection-lost');
   const text = typeof message.message === 'string' && message.message ? message.message : LOST;
-  return { code, message: text, wait: code === 'not-streaming' || code === 'ended', final: code === 'invalid-link' || code === 'revoked' };
+  // A lost connection also waits: the page rejoins with backoff while the token still works
+  // (the host answers a dead token with `invalid-link`, which is final and stops the loop).
+  return {
+    code,
+    message: text,
+    wait: code === 'not-streaming' || code === 'ended' || code === 'connection-lost' || code === 'timeout',
+    final: code === 'invalid-link' || code === 'revoked',
+  };
 }
 
 type Socket = Pick<WebSocket, 'send' | 'close' | 'protocol'> & {
@@ -73,6 +135,11 @@ export class GuestStream {
   private pad: RTCDataChannel | null = null;
   private held = new Held();
   private pads = new Pads();
+  private moves = new MoveQueue(
+    (message) => this.sendNow(message),
+    () => this.input?.bufferedAmount ?? 0,
+  );
+  private joinTimer: ReturnType<typeof setTimeout> | undefined;
   private over = false;
 
   private constructor(private ws: Socket) {}
@@ -126,6 +193,7 @@ export class GuestStream {
         return;
       }
       if (message.type === 'offer') {
+        clearTimeout(stream.joinTimer);
         if (stream.pc) {
           void stream.renegotiate(String(message.sdp ?? ''));
         } else {
@@ -142,6 +210,17 @@ export class GuestStream {
         stream.end(ending(message));
       }
     };
+    // A socket that never opens (or opens and hears nothing) is given up on: the same probe
+    // mapping as a refused socket says why, and an opened-but-silent socket ends as a timeout
+    // the page retries with backoff while the token still works.
+    stream.joinTimer = setTimeout(() => {
+      if (stream.over) return;
+      if (!opened) {
+        notOpened();
+      } else {
+        stream.end({ code: 'timeout', message: 'The host did not send its stream in time. Check your network and join again.', wait: true, final: false });
+      }
+    }, JOIN_TIMEOUT_MS);
     return stream;
   }
 
@@ -155,7 +234,24 @@ export class GuestStream {
       height: Number(offer.height) || 0,
       fps: Number(offer.fps) || 0,
     };
+    // Preflight before answering: the owner's codec comes without negotiation, so a browser
+    // that cannot decode it ends here with the codec named instead of a refused answer.
+    if (!guestCodecSupported(this.joined.codec)) {
+      this.end(unsupportedCodecEnding(this.joined.codec));
+      return;
+    }
     const pc = (this.pc = new RTCPeerConnection({ iceServers: [] }));
+    // Trickle ICE: candidates go over the socket as they appear (the host buffers the ones
+    // that beat its answer), and keep flowing across an ICE restart on this connection.
+    pc.onicecandidate = (event) => {
+      const candidate = event.candidate;
+      if (!candidate || this.over) return;
+      try {
+        this.ws.send(JSON.stringify({ type: 'candidate', candidate: candidate.candidate }));
+      } catch {
+        // The socket is gone; the close handler says so.
+      }
+    };
     pc.ontrack = (event) => {
       const receiver = event.receiver as RTCRtpReceiver & { jitterBufferTarget?: number | null };
       if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0;
@@ -184,25 +280,38 @@ export class GuestStream {
     await pc.setLocalDescription({ type: 'answer', sdp: stereoAnswer(answer.sdp ?? '') });
     if (this.over) return;
     const offered = offeredAddress(String(offer.sdp));
-    watchConnection(pc, () => {}, (why) => this.end({ code: 'connection-lost', message: guestFailure(why, offered), wait: false, final: false }));
+    watchConnection(pc, () => {}, (why) => this.end({ code: 'connection-lost', message: guestFailure(why, offered), wait: true, final: false }));
     this.ws.send(JSON.stringify({ type: 'answer', sdp: pc.localDescription?.sdp }));
   }
 
   /** The picture connected: open the `input` channel when the invite allows keyboard and mouse. */
   private async streaming() {
+    clearTimeout(this.joinTimer);
     if (!this.pc || !this.joined || !keyboardMouse(this.joined.permission)) return;
     const input = this.pc.createDataChannel(INPUT_LABEL, INPUT_OPTIONS);
     await new Promise<void>((resolve, reject) => {
-      input.onopen = () => resolve();
-      input.onclose = () => reject(new Error('closed'));
+      const timer = setTimeout(() => reject(new Error('input channel did not open in time')), INPUT_OPEN_TIMEOUT_MS);
+      input.onopen = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+      input.onclose = () => {
+        clearTimeout(timer);
+        reject(new Error('closed'));
+      };
     });
     input.onclose = () => this.end({ code: 'input', message: 'The host closed the input channel.', wait: false, final: false });
     this.input = input;
   }
 
-  /** Keyboard and mouse, when the invite allows them; dropped otherwise. */
+  /** Keyboard and mouse, when the invite allows them; dropped otherwise. Motion is coalesced. */
   send(message: InputMessage | null) {
     if (!message || this.input?.readyState !== 'open') return;
+    this.moves.push(message);
+  }
+
+  private sendNow(message: InputMessage) {
+    if (this.input?.readyState !== 'open') return;
     this.held.track(message);
     this.input.send(JSON.stringify(message));
   }
@@ -256,7 +365,16 @@ export class GuestStream {
         }
       } catch (error) {
         if (this.pc === pc && !this.over) {
+          // The restart is unanswerable: end as a lost connection the page rejoins (with
+          // backoff, while the token works) instead of freezing on a dead peer connection.
+          const detail = error instanceof Error ? error.message : String(error);
           console.warn('Guest WebRTC ICE restart renegotiation failed:', error);
+          this.end({
+            code: 'connection-lost',
+            message: `The connection to the host could not be restored (its ICE restart answer failed: ${detail}). Check your network — this page joins again.`,
+            wait: true,
+            final: false,
+          });
         }
       }
     });
@@ -267,6 +385,8 @@ export class GuestStream {
   private end(why: Ending) {
     if (this.over) return;
     this.over = true;
+    clearTimeout(this.joinTimer);
+    this.moves.clear();
     this.renegotiating = Promise.resolve();
     this.ws.onclose = null;
     this.ws.close();

@@ -303,6 +303,7 @@ impl Encoder {
             if factory.is_null() {
                 bail!("AMF returned no factory");
             }
+            validate_factory(factory)?;
             let mut context = ptr::null_mut();
             check(((*(*factory).pVtbl).CreateContext.unwrap())(
                 factory,
@@ -311,6 +312,7 @@ impl Encoder {
             let mut component = ptr::null_mut();
             let mut d3d12 = None;
             let result = (|| -> Result<()> {
+                validate_context(context)?;
                 if let Some(compute) = &compute {
                     let interface = gpu::D3d12Context::new(context)?;
                     interface.init(&compute.compute().device)?;
@@ -336,15 +338,28 @@ impl Encoder {
                     &mut component,
                 ))
                 .with_context(|| format!("AMF CreateComponent {name}"))?;
+                validate_component(component, name)?;
                 Ok(())
             })();
             if let Err(e) = result {
                 drop(d3d12);
-                if !component.is_null() {
-                    ((*(*component).pVtbl).Release.unwrap())(component);
+                // Release only when the slot exists: a component that just
+                // failed validation for a missing Release must not panic here.
+                if !component.is_null()
+                    && !(*component).pVtbl.is_null()
+                    && let Some(release) = (*(*component).pVtbl).Release
+                {
+                    release(component);
                 }
-                ((*(*context).pVtbl).Terminate.unwrap())(context);
-                ((*(*context).pVtbl).Release.unwrap())(context);
+                if !context.is_null() && !(*context).pVtbl.is_null() {
+                    let vtable = &*(*context).pVtbl;
+                    if let Some(terminate) = vtable.Terminate {
+                        terminate(context);
+                    }
+                    if let Some(release) = vtable.Release {
+                        release(context);
+                    }
+                }
                 return Err(e);
             }
             let compute = match (d3d12, compute) {
@@ -417,6 +432,7 @@ impl Encoder {
             e.validate_size()?;
             let mut properties = butterpollo_media_policy::encoder_policy::amf(options, config)?;
             properties.extend(intra_refresh::av1_forced_properties(config));
+            let mut refused: Vec<String> = Vec::new();
             for property in properties {
                 if let Err(error) = e.apply(&property) {
                     if property.required {
@@ -424,7 +440,14 @@ impl Encoder {
                             .with_context(|| format!("AMF setting {}", property.name));
                     }
                     tracing::warn!(%error, setting=%property.name, "AMF setting unavailable; retaining driver default. Check the named setting and update the AMD driver if quality or cadence differs");
+                    refused.push(format!("{} ({error:#})", property.name));
                 }
+            }
+            if !refused.is_empty() {
+                e.warnings.set("encoder_settings", &format!(
+                    "AMF could not apply the requested encoder settings ({}); those settings stay at the AMD driver's default, so quality or cadence may differ. Update the AMD driver if this persists.",
+                    refused.join("; ")
+                ));
             }
             e.property(
                 "FrameSize",

@@ -522,11 +522,22 @@ fn setup_refuses_streams_pending_connections_and_apps() {
         );
         assert_eq!(check_idle(&response).is_ok(), counts == [0, 0, 0]);
     }
-    // Older hosts, and a Rust host asked on its LAN bind_address, cannot
-    // say; they are stopped as before rather than blocking setup forever.
+    // A non-Rust host (no RustHostVersion) cannot say and is stopped as
+    // before; a Rust host asked on its LAN bind_address blanks its
+    // counts, which may mean a stream, so it is refused as busy.
     assert!(check_idle("<state>SUNSHINE_SERVER_FREE</state>").is_ok());
-    assert!(check_idle("<RustHostVersion>2.0.0-rc.21</RustHostVersion><RustHostSessionCount></RustHostSessionCount><RustHostPendingSessionCount></RustHostPendingSessionCount><RustHostApplicationActive></RustHostApplicationActive>").is_ok());
+    assert!(check_idle("<RustHostVersion>2.0.0-rc.21</RustHostVersion><RustHostSessionCount></RustHostSessionCount><RustHostPendingSessionCount></RustHostPendingSessionCount><RustHostApplicationActive></RustHostApplicationActive>").is_err());
+    assert!(check_idle("<state>SUNSHINE_SERVER_FREE</state><RustHostSessionCount></RustHostSessionCount>").is_ok());
     assert!(check_idle("").is_ok());
+    // Positive idle answers still pass, and the reported version parses.
+    assert!(check_idle("<RustHostVersion>2.0.0</RustHostVersion><RustHostSessionCount>0</RustHostSessionCount><RustHostPendingSessionCount>0</RustHostPendingSessionCount><RustHostApplicationActive>0</RustHostApplicationActive>").is_ok());
+    assert_eq!(
+        rust_host_version_in("<RustHostVersion> 3.1.0 </RustHostVersion>"),
+        Some("3.1.0".to_owned())
+    );
+    assert_eq!(rust_host_version_in("<state>FREE</state>"), None);
+    assert!(is_rust_host("<RustHostVersion>3.1.0</RustHostVersion>"));
+    assert!(!is_rust_host("<state>FREE</state>"));
 }
 #[test]
 fn a_stopped_or_unresponsive_host_does_not_block_setup() -> Result<()> {

@@ -30,6 +30,7 @@ export const OVERRIDE_ALLOWED: readonly string[] = [
   'couch_menu_hold_ms',
   'couch_menu_corner_hold_ms',
   'couch_menu_keyboard_chord',
+  'couch_menu_text_scale',
   'audio_haptics',
   'audio_haptics_strength',
   'audio_sink',

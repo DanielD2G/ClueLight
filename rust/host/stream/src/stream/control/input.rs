@@ -374,6 +374,9 @@ pub(super) fn apply_input(
             butterpollo_session::session::EVENT_PERIOD,
         );
     }
+    if batch.tick {
+        s.couch_menu.request_tick();
+    }
     menus.send(h, s, batch.nav);
     for e in batch.errors {
         s.launch.warnings.event("input_injection", format!("Input injection failed ({e:#}); keyboard, mouse, touch or pen actions may be missing. Unlock the desktop and check Windows input permissions or disable native touch/pen if unsupported."), butterpollo_session::session::EVENT_PERIOD);

@@ -69,6 +69,8 @@
   /** What the host has stored; null until loaded. */
   let stored = $state<Config | null>(null);
   let loadError = $state('');
+  /** Why this PC's details (the host gates on them) could not be refreshed. */
+  let metadataError = $state('');
   let edits = $state<Edits>({});
   /** Invalid number or JSON drafts by key. Saving waits for correction. */
   let invalid = $state<Record<string, string>>({});
@@ -291,10 +293,19 @@
     }
   }
 
+  async function loadMetadata() {
+    try {
+      await refreshMetadata();
+      metadataError = '';
+    } catch (error) {
+      metadataError = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   onMount(() => {
     void load();
     // Fresh display, GPU and audio lists for the pickers.
-    refreshMetadata().catch(() => {});
+    void loadMetadata();
   });
 
   function edit(key: string, value: ConfigValue) { edits[key] = value; }
@@ -487,6 +498,12 @@
         <div class="notice danger load-error" role="alert">
           <span>{stored ? 'Could not refresh the settings' : 'Could not load the settings'}: {loadError}</span>
           <Button size="sm" onclick={load}>Retry</Button>
+        </div>
+      {/if}
+      {#if metadataError}
+        <div class="notice warn load-error" role="alert">
+          <span>Couldn't refresh this PC's details ({metadataError}). Settings that depend on this PC's hardware may be hidden or listed from the last answer.</span>
+          <Button size="sm" onclick={loadMetadata}>Retry</Button>
         </div>
       {/if}
 

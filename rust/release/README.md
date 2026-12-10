@@ -12,7 +12,7 @@ git push origin <commit>:refs/tags/v<version>   # the commit whose main run is g
 
 Before the tag, review the whole release: the range from the previous release tag to the commit to be tagged, with its `## New in <version>` notes (Nightjar's too, when its release goes with it), and validate the green `main` release candidate on real hardware (`pwsh rust/release/check.ps1 <rc-tag> -NoInstall -NoUpload` plus laptop/device checks). Fix any findings first so a public tag is never burned on an unvalidated build. After the signed `v<version>` release publishes, run `check.ps1 v<version>` and `smoke.ps1 -Version v<version>` to verify the signed upgrade and upload `VALIDATION.json` and `REAL-CLIENT.json`.
 
-The workflow runs for tags `v2.*` to `v9.*` (`v[2-9].*`). Push the tag by commit: a clone that pulled Nightjar's subtree holds Nightjar's own `v4.x` tags, so a local `git tag v4.0.1` can collide with one of them.
+The workflow runs for tags matching `v[0-9]*` (a `v` followed by a version number). Push the tag by commit: a clone that pulled Nightjar's subtree holds Nightjar's own `v4.x` tags, so a local `git tag v4.0.1` can collide with one of them.
 
 Without git, the same release is one click: **Actions → Rubylight Windows → Run workflow** on `main` with **Publish** ticked. It releases the version in `Cargo.toml` at main's head and creates its `v<version>` tag. An existing tag with or without `v` prevents publishing that version again. Package filenames keep the bare version. **Notes** instead of **Publish** only rewrites the published release's text from `rust/RELEASE_NOTES.md` on main, keeping its assets and its link to the run that built it.
 

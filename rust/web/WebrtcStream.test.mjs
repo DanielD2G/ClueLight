@@ -285,7 +285,60 @@ test('the options are what the host offers and the browser receives, or say why 
   const caps = (...types) => ({ codecs: types.map((mimeType) => ({ mimeType })), headerExtensions: [] });
   assert.deepEqual(client.receivableCodecs(caps('video/VP8', 'video/H264', 'video/AV1', 'video/H265')), ['av1', 'hevc', 'h264']);
   assert.deepEqual(client.receivableCodecs(caps('video/VP8')), []);
-  assert.deepEqual(client.receivableCodecs(null), []);
+  // No getCapabilities at all: H.264 is assumed, so the page reaches the host's offer instead
+  // of a dead end with an empty option list.
+  assert.deepEqual(client.receivableCodecs(null), ['h264']);
+  assert.deepEqual(client.receivableCodecs(undefined), ['h264']);
+  // Profiles count: the host answers only Constrained Baseline H.264 and Main/High HEVC.
+  const withFmtp = (mimeType, sdpFmtpLine) => ({ codecs: [{ mimeType, sdpFmtpLine }], headerExtensions: [] });
+  assert.deepEqual(client.receivableCodecs(withFmtp('video/h264', 'level-asymmetry-allowed=1;profile-level-id=42e01f')), ['h264']);
+  assert.deepEqual(client.receivableCodecs(withFmtp('video/h264', 'profile-level-id=640032')), [], 'High-only H.264 is not receivable');
+  assert.deepEqual(client.receivableCodecs(withFmtp('video/h265', 'profile-id=1;level-id=93')), ['hevc']);
+  assert.deepEqual(client.receivableCodecs(withFmtp('video/h265', 'profile-id=4;level-id=93')), [], 'profile-id 4 is not offered');
+  // A codec listed without fmtp still counts.
+  assert.deepEqual(
+    client.receivableCodecs({ codecs: [{ mimeType: 'video/h264' }, { mimeType: 'video/h264', sdpFmtpLine: 'profile-level-id=640032' }], headerExtensions: [] }),
+    ['h264'],
+  );
+});
+
+test('motion is coalesced to the latest per frame, held back under backpressure, and flushed before keys', () => {
+  let frame = null;
+  const sent = [];
+  let buffered = 0;
+  const queue = new input.MoveQueue(
+    (message) => sent.push(message),
+    () => buffered,
+    (callback) => ((frame = callback), 1),
+  );
+  const move = (dx) => ({ v: 1, type: 'mouse-move', dx, dy: 0 });
+  const pos = (x) => ({ v: 1, type: 'mouse-position', x, y: 0 });
+  queue.push(move(1));
+  queue.push(move(2));
+  queue.push(pos(0.75));
+  assert.deepEqual(sent, [], 'nothing goes before the frame');
+  frame();
+  assert.deepEqual(sent, [pos(0.75)], 'only the latest motion goes');
+  // A key flushes the pending motion first, preserving order.
+  sent.length = 0;
+  frame = null;
+  queue.push(move(5));
+  queue.push({ v: 1, type: 'key', code: 'KeyA', down: true });
+  assert.deepEqual(sent, [move(5), { v: 1, type: 'key', code: 'KeyA', down: true }]);
+  // Past the buffered bound the motion waits; when the channel drains it goes.
+  sent.length = 0;
+  buffered = input.MAX_BUFFERED_AMOUNT + 1;
+  queue.push(move(9));
+  frame();
+  assert.deepEqual(sent, [], 'held while buffered past the bound');
+  buffered = 0;
+  frame();
+  assert.deepEqual(sent, [move(9)]);
+  // Clearing forgets the pending motion (teardown).
+  queue.push(move(3));
+  queue.clear();
+  frame();
+  assert.deepEqual(sent, [move(9)]);
 });
 
 test('the default is a hardware codec at 1080p60, a saved choice that still works, or the nearest', () => {
@@ -477,6 +530,38 @@ test('ConsoleStream answers host-initiated ICE restart offers on the existing pe
   assert.equal(sent.type, 'answer');
   assert.equal(sent.sessionId, 42);
   assert.match(sent.sdp, /stereo=1;sprop-stereo=1/);
+});
+
+test('a failed ICE restart renegotiation is logged to the host and ends the stream for a rejoin', async () => {
+  const { stream, socket } = await openStream();
+  const ended = new Promise((resolve) => (stream.onended = (...args) => resolve(args)));
+  const fakePc = {
+    localDescription: null,
+    async setRemoteDescription() {
+      throw new Error('Failed to set remote offer: bad ufrag');
+    },
+    async createAnswer() {
+      return { type: 'answer', sdp: ANSWER };
+    },
+    async setLocalDescription() {},
+    close() {},
+  };
+  Object.assign(stream, { pc: fakePc, sessionId: 42 });
+  await stream.renegotiate(fakePc, 42, 'v=0\r\na=ice-ufrag:newufrag\r\n');
+  const [reason, closed] = await ended;
+  assert.match(reason, /could not be restored/);
+  assert.equal(closed, false, 'the signalling socket is still open; the page rejoins over it');
+  const types = socket.sent.map((m) => m.type);
+  assert.ok(types.includes('client-log'), `client-log sent: ${types}`);
+  assert.deepEqual(socket.sent.at(-1).type, 'stop-session');
+  assert.match(socket.sent.find((m) => m.type === 'client-log').lines[0], /ICE restart renegotiation failed: Failed to set remote offer/);
+});
+
+test('the console and guest clients trickle ICE candidates over signalling', () => {
+  const clientSrc = readFileSync(new URL('./src/lib/webrtc/client.ts', import.meta.url), 'utf8');
+  assert.match(clientSrc, /pc\.onicecandidate = \(event\) => \{[\s\S]*?this\.sig\.send\('candidate', \{ sessionId, candidate: candidate\.candidate, mid:/);
+  const guestSrc = readFileSync(new URL('./src/lib/webrtc/guest.ts', import.meta.url), 'utf8');
+  assert.match(guestSrc, /pc\.onicecandidate = \(event\) => \{[\s\S]*?type: 'candidate', candidate: candidate\.candidate/);
 });
 
 test('moveMessage emits relative mouse deltas and drops zero or non-finite values', () => {

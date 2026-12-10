@@ -242,6 +242,7 @@ export const COUCH_OVERRIDES = [
   'couch_menu_hold_ms',
   'couch_menu_corner_hold_ms',
   'couch_menu_keyboard_chord',
+  'couch_menu_text_scale',
 ] as const;
 export type CouchOverride = (typeof COUCH_OVERRIDES)[number];
 
@@ -258,6 +259,11 @@ function couchControl(key: CouchOverride) {
 const keyboardChord = couchControl('couch_menu_keyboard_chord');
 if (keyboardChord.kind !== 'select') throw new Error('couch_menu_keyboard_chord is not a select setting');
 export const COUCH_KEYBOARD_CHORDS = keyboardChord.options.map(({ value, label }) => ({ value, label }));
+
+/** The couch-menu text scales the host offers. */
+const textScale = couchControl('couch_menu_text_scale');
+if (textScale.kind !== 'select') throw new Error('couch_menu_text_scale is not a select setting');
+export const COUCH_TEXT_SCALES = textScale.options.map(({ value, label }) => ({ value, label }));
 
 /** Every non-empty combination of the ways to open the menu, in the host's order, as the select offers them. */
 const openWith = couchControl('couch_menu_open_with');

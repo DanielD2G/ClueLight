@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import Button from '../components/Button.svelte';
   import CopyButton from '../components/CopyButton.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -51,6 +51,12 @@
     editing = hook?.url ?? '';
     url = hook?.url ?? '';
     events = hook ? [...hook.events] : [];
+    // Bring the form into view and put the keyboard in its first field.
+    void tick().then(() => {
+      const input = document.getElementById(`${uid}-url`);
+      input?.scrollIntoView({ block: 'center' });
+      input?.focus({ preventScroll: true });
+    });
   }
 
   function toggle(event: string, on: boolean) {
@@ -218,10 +224,26 @@
             <Button type="submit" variant="primary" {busy} disabled={!url.trim() || events.length === 0}>{editing ? 'Save' : 'Add webhook'}</Button>
             <Button onclick={() => (editing = null)}>Cancel</Button>
           </div>
+          {#if !url.trim() || events.length === 0}
+            <p class="muted hint" role="status">
+              {!url.trim() && events.length === 0
+                ? 'Enter the URL to deliver events to, and choose at least one event.'
+                : !url.trim()
+                  ? 'Enter the URL to deliver events to.'
+                  : 'Choose at least one event to send.'}
+            </p>
+          {/if}
         </form>
       </Panel>
     {:else if list}
-      <div><Button icon="plus" disabled={full || Boolean(list.error)} onclick={() => edit(null)}>Add a webhook</Button></div>
+      <div>
+        <Button icon="plus" disabled={full || Boolean(list.error)} onclick={() => edit(null)}>Add a webhook</Button>
+        {#if full}
+          <p class="muted hint">The maximum of {list.max} webhooks is reached. Delete one to add another.</p>
+        {:else if list.error}
+          <p class="muted hint">Webhooks cannot be added until the saved ones can be read above.</p>
+        {/if}
+      </div>
     {/if}
   </div>
 </div>
@@ -327,5 +349,8 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
+  }
+  .hint {
+    font-size: var(--text-sm);
   }
 </style>

@@ -420,18 +420,22 @@ impl SessionThread<'_> {
         let keyframe_loss_pacing = crate::video_send::recovery::configure(&s, &c);
         workers.keyframe_loss_memory = Some(h.configure_keyframe_loss(&s, keyframe_loss_pacing));
         let automatic_pacing = s.automatic_pacing_enabled();
+        let encrypted = s.config.encryption & 2 != 0;
         let packetizer = VideoPacketizer {
             sequence: 0,
             iv_counter: 0,
             frame: 1,
-            packet_size: s.config.packet_size,
+            // Capped here, at construction, so every send path (the sender
+            // thread's and the inline one) sizes tunnelled packets to fit
+            // the punched path; the sender thread caps again, harmlessly.
+            packet_size: crate::video_send::tunnel_capped_packet_size(
+                s.config.packet_size,
+                encrypted,
+                s.launch.peer,
+            ),
             fec_percent: c.integer("fec_percentage", 20).clamp(0, 100) as usize,
             min_fec: s.config.min_fec,
-            key: if s.config.encryption & 2 != 0 {
-                Some(s.launch.key)
-            } else {
-                None
-            },
+            key: if encrypted { Some(s.launch.key) } else { None },
         };
         // The shared video socket never refuses fragmentation: a flag set for
         // one jumbo stream would govern every stream on this socket, and a

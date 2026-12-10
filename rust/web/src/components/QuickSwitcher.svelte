@@ -35,6 +35,8 @@
   let query = $state('');
   let apps = $state<App[] | null>(null);
   let clients = $state<Client[] | null>(null);
+  /** Why the last refresh of games/devices failed, shown instead of silently listing less. */
+  let loadError = $state('');
   let recentIds = $state<string[]>(readRecent());
   let active = $state(0);
   let input = $state<HTMLInputElement>();
@@ -63,10 +65,18 @@
   });
 
   async function load() {
+    const failures: string[] = [];
     await Promise.all([
-      api.apps.list().then((library) => (apps = library.apps ?? []), () => {}),
-      api.clients.list().then((found) => (clients = found.clients ?? []), () => {}),
+      api.apps.list().then(
+        (library) => (apps = library.apps ?? []),
+        (error: unknown) => failures.push(`games: ${error instanceof Error ? error.message : String(error)}`),
+      ),
+      api.clients.list().then(
+        (found) => (clients = found.clients ?? []),
+        (error: unknown) => failures.push(`devices: ${error instanceof Error ? error.message : String(error)}`),
+      ),
     ]);
+    loadError = failures.length ? `Couldn't refresh ${failures.join('; ')}` : '';
   }
 
   function typed() {
@@ -264,6 +274,7 @@
       />
     </div>
     <div class="results" bind:this={list}>
+      {#if loadError}<p class="load-error" role="alert">{loadError}. Page and action results are still shown.</p>{/if}
       {#if entries.length}
         <div id="{id}-results" role="listbox" aria-label="Results">
           {#each groups as group (group.id)}
@@ -445,6 +456,11 @@
     padding: var(--space-4) var(--space-3);
     font-size: var(--text-sm);
     color: var(--muted);
+  }
+  .load-error {
+    padding: var(--space-3);
+    font-size: var(--text-sm);
+    color: var(--danger);
   }
   .keys {
     display: flex;

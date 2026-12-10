@@ -7,6 +7,16 @@ use std::path::Path;
 /// The app field that marks an app the launcher sync added and keeps in step, as
 /// `steam-managed` does for Steam's sync.
 pub const MANAGED: &str = "launcher-managed";
+/// The app field holding the name the launcher gave the game when its app was made
+/// ([`super::Game::app`]): the baseline the sync renames from only while the app still
+/// carries it, so a name the user set is never overwritten. Apps made before it are
+/// kept as they are: without the baseline nobody can tell a rename from the launcher
+/// from one the user made.
+pub const LAUNCHER_NAME: &str = "launcher-name";
+/// The app field holding the command the launcher gave the game when its app was made:
+/// the baseline the sync refreshes launch fields from only while the app still carries
+/// it, and hands the app over when it no longer does.
+pub const LAUNCHER_COMMAND: &str = "launcher-command";
 /// The app document's list of synced games deleted from the library (`source:id`), so the
 /// sync does not bring them back. An import of the game takes it off the list.
 pub const DISMISSED: &str = "launcher-dismissed";
@@ -132,10 +142,16 @@ pub struct SyncChange {
     pub removed: usize,
     /// Apps of a launcher's game that had no cover and got the launcher's.
     pub covered: usize,
+    /// Synced apps whose launch fields (and name, while untouched) were refreshed from
+    /// their launcher's current game.
+    pub updated: usize,
+    /// Synced apps edited outside the console and handed over to the user, as a console
+    /// save hands a synced app over: no sync changes or removes them again.
+    pub handed_over: usize,
 }
 impl SyncChange {
     pub fn changed(&self) -> bool {
-        self.added + self.removed + self.covered > 0
+        self.added + self.removed + self.covered + self.updated + self.handed_over > 0
     }
 }
 
@@ -189,8 +205,10 @@ pub fn chosen<'a>(games: &'a [Game], settings: &Settings, now: u64) -> HashSet<(
 /// ([`SYNCED_BY`]) leaves when its game is left out (`<launcher>_exclude_games`), and, after a
 /// clean read of its launcher (`read`), when the game is no longer installed (with
 /// `remove_uninstalled`) or no longer among the recent games. An app of a launcher's game with
-/// no cover gets the launcher's, the one thing filled in on an app the user owns. Apps added by
-/// hand, imported or edited are never otherwise changed. Steam keeps its own sync and is
+/// no cover gets the launcher's, the one thing filled in on an app the user owns. An owned app
+/// still installed gets its launch fields (and its name, while untouched) refreshed from its
+/// game; an owned app edited outside the console is handed over to the user instead. Apps
+/// added by hand or imported are never otherwise changed. Steam keeps its own sync and is
 /// skipped here. Sync now passes the settings; the automatic sync [`Settings::automatic`].
 pub fn reconcile(
     apps: &mut Vec<Value>,
@@ -262,6 +280,72 @@ pub fn reconcile_at(
             apps.push(app);
             change.added += 1;
         }
+    }
+    // Refresh the apps this sync owns and still has: their launch fields follow the
+    // launcher's game, as Steam's sync rewrites its apps, but only while the app still
+    // carries the command the sync gave it ([`LAUNCHER_COMMAND`]). An app edited
+    // outside the console — its command, or its name against the name the sync gave it
+    // ([`LAUNCHER_NAME`]) — is the user's from that moment ([`hand_over`], as a console
+    // save does), so nothing here overwrites or later removes it. The name follows the
+    // launcher only while it is still the synced one; an app made before the name
+    // baseline existed keeps its name. Custom fields and a cover the user set stay.
+    let fresh_games: HashMap<(Source, &str), &Game> = games
+        .iter()
+        .filter(|game| wanted.contains(&(game.source, game.id.as_str())))
+        .map(|game| ((game.source, game.id.as_str()), game))
+        .collect();
+    for app in apps.iter_mut() {
+        if !synced_by(app, "launcher") {
+            continue;
+        }
+        let Some(source) = source_of(app) else {
+            continue;
+        };
+        if !read.contains(&source) {
+            continue;
+        }
+        let id = app["launcher-id"].as_str().unwrap_or("");
+        let Some(game) = fresh_games.get(&(source, id)) else {
+            continue;
+        };
+        let Some(baseline) = app[LAUNCHER_COMMAND]
+            .as_str()
+            .filter(|command| !command.is_empty())
+        else {
+            continue;
+        };
+        let name_baseline = app[LAUNCHER_NAME]
+            .as_str()
+            .filter(|name| !name.is_empty());
+        let name = app["name"].as_str().unwrap_or("");
+        if app["cmd"].as_str().unwrap_or("") != baseline
+            || name_baseline.is_some_and(|base| base != name)
+        {
+            let before = app.clone();
+            hand_over(app, "launcher");
+            change.handed_over += usize::from(*app != before);
+            continue;
+        }
+        let Ok(fresh) = game.app() else {
+            continue;
+        };
+        let before = app.clone();
+        for field in [
+            "cmd",
+            "working-dir",
+            "launcher-install-dir",
+            LAUNCHER_COMMAND,
+            "launcher-launch",
+        ] {
+            if let Some(value) = fresh.get(field) {
+                app[field] = value.clone();
+            }
+        }
+        if name_baseline.is_some_and(|base| base == name) {
+            app["name"] = fresh["name"].clone();
+            app[LAUNCHER_NAME] = fresh["name"].clone();
+        }
+        change.updated += usize::from(*app != before);
     }
     // A cover the launcher has now, for its games' apps that have none: an app synced before
     // the launcher's covers were read, or an import without one. A cover of the user's stays.
@@ -356,6 +440,40 @@ impl AppIndex {
                 found.push(at);
             }
         }
+    }
+    /// The first of `apps`, the apps this index was made from, in the apps' order, that
+    /// is `game`: what `apps.iter().find(|app| game.matches(app))` finds, reached
+    /// through the index's candidates, so a caller that needs the app itself (its
+    /// uuid, its cover) need not search every app.
+    pub fn find<'a>(&self, apps: &'a [Value], game: &Game) -> Option<&'a Value> {
+        let mut keys = vec![
+            AppKey::Launcher(game.source.key().into(), game.id.clone()),
+            AppKey::Uuid(game.uuid()),
+        ];
+        if game.source == Source::Steam {
+            keys.push(AppKey::Steam(game.id.clone()));
+        }
+        let name = name_key(&game.name);
+        if !name.is_empty() {
+            keys.push(AppKey::Name(name));
+        }
+        let folder = folder_key(&game.install_dir);
+        if !folder.is_empty() {
+            keys.push(AppKey::Folder(folder));
+        }
+        // Each app that can match has one of these keys; `matches` decides. The
+        // candidates are tried in the apps' order, as a search would.
+        let mut candidates: Vec<usize> = keys
+            .iter()
+            .filter_map(|key| self.0.get(key))
+            .flatten()
+            .copied()
+            .collect();
+        candidates.sort_unstable();
+        candidates.dedup();
+        candidates
+            .into_iter()
+            .find_map(|at| apps.get(at).filter(|app| game.matches(app)))
     }
     /// Whether any of `apps`, the apps this index was made from, is `game`: what
     /// `apps.iter().any(|app| game.matches(app))` says.

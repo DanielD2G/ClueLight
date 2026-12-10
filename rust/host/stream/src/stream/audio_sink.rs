@@ -333,6 +333,11 @@ pub(super) trait AudioCapture {
     fn take_trimmed(&mut self) -> u64;
     /// The same, plus whatever was still queued: what a capture that is being dropped loses.
     fn take_discarded(&mut self) -> u64;
+    /// Pulls whatever the kernel still holds for this capture into the host's
+    /// queue, so retiring it counts that audio as lost instead of dropping it
+    /// uncounted with the capture. Best effort: a capture being retired for
+    /// failing may refuse, and what it held stays uncounted.
+    fn drain_pending(&mut self) {}
 }
 
 impl AudioCapture for Loopback {
@@ -353,6 +358,9 @@ impl AudioCapture for Loopback {
     }
     fn take_discarded(&mut self) -> u64 {
         Loopback::take_discarded(self)
+    }
+    fn drain_pending(&mut self) {
+        Loopback::drain_pending(self)
     }
 }
 
@@ -379,6 +387,9 @@ fn retire_read<C: AudioCapture>(
     pace: &mut AudioPace,
     now: Instant,
 ) -> u64 {
+    // First take what the kernel still holds, so its frames count below (trimmed
+    // while draining, or queued) and a skip it reveals is in `take_delivered`.
+    old.drain_pending();
     let delivered = old.take_delivered();
     if let Some(waited) = waited {
         let lost = loss.read(waited, delivered, old.buffer());
@@ -421,6 +432,26 @@ pub(super) fn audio_wait(
     let wait = due.saturating_duration_since(now);
     poll.map_or(wait, |poll| wait.min(poll))
         .max(Duration::from_millis(1))
+}
+
+/// When packet `index` of a pass that read `packets` packets at once may go
+/// out without bursting the socket: the pass start plus one packet interval
+/// per earlier packet. None for an ordinary pass of one or two packets, and
+/// none when the burst spans more than 150 ms (audio that old is not paced
+/// back to life; the positions already name where it belongs).
+pub(super) fn burst_send_at(
+    pass_start: Instant,
+    interval: Duration,
+    index: usize,
+    packets: usize,
+) -> Option<Instant> {
+    let span_ok = interval
+        .checked_mul((packets - 1) as u32)
+        .is_some_and(|span| span <= Duration::from_millis(150));
+    if packets < 3 || !span_ok {
+        return None;
+    }
+    pass_start.checked_add(interval * index as u32)
 }
 
 /// [`collect_into`] for packets of their own.

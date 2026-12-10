@@ -83,12 +83,15 @@ pub fn apply_layout(nodes: &[butterpollo_media_policy::topology::Node]) -> Resul
             if let Some(actual) = after.iter().find(|n| n.device_id == id)
                 && actual.desired_position != requested
             {
-                let _ = crate::display_recovery::position(
+                // Like the first write above: a journal that could not record
+                // the snapped position is an error the caller sees (and can
+                // retry), not a correction silently kept only in memory.
+                crate::display_recovery::position(
                     &id,
                     &output,
                     before,
                     actual.desired_position,
-                );
+                )?;
                 changes.insert(id, (before, actual.desired_position));
             }
         }

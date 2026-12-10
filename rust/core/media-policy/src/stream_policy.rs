@@ -143,12 +143,15 @@ pub fn apply(stream: &mut Negotiated, launch_millihz: u32, config: &Config) {
         // exact millihertz rate instead of snapping to the rounded integer.
         stream.rate_millihz = launch_millihz;
     }
+    // The host-wide FEC share stops at 80 (`fec_percentage`): saves refuse
+    // more, and a hand-edited file above it streams at 80, reported once,
+    // instead of silently dropping error correction to zero. The budget
+    // below and the packetizer both read this clamped share.
     let fec = config.integer("fec_percentage", 20);
-    stream.launch_fec = if (0..=80).contains(&fec) {
-        fec as u8
-    } else {
-        0
-    };
+    if !(0..=80).contains(&fec) {
+        butterpollo_config::config::invalid("fec_percentage", config.get("fec_percentage", ""));
+    }
+    stream.launch_fec = fec.clamp(0, 80) as u8;
     stream.bitrate_kbps = encoder_share_kbps(stream, bitrate_ceiling_kbps(config));
 }
 /// `max_bitrate` in Kbps, or the most a bitrate field holds.

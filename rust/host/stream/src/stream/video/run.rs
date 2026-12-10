@@ -303,6 +303,12 @@ impl SessionThread<'_> {
             }
             if Instant::now() >= live_at {
                 live_at = Instant::now() + Duration::from_millis(250);
+                // Release retained GPU work whose fences completed since
+                // teardown, without waiting for session teardown: encoder
+                // rebuilds reuse the healthy Compute, so nothing else in a
+                // live session drains completed bundles. No-ops fast when
+                // nothing is retained.
+                butterpollo_win_graphics::compute::drain_retained();
                 let version = h.config_version.load(Ordering::Acquire);
                 if version != config_version
                     || calibration_due.is_some_and(|due| Instant::now() >= due)
@@ -455,14 +461,98 @@ impl SessionThread<'_> {
             }
             progress.mark(crate::stall_watch::Phase::Picture);
             let capture_tick = Instant::now();
-            let image =
-                AdmissionTrace::measure(&mut admission_trace, AdmissionWait::Capture, || {
-                    latest.wait_for_frame(
-                        &timer,
-                        &capture_wake,
-                        Instant::now() + period.min(Duration::from_millis(50)),
-                    )
-                })?;
+            let capture_deadline = Instant::now() + period.min(Duration::from_millis(50));
+            let image = AdmissionTrace::measure(
+                &mut admission_trace,
+                AdmissionWait::Capture,
+                || -> Result<Option<Arc<GpuImage>>> {
+                    loop {
+                        // Finished encoder output otherwise waits until the
+                        // next frame's encode or an admission poll collects
+                        // it, quantizing its send to the frame period. While
+                        // no newer picture than the claimed one is current,
+                        // wait on the encoder's output event too: waking on
+                        // encode completion collects and sends it here, then
+                        // re-waits for the capture. A new picture ends the
+                        // wait at once, so the next frame's conversion still
+                        // overlaps the encode in flight. Polling-only
+                        // encoders (no output event) keep the plain wait:
+                        // polling them here would spin or block in the
+                        // driver's query until the deadline.
+                        let output = match encoder.as_ref() {
+                            Some(active) if recovery.pending(active) => {
+                                output_wait(Some(active), Instant::now(), capture_deadline).1
+                            }
+                            _ => None,
+                        };
+                        let claimed = last_image.as_ref().and_then(|held| held.upgrade());
+                        match (output, claimed) {
+                            (Some(event), Some(current)) => {
+                                latest.wait_if_current_or(
+                                    &timer,
+                                    &capture_wake,
+                                    &current,
+                                    capture_deadline,
+                                    Some(event),
+                                )?;
+                                match latest.current()? {
+                                    None => {
+                                        break latest.wait_for_frame_or(
+                                            &timer,
+                                            &capture_wake,
+                                            capture_deadline,
+                                            Some(event),
+                                        );
+                                    }
+                                    Some(newest) if !Arc::ptr_eq(&newest, &current) => {
+                                        break Ok(Some(newest));
+                                    }
+                                    Some(_) if Instant::now() >= capture_deadline => {
+                                        break latest.current();
+                                    }
+                                    Some(_) => {
+                                        let poll_tick = Instant::now();
+                                        let output = recovery.collect(
+                                            encoder,
+                                            &s.launch.warnings,
+                                            Instant::now,
+                                        )?;
+                                        let idle = output.is_empty();
+                                        inline_sender.send_frames(
+                                            &ctx,
+                                            output,
+                                            peer,
+                                            Duration::ZERO,
+                                            latest,
+                                            poll_tick,
+                                        )?;
+                                        if idle {
+                                            // The event woke us but nothing
+                                            // was ready to collect: do not
+                                            // spin on it until the deadline;
+                                            // admission's own waits re-arm it.
+                                            break latest.wait_for_frame_or(
+                                                &timer,
+                                                &capture_wake,
+                                                capture_deadline,
+                                                Some(event),
+                                            );
+                                        }
+                                    }
+                                }
+                            }
+                            (output, _) => {
+                                break latest.wait_for_frame_or(
+                                    &timer,
+                                    &capture_wake,
+                                    capture_deadline,
+                                    output,
+                                );
+                            }
+                        }
+                    }
+                },
+            )?;
             let Some(mut raw_image) = image else {
                 release_capture_resources(
                     encoder,
@@ -495,7 +585,19 @@ impl SessionThread<'_> {
             // a later capture can take its place (`None` then).
             let extends_capture = latest.extends_capture(&raw_image);
             let checks_started = Instant::now();
-            require_hdr_source(&s, || raw_image.gpu.display_in_hdr(), true)?;
+            // WebRTC HDR: a transient SDR frame (mode switch, exclusive
+            // fullscreen) is held back inside the fallback grace instead of
+            // ending the stream; only sustained SDR ends it. The held frame
+            // is dropped, so the client keeps the last HDR picture meanwhile.
+            if m.webrtc_hdr_gate(
+                &s,
+                &mut hdr_fallback,
+                raw_image.gpu.display_in_hdr(),
+                enhancer.hdr_peak(&runtime_config).is_some(),
+                Instant::now(),
+            )? {
+                continue;
+            }
             let frame_checks = checks_started.elapsed();
             // Check whether a format-changing enhancement transition (RTX HDR)
             // is pending before pacing, repeat deferral and backpressure.

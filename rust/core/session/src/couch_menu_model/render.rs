@@ -109,6 +109,16 @@ pub fn render(menu: &Menu, snap: &Snapshot, layout: &Layout) -> Frame {
             }
         }
     }
+    // The relative-mouse cursor, tracked while the menu is open.
+    if let Some((hx, hy)) = menu.hover() {
+        let scale = layout.scale.max(1) as f32;
+        let px = hx * layout.target[0] as f32 / scale - rect.origin[0] as f32 / scale;
+        let py = hy * layout.target[1] as f32 / scale - rect.origin[1] as f32 / scale;
+        if px >= 0. && py >= 0. && px < width as f32 && py < height as f32 {
+            let s = (9. * grid.u).max(4.);
+            widgets::cursor(&mut canvas, [px, py], s);
+        }
+    }
     Frame {
         origin: rect.origin,
         size: rect.size,
@@ -161,7 +171,7 @@ fn text(canvas: &mut Canvas, font: &Font, [x, y]: [u32; 2], chars: &str, ink: Rg
     }
 }
 
-/// Renders the footer hint bar (`"Enter/A: select  Esc/B: back"`) with rounded
+/// Renders the footer hint bar (`"A: select  B: back  Chord: close"`) with rounded
 /// keycap pills around each chord/button label, falling back to plain text if
 /// unformatted.
 fn hint_bar(canvas: &mut Canvas, grid: &Grid, y: u32, raw: &str) {
@@ -245,15 +255,16 @@ fn row(canvas: &mut Canvas, grid: &Grid, y: u32, line: &Line, focus: bool, locke
     ];
     let radius = 6. * u;
     if focus && locked {
-        // A locked row cannot take the focus fill: a thin ruby outline and a
-        // marker at the card's left edge show the focus, the text stays muted.
-        let ring = (2. * u).max(1.);
+        // A locked row cannot take the focus fill: a ruby outline at least
+        // 4 px thick even at the small font (where `u` is 0.5) and a marker
+        // at the card's left edge show the focus, the text stays muted.
+        let ring = (2. * u).max(4.);
         canvas.rounded(card, radius, FOCUS);
         let [x, y, w, h] = card;
         let inner = [x + ring, y + ring, w - 2. * ring, h - 2. * ring];
         canvas.rounded(inner, radius - ring, CARD);
         let inset = 5. * u;
-        let marker = [x + ring + u, y + inset, 3. * u, h - 2. * inset];
+        let marker = [x + ring + u, y + inset, (3. * u).max(3.), h - 2. * inset];
         canvas.rounded(marker, 1.5 * u, FOCUS);
     } else {
         let fill = if tone == Tone::Focused { FOCUS } else { CARD };
@@ -330,17 +341,21 @@ fn row(canvas: &mut Canvas, grid: &Grid, y: u32, line: &Line, focus: bool, locke
             COLUMNS - n
         }
     };
-    let room = label_end.saturating_sub(1) as usize;
+    // A focused locked row shifts its label right; the room calculation
+    // must leave that shift's columns, or the label runs under the value.
+    let shift_px = if focus && locked {
+        (6. * u).round() as u32
+    } else {
+        0
+    };
+    let shift_cols = shift_px.div_ceil(font.width.max(1)) as usize;
+    let room = (label_end.saturating_sub(1) as usize).saturating_sub(shift_cols);
     let label = if label.chars().count() > room && line.value > 0 {
         fit(&label, room)
     } else {
         label
     };
-    let label_x = if focus && locked {
-        grid.x(0) + (6. * u).round() as u32
-    } else {
-        grid.x(0)
-    };
+    let label_x = grid.x(0) + shift_px;
     text(canvas, font, [label_x, text_y], &label, label_ink, false);
 }
 

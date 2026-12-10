@@ -529,6 +529,18 @@ export const settings: Setting[] = [
     visibleWhen: couchMenuOn,
   },
   {
+    key: 'couch_menu_text_scale',
+    label: 'Couch menu text size',
+    description: "Size of the couch menu's text: Automatic follows the stream size, and Small, Normal and Large force a fixed step (the menu still steps down when the stream cannot fit it).",
+    details: 'A change applies the next time the couch menu is drawn. A per-device override applies the same way; a per-app override applies from the next stream.',
+    category: 'input',
+    group: 'Couch menu',
+    control: { kind: 'select', options: [{ value: 'auto', label: 'Automatic' }, { value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }] },
+    default: 'auto',
+    inactiveHint: 'Enable Couch menu to use this setting.',
+    visibleWhen: couchMenuOn,
+  },
+  {
     key: 'steam_deck_controller',
     label: 'Steam Deck controller mode',
     description: 'Automatic passes a Steam Deck through natively when Steam is running so Steam Input works, and uses a virtual controller otherwise.',

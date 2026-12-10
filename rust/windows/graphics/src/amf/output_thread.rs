@@ -95,6 +95,14 @@ unsafe fn extract_and_release(
     // We validate size and native pointer before copying, and always Release before returning.
     unsafe {
         let buffer = data as *mut AMFBuffer;
+        // Checked acquisition: a driver without these slots fails the
+        // extraction instead of panicking the output thread (the data
+        // reference leaks on this broken-driver path).
+        if super::validate_data(data, "AMF encoder output").is_err()
+            || super::validate_buffer(buffer, "AMF encoder output").is_err()
+        {
+            return Err(AMF_RESULT_AMF_FAIL);
+        }
         let pts = ((*(*data).pVtbl).GetPts.unwrap())(data);
         let kind = if read_kind {
             read_buffer_kind(codec, buffer)

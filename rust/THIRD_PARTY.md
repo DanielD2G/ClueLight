@@ -126,6 +126,8 @@ The speaker PCM message `0x5602` and the 20-byte speaker binding (input packet `
 
 The desktop Settings screen predicts the display mode Windows' Fullscreen takes by SDL 3's `SDL_GetClosestFullscreenDisplayMode` (`src/video/SDL_video.c`, SDL 3.4.20, [libsdl-org/SDL](https://github.com/libsdl-org/SDL), zlib license, Copyright (C) 1997-2026 Sam Lantinga): `closest_fullscreen_mode` in `client/protocol/desktop-ui/src/ui/settings/choices.rs` follows its loop over the display's modes. The zlib notice is quoted with the port in that file and kept in `third-party/licenses/SDL-LICENSE.txt`.
 
+Nightjar Android's `DualSenseReport.java` (`client/app/src/main/java/com/limelight/binding/input/driver/DualSenseReport.java`, from SDL's `SDL_hidapi_ps5.c`) and `SwitchProReport.java` (`client/app/src/main/java/com/limelight/binding/input/driver/SwitchProReport.java`, from SDL's `SDL_hidapi_switch.c`) are likewise adapted from [SDL](https://github.com/libsdl-org/SDL) (zlib license, Copyright (C) 1997-2026 Sam Lantinga); their in-file notices keep the SDL terms, also kept in `third-party/licenses/SDL-LICENSE.txt`.
+
 ## Nightjar's connectivity test and stage names from moonlight-common-c
 
 Nightjar's client connectivity test (`client/protocol/client/src/connectivity.rs`) and its connection stage names and port flags (`client/app/src/main/java/com/limelight/nvstream/jni/PortFlags.java`) are ported from [moonlight-common-c](https://github.com/moonlight-stream/moonlight-common-c) (`LiTestClientConnectivity`, `LiGetStageName`, `LiGetPortFlagsFromStage`, `LiGetPortFlagsFromTerminationErrorCode`, `LiStringifyPortFlags`) and shown as in [Moonlight Android](https://github.com/moonlight-stream/moonlight-android), both GPL-3.0 by Cameron Gutman and contributors. The Android app no longer carries the C library; the licence is GPL-3.0, as Rubylight's own (`LICENSE`).
@@ -156,9 +158,17 @@ Rubylight 3.0's Neural Rendering installed [AMDNR](https://github.com/3zwr1/AMD-
 
 The PyroWave SDK patches `0002-payload-data-444-sizing` and `0003-decoder-reject-short-block` in `rust/codec-patches/pyrowave` are adapted from patches 0001 and 0008 of [Punktfunk](https://git.unom.io/unom/punktfunk) (MIT OR Apache-2.0), used here under the MIT License. They are compiled into the shipped `libpyrowave-shared-1.dll`.
 
+## Nightjar's Android PyroWave renderer from artemis-android-pyrowave
+
+Nightjar's Android PyroWave renderer is adapted from [joemossjr16/artemis-android-pyrowave](https://github.com/joemossjr16/artemis-android-pyrowave) at commit `387d3a5c` (GPL-3.0): `client/app/src/main/jni/pyrowave-renderer/pyrowave_device.cpp`, `pyrowave_hdr_timing.cpp`, `pyrowave_pipeline.cpp`, `pyrowave_present.cpp`, `pyrowave_probe.cpp`, `pyrowave_renderer.cpp` and `pyrowave_warp.cpp`, `pyrowave_renderer_internal.h` and `pyrowave_vulkan.h` in the same folder, and `PyroWaveDecoderRenderer.java` (`client/app/src/main/java/com/limelight/binding/video/PyroWaveDecoderRenderer.java`). The shipped notice is in `client/app/src/main/assets/pyrowave_notices.txt`.
+
+## Nightjar's Vulkan renderer from Moonlight-X
+
+Nightjar's Vulkan renderer for MediaCodec streams is adapted from [MoreOrLessSoftware/moonlight-android](https://github.com/MoreOrLessSoftware/moonlight-android) at commit `3e6665e7d192ac5e7f639f8f8172cda04701924e` (GPL-3.0): the renderer files in `client/app/src/main/jni/vulkan` (including `frame_pacer` and `present_scheduler`) and `VulkanRendererBridge.java` (`client/app/src/main/java/com/limelight/binding/video/VulkanRendererBridge.java`), as `client/app/src/main/jni/vulkan/SOURCE` records. The shipped notice is in `client/app/src/main/assets/pyrowave_notices.txt`.
+
 ## Rubylight virtual display driver
 
-`rust/drivers/rubylight-vdisplay` (the UMDF IddCx driver), `rust/drivers/rubylight-vdisplay-proto` (its host-driver protocol, used by the host), and the host's `idd-push` capture are based on punktfunk's `pf-vdisplay`, `wdk-iddcx`, `pf-umdf-util`, and `pf-driver-proto` by Enrico Bühler (unom), [punktfunk](https://git.unom.io/unom/punktfunk) (originally forked from 0.44.0 commit `c5ed113` on 2026-10-15) under MIT OR Apache-2.0 and kept under those licenses; the full texts are in `rust/drivers/rubylight-vdisplay/LICENSE-MIT` and `LICENSE-APACHE`. Rubylight keeps its own driver identity, control protocol, host-shared texture/fence ring, and opt-in hardware cursor separation. punktfunk's INF was itself adapted from [MolotovCherry/virtual-display-rs](https://github.com/MolotovCherry/virtual-display-rs) (MIT) and SudoVDA's control-device DACL. The driver workspace vendors [microsoft/windows-drivers-rs](https://github.com/microsoft/windows-drivers-rs) 0.5.1 (`wdk-build`, `wdk-sys`; Copyright (c) Microsoft Corporation, MIT OR Apache-2.0) with punktfunk's added IddCx bindings.
+`rust/drivers/rubylight-vdisplay` (the UMDF IddCx driver), `rust/drivers/rubylight-vdisplay-proto` (its host-driver protocol, used by the host), and the host's `idd-push` capture are based on punktfunk's `pf-vdisplay`, `wdk-iddcx`, `pf-umdf-util`, and `pf-driver-proto` by Enrico Bühler (unom), [punktfunk](https://git.unom.io/unom/punktfunk) (originally forked from 0.44.0 commit `c5ed113` on 2026-10-15) under MIT OR Apache-2.0 and kept under those licenses; the full texts are in `rust/drivers/rubylight-vdisplay/LICENSE-MIT` and `LICENSE-APACHE`. Rubylight keeps its own driver identity, control protocol, host-shared texture/fence ring, and opt-in hardware cursor separation. punktfunk's INF was itself adapted from [MolotovCherry/virtual-display-rs](https://github.com/MolotovCherry/virtual-display-rs) (MIT) and SudoVDA's control-device DACL. The driver workspace vendors [microsoft/windows-drivers-rs](https://github.com/microsoft/windows-drivers-rs) 0.5.1 (`wdk-build`, `wdk-sys`; Copyright (c) Microsoft Corporation, MIT OR Apache-2.0) with punktfunk's added IddCx bindings. Their license texts are kept per crate in `rust/drivers/rubylight-vdisplay/vendor/wdk-sys/LICENSE-MIT` and `LICENSE-APACHE` and in `rust/drivers/rubylight-vdisplay/vendor/wdk-build/LICENSE-MIT` and `LICENSE-APACHE`.
 
 MIT License
 
@@ -428,6 +438,10 @@ Citation: C. Armstrong, L. Thresh, D. Murphy and G. Kearney, "A Perceptual Evalu
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+## Bundled components
+
+These components ship with their license texts beside them: libadrenotools (BSD-2-Clause, Copyright (c) 2021 Billy Laws, https://github.com/bylaws/libadrenotools at `8fae8ce254dfc1344527e05301e43f37dea2df80`; text in `client/app/src/main/assets/pyrowave_notices.txt`), AMD FSR 1 (MIT, Copyright (c) 2021 Advanced Micro Devices, Inc.; text in `client/app/src/main/assets/NOTICE-FSR1.txt`), the Figtree font (SIL Open Font License 1.1, Copyright 2022 The Figtree Project Authors; text in `client/app/src/main/assets/Figtree-OFL.txt`), and dav1d (BSD-2-Clause), whose COPYING is copied into desktop packages as `licenses-dav1d/COPYING` by `client/protocol/desktop-media/ffmpeg-decode-only.sh` and `macos-deps.sh`.
 
 ## ViGEmClient
 

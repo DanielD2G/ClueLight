@@ -37,6 +37,9 @@ struct Server {
     state: Mutex<State>,
     /// The clients that asked for pad data: never touched by [`observe`].
     clients: Mutex<Clients>,
+    /// When each source last got Ports-info replies, so a spoofed source cannot
+    /// reflection-amplify a small Ports request into replies without bound.
+    ports_replies: Mutex<std::collections::HashMap<SocketAddr, Instant>>,
     wake: Condvar,
 }
 
@@ -107,6 +110,7 @@ pub fn start(port: Option<u16>, lan: bool, warnings: &Warnings) {
         started: Instant::now(),
         state: Mutex::new(State::default()),
         clients: Mutex::new(Clients::default()),
+        ports_replies: Mutex::new(std::collections::HashMap::new()),
         wake: Condvar::new(),
     });
     if SERVER.set(server.clone()).is_err() {
@@ -167,6 +171,27 @@ pub fn forget(session: &str) {
         state.dirty[usize::from(slot)] = true;
     }
     server.wake.notify_one();
+}
+
+/// How often one source may get a batch of Ports-info replies.
+const PORTS_REPLY_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Whether `from` may get Ports-info replies now; records the allowance when it may.
+fn ports_reply_allowed(
+    at: &mut std::collections::HashMap<SocketAddr, Instant>,
+    from: SocketAddr,
+    now: Instant,
+) -> bool {
+    // Forgotten sources leave the map, so it stays the size of the LAN's emulators.
+    at.retain(|_, seen| now.duration_since(*seen) < Duration::from_secs(60));
+    if at
+        .get(&from)
+        .is_some_and(|seen| now.duration_since(*seen) < PORTS_REPLY_INTERVAL)
+    {
+        return false;
+    }
+    at.insert(from, now);
+    true
 }
 
 impl Server {
@@ -232,6 +257,16 @@ impl Server {
         match request {
             Request::Version => self.reply(&dsu::version_reply(self.id), from),
             Request::Ports { count, slots } => {
+                // A ~28-byte request must not reflection-amplify to a batch of
+                // replies at an unbounded rate: one batch per source a second is
+                // far more than an emulator's query at connect.
+                if !ports_reply_allowed(
+                    &mut self.ports_replies.lock().unwrap(),
+                    from,
+                    Instant::now(),
+                ) {
+                    return true;
+                }
                 let replies: Vec<_> = {
                     let state = self.state.lock().unwrap();
                     slots[..usize::from(count)]
@@ -446,6 +481,7 @@ mod tests {
             started: Instant::now(),
             state: Mutex::default(),
             clients: Mutex::default(),
+            ports_replies: Mutex::default(),
             wake: std::sync::Condvar::new(),
         });
         let warnings = Warnings::default();
@@ -502,5 +538,27 @@ mod tests {
             }
         }
         !crc
+    }
+}
+
+#[cfg(test)]
+mod ports_reply_tests {
+    use super::{ports_reply_allowed, Instant, SocketAddr};
+    use std::collections::HashMap;
+    use std::time::Duration;
+
+    #[test]
+    fn one_source_gets_one_ports_batch_a_second() {
+        let mut at = HashMap::new();
+        let from: SocketAddr = "192.0.2.10:12345".parse().unwrap();
+        let other: SocketAddr = "192.0.2.11:12345".parse().unwrap();
+        let now = Instant::now();
+        assert!(ports_reply_allowed(&mut at, from, now));
+        assert!(!ports_reply_allowed(&mut at, from, now), "a second batch at once is refused");
+        assert!(ports_reply_allowed(&mut at, other, now), "another source is unaffected");
+        assert!(
+            ports_reply_allowed(&mut at, from, now + Duration::from_secs(2)),
+            "the same source may ask again later"
+        );
     }
 }

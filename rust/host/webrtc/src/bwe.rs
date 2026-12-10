@@ -429,6 +429,28 @@ impl WebRtcBwe {
     }
 }
 
+/// Aggregate egress when `streams` transports each carry the same encoded stream at
+/// `encode_kbps`: the owner plus every guest follower (or, for a PC-owned guest room, the
+/// followers alone). Audio and protocol overhead ride in the pacers' own rates; this is the
+/// video budget they share.
+pub fn aggregate_egress_kbps(encode_kbps: u32, streams: u32) -> u64 {
+    u64::from(encode_kbps) * u64::from(streams)
+}
+
+/// The per-stream bitrate when an aggregate uplink estimate caps the encode: the uplink split
+/// evenly over `streams`, never above the encode and never below the BWE floor (an encode
+/// already under the floor keeps its own rate). An unknown uplink (`0`) or no streams leaves
+/// the encode untouched, so the LAN owner path keeps its current semantics.
+pub fn egress_capped_kbps(encode_kbps: u32, uplink_kbps: u64, streams: u32) -> u32 {
+    if uplink_kbps == 0 || streams == 0 {
+        return encode_kbps;
+    }
+    let per_stream = uplink_kbps / u64::from(streams);
+    let capped = u64::from(encode_kbps).min(per_stream);
+    let floored = capped.max(u64::from(MIN_BITRATE_KBPS)).min(u64::from(encode_kbps));
+    floored.min(u64::from(u32::MAX)) as u32
+}
+
 fn floor_for(max_kbps: u32) -> u32 {
     (max_kbps / FLOOR_DIVISOR)
         .max(MIN_BITRATE_KBPS)
@@ -760,6 +782,23 @@ mod tests {
             .on_egress_stats(t_sustained + STATS_INTERVAL, 188, 6_000, Some(0.0))
             .expect("sustained severe NACKs cut smoothly");
         assert_eq!(cut, 36_000);
+    }
+
+    #[test]
+    fn aggregate_egress_is_the_encode_times_every_transport_and_caps_share_the_uplink() {
+        assert_eq!(aggregate_egress_kbps(20_000, 3), 60_000);
+        assert_eq!(aggregate_egress_kbps(20_000, 0), 0);
+        // Unknown uplink: the encode stands (the LAN owner path).
+        assert_eq!(egress_capped_kbps(20_000, 0, 4), 20_000);
+        assert_eq!(egress_capped_kbps(20_000, 80_000, 0), 20_000);
+        // 40 Mbps shared by an owner and three guests: 8 Mbps each.
+        assert_eq!(egress_capped_kbps(20_000, 40_000, 5), 8_000);
+        // A roomy uplink never raises the encode.
+        assert_eq!(egress_capped_kbps(20_000, 1_000_000, 2), 20_000);
+        // A starved uplink stops at the BWE floor, not at zero.
+        assert_eq!(egress_capped_kbps(20_000, 3_000, 5), MIN_BITRATE_KBPS);
+        // An encode already below the floor keeps its own rate.
+        assert_eq!(egress_capped_kbps(500, 3_000, 5), 500);
     }
 
     #[test]

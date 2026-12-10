@@ -5,6 +5,17 @@ use super::*;
 const ANOTHER_DEVICE_PAIRING_MSG: &str =
     "another device is pairing with this PC; finish or cancel that first";
 
+/// Whether a legacy `/pair` initiation may start from `peer`: from this PC or
+/// the local network only, judged as the console judges reach
+/// ([`crate::network::peer_reach`]). The legacy handshake derives its PIN key
+/// from the salt it sends in the clear, so a passive observer who captures a
+/// pairing started from the internet can recover the 4-digit PIN offline and
+/// finish it; a LAN-only start keeps that oracle off the internet. SPAKE2
+/// (`/access/v1/pake/*`) is untouched, and a stock LAN pairing is unaffected.
+pub(super) fn pairing_initiation_allowed(peer: std::net::SocketAddr) -> bool {
+    crate::network::peer_reach(peer) <= crate::network::Reach::Lan
+}
+
 pub(super) async fn pair(
     State(h): State<Shared>,
     Extension(connection): Extension<Connection>,
@@ -120,6 +131,9 @@ async fn do_pair_peer(
         bail!("pairing is disabled");
     }
     if args.get("phrase").is_some_and(|s| s == "getservercert") {
+        if !pairing_initiation_allowed(peer_addr) {
+            bail!("pairing is only available from the local network");
+        }
         let text = args
             .get("clientcert")
             .context("missing client certificate")?;
@@ -589,6 +603,33 @@ mod notice_tests {
             ip("fd00:1:2:3::2"),
             start + NOTICE_WINDOW
         ));
+    }
+
+    #[test]
+    fn legacy_pairing_initiation_is_local_network_only() {
+        use std::net::SocketAddr;
+        // This PC, a LAN address, carrier-grade NAT (Tailscale) and a unique-local
+        // IPv6 address may start a legacy pairing, as a stock LAN client does.
+        for allowed in [
+            "127.0.0.1:47984",
+            "192.168.4.20:5000",
+            "10.0.0.2:9",
+            "100.64.1.2:9",
+            "[::1]:9",
+            "[fd00:1:2:3::1]:9",
+        ] {
+            assert!(
+                pairing_initiation_allowed(allowed.parse::<SocketAddr>().unwrap()),
+                "{allowed}"
+            );
+        }
+        // An internet peer may not: it would get the offline PIN oracle.
+        for refused in ["8.8.8.8:5000", "203.0.113.9:47984"] {
+            assert!(
+                !pairing_initiation_allowed(refused.parse::<SocketAddr>().unwrap()),
+                "{refused}"
+            );
+        }
     }
 
     #[test]

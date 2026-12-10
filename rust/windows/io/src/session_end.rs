@@ -178,7 +178,7 @@ impl SessionEndWatch {
                     let _ = DestroyWindow(hwnd);
                 }
             })?;
-        match started.recv() {
+        match started.recv_timeout(std::time::Duration::from_secs(10)) {
             Ok(Ok(thread)) => Ok(Self {
                 thread,
                 worker: Some(worker),
@@ -187,7 +187,13 @@ impl SessionEndWatch {
                 let _ = worker.join();
                 Err(error)
             }
-            Err(_) => {
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                // The window thread never reported in: joining could hang
+                // with it, so it is left detached; its report send fails
+                // once the window exists.
+                bail!("the session-end window thread did not start within 10 s")
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 let _ = worker.join();
                 bail!("the session-end window thread stopped")
             }

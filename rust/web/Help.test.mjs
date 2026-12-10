@@ -49,8 +49,8 @@ test('Troubleshoot holds the recovery Help had, in the order of the page map, un
   assert.match(advanced, /path: '\/troubleshoot',\s*label: 'Troubleshoot'/);
   assert.match(nav.slice(0, nav.indexOf('export const advanced')), /path: '\/help', label: 'Help'/);
   const app = await source('App.svelte');
-  assert.match(app, /route\.path === '\/help'\) return Help;/);
-  assert.match(app, /route\.path === '\/troubleshoot'\) return Troubleshoot;/);
+  assert.match(app, /route\.path === '\/help'\) return 'Help';/);
+  assert.match(app, /route\.path === '\/troubleshoot'\) return 'Troubleshoot';/);
 });
 
 test('Help draws this PC’s name and address with a copy button, and pairing one click away', async () => {

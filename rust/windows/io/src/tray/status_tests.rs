@@ -189,8 +189,8 @@ fn the_menu_leads_with_the_status_and_keeps_every_entry() {
             (Action::Open, true),
             (Action::PairDevice, true),
             (Action::EnterPin, true),
-            (Action::StopSessions, true),
             (Action::QuitApp, true),
+            (Action::StopSessions, true),
             (Action::CheckUpdates, true),
             (Action::BackupSettings, true),
             (Action::RestoreSettings, true),
@@ -198,6 +198,18 @@ fn the_menu_leads_with_the_status_and_keeps_every_entry() {
             (Action::Quit, true),
         ]
     );
+    // A separator keeps Quit app away from Stop streams.
+    let quit_at = items
+        .iter()
+        .position(|item| {
+            matches!(item, Item::Entry { action: Action::QuitApp, .. })
+        })
+        .unwrap();
+    assert_eq!(items[quit_at + 1], Item::Separator);
+    assert!(matches!(
+        &items[quit_at + 2],
+        Item::Entry { action: Action::StopSessions, .. }
+    ));
     assert!(items.iter().any(|item| matches!(
         item,
         Item::Entry { action: Action::QuitApp, label, .. } if label == "Quit Portal 2"
@@ -212,6 +224,10 @@ fn the_menu_leads_with_the_status_and_keeps_every_entry() {
 
     let idle = menu(Status::Idle, None, false);
     assert!(actions(&idle).contains(&(Action::QuitApp, false)));
+    assert!(
+        actions(&idle).contains(&(Action::StopSessions, false)),
+        "nothing to stop while idle"
+    );
     let limited = menu(Status::Idle, None, true);
     assert_eq!(
         actions(&limited),

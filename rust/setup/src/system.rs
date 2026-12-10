@@ -558,7 +558,17 @@ pub fn relaunch_elevated() -> Result<i32> {
             return Err(error.into());
         }
         let process = info.hProcess;
-        WaitForSingleObject(process, INFINITE);
+        // Finite, generously: an elevated install may run the driver
+        // scripts and a previous host's uninstaller for a long while, but
+        // the non-elevated parent must not wait forever on a wedged child.
+        // WAIT_OBJECT_0 (0) and WAIT_ABANDONED (128) mean it finished.
+        let waited = WaitForSingleObject(process, 2 * 60 * 60 * 1000);
+        if waited.0 != 0 && waited.0 != 128 {
+            let _ = CloseHandle(process);
+            bail!(
+                "the elevated setup did not finish within 2 hours; it may still be running — check for a Rubylight setup window before running setup again"
+            );
+        }
         let mut code = 0u32;
         GetExitCodeProcess(process, &mut code)?;
         let _ = CloseHandle(process);
@@ -566,6 +576,126 @@ pub fn relaunch_elevated() -> Result<i32> {
     }
 }
 
+/// Whether `error` means another setup holds the setup-wide lock:
+/// `ERROR_SHARING_VIOLATION` (32) from the share-mode-0 lock file, or
+/// `ERROR_LOCK_VIOLATION` (33).
+pub fn setup_lock_contended(error: &std::io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(32 | 33))
+}
+/// Take the one setup at a time for a whole run (install, update, move,
+/// uninstall, repairs): a share-mode-0 file in `%ProgramData%` itself,
+/// released by the OS when its holder exits, as the driver and update
+/// locks are. There, not in the settings folder: `prepare_profile` may
+/// move that folder aside as untrusted, and the lock must not move with
+/// it. Held by `main` from dispatch to exit, so two setups never stage,
+/// switch or remove under each other; the service's unattended driver
+/// repair instead skips quietly when this is taken.
+pub fn try_setup_lock() -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    let folder = program_data();
+    std::fs::create_dir_all(&folder)?;
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .share_mode(0)
+        .open(folder.join("RubylightSetup.lock"))
+}
+/// The `ButterpolloSetup-<guid>` task names in `schtasks /Query /FO CSV`
+/// output (the first quoted field of each row, a root task path).
+pub(crate) fn setup_task_names(output: &str) -> Vec<String> {
+    output
+        .lines()
+        .filter_map(|line| {
+            let name = line.split(',').next()?.trim().trim_matches('"');
+            let name = name.strip_prefix('\\').unwrap_or(name);
+            name.starts_with("ButterpolloSetup-").then(|| name.to_owned())
+        })
+        .collect()
+}
+/// Whether a task folder (or, for an ephemeral root, the run folder inside
+/// it) holds a completed run log.
+fn task_folder_completed(dir: &Path) -> bool {
+    if task_log_completed(dir) {
+        return true;
+    }
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .flatten()
+            .any(|entry| task_log_completed(&entry.path()))
+    })
+}
+/// Sweep scheduled tasks and ephemeral folders an interrupted setup left
+/// behind: `ButterpolloSetup-<guid>` tasks are deleted and their folders
+/// removed, except a task whose run has not finished (its folder log has
+/// no completion marker — a driver script may still be reading it in the
+/// background). Called once at setup start, while this run holds the
+/// setup-wide lock, so no live setup owns a task it could delete. Best
+/// effort throughout: a listing failure never stops setup.
+pub fn sweep_stale_setup_tasks() {
+    let mut roots = vec![program_data()];
+    if let Some(current) = crate::detect::scan().current().map(Path::to_path_buf) {
+        roots.push(crate::install::staging_root(&current).join("tasks"));
+    }
+    let find_folder = |name: &str| -> Option<PathBuf> {
+        for root in &roots {
+            let direct = root.join(name);
+            if direct.is_dir() {
+                return Some(direct);
+            }
+            // An ephemeral root wraps the run folder: <root>\<id>\<id>.
+            if let Ok(entries) = std::fs::read_dir(root) {
+                for entry in entries.flatten() {
+                    let nested = entry.path().join(name);
+                    if nested.is_dir() {
+                        return Some(entry.path());
+                    }
+                }
+            }
+        }
+        None
+    };
+    let schtasks = system32("schtasks.exe");
+    match run(
+        &schtasks,
+        &["/Query", "/FO", "CSV", "/NH"],
+        Duration::from_secs(60),
+    ) {
+        Ok((_, output)) => {
+            for name in setup_task_names(&output) {
+                if let Some(folder) = find_folder(&name)
+                    && !task_folder_completed(&folder)
+                {
+                    line(format!(
+                        "keeping the ButterpolloSetup task {name}: its run in {} has not finished",
+                        folder.display()
+                    ));
+                    continue;
+                }
+                let _ = run(&schtasks, &["/Delete", "/TN", &name, "/F"], Duration::from_secs(30));
+                if let Some(folder) = find_folder(&name) {
+                    let _ = std::fs::remove_dir_all(&folder);
+                }
+            }
+        }
+        Err(error) => line(format!(
+            "note: the leftover setup tasks could not be listed: {error:#}"
+        )),
+    }
+    // Ephemeral roots whose task is already gone from the scheduler but
+    // whose finished run left the folder behind.
+    if let Ok(entries) = std::fs::read_dir(program_data()) {
+        for entry in entries.flatten() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with("ButterpolloSetup-")
+                && task_folder_completed(&entry.path())
+            {
+                let path = entry.path();
+                let _ = std::fs::remove_dir_all(&path);
+            }
+        }
+    }
+}
 /// End every process with this executable name (all sessions).
 pub fn kill(names: &[&str]) {
     let taskkill = system32("taskkill.exe");

@@ -303,7 +303,10 @@
                 {#if client.webrtc}<Badge>WebRTC</Badge>{/if}
               </div>
               <div class="meta muted">
-                <span title={grantedLabels(client.perm) || 'No permissions'}>Access: {accessLabel(client.perm)}</span>
+                <span>Access: {accessLabel(client.perm)}</span>
+                {#if grantedLabels(client.perm)}
+                  <details class="access-details"><summary>All permissions</summary><span>{grantedLabels(client.perm)}</span></details>
+                {/if}
               </div>
               {#if accessOf(client.perm) === 'view'}<p class="network-memory muted">Can watch streams, but cannot start games or use controls.</p>{/if}
               {#if client.network_loss_routes?.length}
@@ -468,6 +471,11 @@
     gap: var(--space-1-5);
     flex-wrap: wrap;
     font-size: var(--text-sm);
+    align-items: baseline;
+  }
+  .access-details summary {
+    cursor: pointer;
+    color: var(--ink-2);
   }
   .actions {
     display: flex;

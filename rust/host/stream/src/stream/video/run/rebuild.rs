@@ -302,6 +302,17 @@ fn apply_runtime_compute_fallback(
     }
 }
 
+/// Pause before retrying a failed encoder recreation in one recovery
+/// episode: 100 ms initially, doubling each second of the episode and
+/// capped at 1 s, so a 20 s [`ENCODER_RECOVERY`] window asks for the
+/// encoder tens of times, not hundreds. Keyed to the episode start
+/// [`EncoderRecovery::record_failure`] returns, so the next episode (after
+/// a produced frame cleared `failing`) starts again at 100 ms.
+fn encoder_retry_delay(elapsed: Duration) -> Duration {
+    let doublings = elapsed.as_secs().min(4) as u32;
+    Duration::from_millis((100u64 << doublings).min(1_000))
+}
+
 /// Rebuilds the encoder with compute-demotion and VPE-fallback tuning, refreshing `image`
 /// after creation.
 #[allow(clippy::too_many_arguments)]
@@ -446,7 +457,7 @@ pub(super) fn rebuild_encoder_now(
                 "encoder_recovery",
                 format!("Encoder recreation failed ({error:#}); retrying the same backend while the picture freezes. Check the driver and lower game GPU load; the session will fail if frames do not resume."),
             );
-            timer.until(Instant::now() + Duration::from_millis(100));
+            timer.until(Instant::now() + encoder_retry_delay(since.elapsed()));
             return Ok(RebuildOutcome::Continue);
         }
     }
@@ -461,6 +472,16 @@ pub(super) fn rebuild_encoder_now(
     let (current, enhancement) =
         enhancer.apply(s, runtime_config, runtime_revision, raw_image.clone());
     if enhancement.requires_rebuild || !encoder.as_ref().unwrap().accepts_gpu_device(&current) {
+        // Bound this like a failed creation above: without a failure
+        // record, a backed-off pause and the recovery deadline, an
+        // enhancer that always asks for a rebuild (or an encoder that
+        // never accepts this device) recreated the encoder every source
+        // frame for the rest of the session.
+        let since = recovery.record_failure(Instant::now());
+        if since.elapsed() >= ENCODER_RECOVERY {
+            return Err(EncoderFailure("the encoder kept requiring a rebuild").into());
+        }
+        timer.until(Instant::now() + encoder_retry_delay(since.elapsed()));
         return Ok(RebuildOutcome::Continue);
     }
     if arrival_pacing && extends_capture == Some(false) {
@@ -626,6 +647,38 @@ pub(super) fn apply_frame_cap(
 mod runtime_config_tests {
     use super::*;
     use butterpollo_media_policy::link_rate::State as LinkRateState;
+
+    #[test]
+    fn encoder_retry_delay_doubles_from_100ms_and_caps_at_1s() {
+        assert_eq!(
+            encoder_retry_delay(Duration::ZERO),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            encoder_retry_delay(Duration::from_millis(999)),
+            Duration::from_millis(100)
+        );
+        assert_eq!(
+            encoder_retry_delay(Duration::from_secs(1)),
+            Duration::from_millis(200)
+        );
+        assert_eq!(
+            encoder_retry_delay(Duration::from_secs(2)),
+            Duration::from_millis(400)
+        );
+        assert_eq!(
+            encoder_retry_delay(Duration::from_secs(3)),
+            Duration::from_millis(800)
+        );
+        assert_eq!(
+            encoder_retry_delay(Duration::from_secs(4)),
+            Duration::from_millis(1_000)
+        );
+        assert_eq!(
+            encoder_retry_delay(ENCODER_RECOVERY),
+            Duration::from_millis(1_000)
+        );
+    }
 
     #[test]
     fn roam_restart_applies_per_device_effective_config_overrides() {

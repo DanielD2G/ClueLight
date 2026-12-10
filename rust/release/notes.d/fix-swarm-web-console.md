@@ -1,0 +1,5 @@
+# Web console fixes
+- **Destructive actions ask first.** Quitting a stream, discarding app or device edits, resetting a display arrangement, revoking a guest link people are watching, and creating a full-control API token now confirm before they act.
+- **Problems stay visible.** Error toasts no longer vanish on a timer, invalid app and device drafts name their problems in the footer with a Review action that opens the panels holding them, and a refresh that fails says so where it happens instead of leaving stale figures unexplained.
+- **Quieter pages, clearer signals.** The console shows per-page tab titles, a loading message instead of a blank screen, a JavaScript notice on every entry page, a favicon on the play page, a focus ring and keyboard hint on the streamed picture, and API-token permissions written as grouped plain-language actions with risk tiers.
+- **Lighter first load.** Console pages now load as separate chunks on the navigation that needs them, and generated game covers share one theme watch instead of one per tile.

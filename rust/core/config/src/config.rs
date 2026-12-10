@@ -127,7 +127,20 @@ impl Config {
                 tracing::warn!(line = number, key, "invalid configuration key; skipped");
                 continue;
             }
-            if value.is_empty() || removed(key) {
+            if value.is_empty() {
+                continue;
+            }
+            // A removed setting that still carries a value is reported like a
+            // retired value (and scrubbed when the host writes the file back),
+            // so a hand-edited or imported profile does not lose it silently.
+            if removed(key) {
+                tracing::warn!(key, value, "removed configuration key ignored");
+                retired.push(Retired {
+                    key: key.to_owned(),
+                    value,
+                    current: "",
+                    reason: "the setting was removed in an earlier release and is no longer read",
+                });
                 continue;
             }
             if values.contains_key(key) {
@@ -271,10 +284,13 @@ impl Config {
             .unwrap_or(default)
     }
     pub fn boolean(&self, key: &str, default: bool) -> bool {
-        self.values
-            .get(key)
-            .and_then(|s| parse_boolean(s))
-            .unwrap_or(default)
+        let Some(value) = self.values.get(key).filter(|v| !v.trim().is_empty()) else {
+            return default;
+        };
+        parse_boolean(value).unwrap_or_else(|| {
+            invalid(key, value);
+            default
+        })
     }
     /// Whether a disconnected device's display is kept while its app runs
     /// (`dd_disconnect_behavior=keep_while_paused`) instead of restored after
@@ -292,9 +308,14 @@ impl Config {
         }
     }
     /// How long a disconnected stream's display or idle audio route stays
-    /// retained before reverting (`dd_config_revert_delay`, default 3 s).
+    /// retained before reverting (`dd_config_revert_delay`, default 3 s,
+    /// at most 30 days).
     pub fn dd_config_revert_delay(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(self.integer("dd_config_revert_delay", 3000).max(0) as u64)
+        const MAX_DELAY_MS: i64 = 30 * 24 * 60 * 60 * 1000;
+        std::time::Duration::from_millis(
+            self.integer("dd_config_revert_delay", 3000)
+                .clamp(0, MAX_DELAY_MS) as u64,
+        )
     }
     /// How long a disconnected stream may keep its display. Exclusive layouts
     /// must release even when an older profile disables restoration: otherwise
