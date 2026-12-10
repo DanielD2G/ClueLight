@@ -1716,7 +1716,7 @@ $python = $env:FAKE_PYTHON
 $tools = $env:FAKE_TOOLS
 . $env:CHECK_STREAMS
 Initialize-CheckLocks $Locks -GpuLockHeld:$GpuLockHeld
-$CheckLockPause = 0; $CheckLockBackoff = 0.2; $CheckLockPoll = 0.1
+$CheckLockPause = 0; $CheckLockBackoff = if ($env:FAKE_LOCK_BACKOFF) { [double] $env:FAKE_LOCK_BACKOFF } else { 0.2 }; $CheckLockPoll = 0.1
 if ($env:FAKE_GPU_DEADLINE) { $CheckGpuDeadline = [double] $env:FAKE_GPU_DEADLINE; $CheckGpuWarning = 0.3 }
 if ($env:FAKE_BUILD_DEADLINE) { $CheckBuildDeadline = [double] $env:FAKE_BUILD_DEADLINE }
 Invoke-StreamCase 'hevc' @('--work', $Run) $Run
@@ -1828,27 +1828,39 @@ class CheckStreams(unittest.TestCase):
     def test_a_busy_build_lock_gives_the_gpu_back_and_tries_again(self):
         import threading, time
         (self.locks / 'BUILD-LOCK').write_text('pacing2 narrow 2026-10-29T02:00:00 pid=4242')
-        gpu_while_waiting = []
+        gpu = self.locks / 'GPU-LOCK'
+        give_backs = []
         def builder():
-            # From the check's first try on, as PowerShell takes a while to start.
+            # Release BUILD-LOCK only after the check has given GPU-LOCK back three
+            # times (held->free transitions), not after a fixed wall-clock window.
+            # The old form sampled every 0.1 s for 2 s and required a majority free:
+            # under heavy CPU load PowerShell's per-try work (process and file
+            # queries between GPU-LOCK create and delete) stretches while the
+            # backoff sleep does not, so the held duty cycle flips with load --
+            # gate round 14 saw 15 of 20 samples held (5 free, threshold 10).
+            # Transitions cannot be invented by load, a missed poll only waits for
+            # a later retry, and every counted give-back happens while this thread
+            # still holds BUILD-LOCK, so it cannot be the check's final release.
+            # The 0.5 s test backoff (production: 20 s, check_streams.ps1) keeps
+            # each free window far above the 10 ms poll interval.
+            seen_held = False
             deadline = time.monotonic() + 60
-            while not (self.locks / 'GPU-LOCK').exists() and time.monotonic() < deadline:
+            while len(give_backs) < 3 and time.monotonic() < deadline:
+                if gpu.exists():
+                    seen_held = True
+                elif seen_held:
+                    give_backs.append(True)
+                    seen_held = False
                 time.sleep(.01)
-            for _ in range(20):
-                time.sleep(.1)
-                gpu_while_waiting.append((self.locks / 'GPU-LOCK').exists())
-            (self.locks / 'BUILD-LOCK').unlink()
+            (self.locks / 'BUILD-LOCK').unlink(missing_ok=True)
         thread = threading.Thread(target=builder)
         thread.start()
-        run, held, _ = self.stream('0')
+        run, held, _ = self.stream('0', FAKE_LOCK_BACKOFF='0.5')
         thread.join()
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertIn('waiting for the build lock', run.stdout)
         self.assertTrue(held[0]['GPU-LOCK'] and held[0]['BUILD-LOCK'].startswith('check '), held)
-        # Held only for the instant of each try while the build runs. A check that kept the
-        # GPU lock while it waited would show none free; a slow runner's first try held it
-        # for half a second (5 of the 20 samples).
-        self.assertGreater(gpu_while_waiting.count(False), 10, gpu_while_waiting)
+        self.assertGreaterEqual(len(give_backs), 3, f'GPU give-backs while BUILD-LOCK was busy: {len(give_backs)}')
         self.assertReleased()
 
     def test_a_lock_taken_over_by_another_session_is_left_alone_and_reported(self):
