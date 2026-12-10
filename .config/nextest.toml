@@ -6,6 +6,12 @@ slow-timeout = { period = "15s", terminate-after = 4 }
 filter = 'test(=stream::frame_warp::tests::the_mesh_turns_a_picture_through_a_lens_as_the_shaders_do) | test(=ui::tests::layout_and_dialog_tests::every_option_is_reachable_with_the_keyboard)'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
+# Stack-overflow crash-dump test: spawns a child that overflows and writes a minidump;
+# can exceed the default 60s when the gate stages run in parallel on a loaded machine.
+[[profile.default.overrides]]
+filter = 'test(=crash_dump::tests::a_stack_overflow_gets_its_dump_too)'
+slow-timeout = { period = "30s", terminate-after = 4 }
+
 # Fast local inner-loop profile (`tools/dev.ps1 check -Local`): skips the slowest (>25s)
 # full-window layout sweeps and heavy CPU simulation tests while keeping full coverage
 # in [profile.default] and [profile.ci].
