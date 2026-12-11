@@ -182,6 +182,17 @@ fn static_capture_sleeps_longer_only_without_a_pending_gpu_handoff() {
         notification_wait_interval(Duration::from_secs(1), true, poll),
         poll
     );
+    // A signal-less polling backend rechecks an idle source every millisecond.
+    assert_eq!(polling_wait_interval(Duration::ZERO, poll), poll);
+    assert_eq!(polling_wait_interval(Duration::from_millis(99), poll), poll);
+    assert_eq!(
+        polling_wait_interval(Duration::from_millis(100), poll),
+        Duration::from_millis(1)
+    );
+    assert_eq!(
+        polling_wait_interval(Duration::from_secs(1), Duration::from_millis(5)),
+        Duration::from_millis(1)
+    );
     assert_eq!(
         event_driven_wait_interval(false, poll),
         Duration::from_millis(10)

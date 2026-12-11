@@ -12,6 +12,16 @@ pub fn notification_wait_interval(idle: Duration, pending: bool, poll: Duration)
     }
 }
 
+/// Wait interval for capture backends that poll nonblocking and have no frame
+/// signal (Desktop Duplication, AMD Direct): the recent-frame poll while frames
+/// flow, then at most 1 ms once the source has been idle, so a new picture is
+/// picked up on the next millisecond instead of being held back up to 10 ms by
+/// [`notification_wait_interval`]. The 1 ms recheck still avoids the 2000 Hz
+/// wakeups of an uncapped poll on a static desktop.
+pub fn polling_wait_interval(idle: Duration, poll: Duration) -> Duration {
+    notification_wait_interval(idle, false, poll).min(Duration::from_millis(1))
+}
+
 /// Wait interval for capture backends whose kernel event is signaled synchronously
 /// on every published frame or cursor update (e.g. `idd-push`), where the event is
 /// reset before reading. Sleeps up to 10 ms when nothing is pending so the capture

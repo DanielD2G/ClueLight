@@ -1062,17 +1062,17 @@ impl Media {
                             // Backends with a frame signal back off on their
                             // own (`wait_interval`); the rest (Desktop
                             // Duplication, AMD Direct) poll nonblocking by
-                            // design, so mirror the same idle backoff here:
-                            // the 500 µs poll while a frame is recent, then
-                            // a 10 ms wait once the source has been idle
-                            // 100 ms, instead of waking 2000 times a second
-                            // on a static desktop forever.
+                            // design, so mirror the same idle backoff here,
+                            // capped at 1 ms: the 500 µs poll while a frame is
+                            // recent, then a 1 ms recheck once the source has
+                            // been idle 100 ms, instead of waking 2000 times a
+                            // second on a static desktop forever or holding a
+                            // new frame back up to 10 ms.
                             let interval = if capture.frame_signal().is_some() {
                                 capture.wait_interval(last_frame.elapsed(), poll_interval)
                             } else {
-                                butterpollo_media_policy::capture_policy::notification_wait_interval(
+                                butterpollo_media_policy::capture_policy::polling_wait_interval(
                                     last_frame.elapsed(),
-                                    false,
                                     poll_interval,
                                 )
                             };
