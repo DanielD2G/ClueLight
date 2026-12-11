@@ -18,7 +18,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use sha2::Digest;
 use std::{
-    net::{IpAddr, Ipv4Addr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     sync::{LazyLock, Mutex},
     time::Duration,
 };
@@ -290,6 +290,12 @@ fn is_virtual_or_vpn_interface(name: &str) -> bool {
         "hamachi",
         "radmin",
         "loopback",
+        "tap",
+        "tun",
+        "wintun",
+        "warp",
+        "teredo",
+        "isatap",
     ]
     .iter()
     .any(|needle| lower.contains(needle))
@@ -437,21 +443,54 @@ fn secret(h: &Shared, certificate: &str) -> Result<[u8; 32]> {
     Ok(secret)
 }
 
-/// This PC's global IPv6 addresses, when the host listens on IPv6.
+/// Whether an IPv6 address on an interface named `name` is worth publishing in an invite:
+/// a global address (`2000::/3`) that is not a Teredo (`2001:0000::/32`), 6to4
+/// (`2002::/16`) or documentation (`2001:db8::/32`) one, and not carried by a
+/// tunnel/virtual interface. Rotating privacy addresses pass this just as stable ones do:
+/// `if_addrs` exposes no preferred/temporary lifetime flag to prefer stable addresses by,
+/// so enumeration order is kept (see [`ipv6_addresses`]).
+fn publishable_ipv6(name: &str, ip: Ipv6Addr) -> bool {
+    let segments = ip.segments();
+    if segments[0] & 0xe000 != 0x2000 {
+        return false;
+    }
+    if segments[0] == 0x2002 || (segments[0] == 0x2001 && (segments[1] == 0 || segments[1] == 0xdb8))
+    {
+        return false;
+    }
+    !is_virtual_or_vpn_interface(name)
+}
+
+/// The publishable IPv6 addresses of `candidates`, each once, at most four, in order.
+fn prioritize_ipv6(candidates: impl IntoIterator<Item = (String, Ipv6Addr)>) -> Vec<String> {
+    let mut out: Vec<Ipv6Addr> = Vec::new();
+    for (name, ip) in candidates {
+        if publishable_ipv6(&name, ip) && !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    out.truncate(4);
+    out.into_iter().map(|ip| ip.to_string()).collect()
+}
+
+/// This PC's global IPv6 addresses, when the host listens on IPv6. Stable-over-temporary
+/// ordering is not possible here: the address listing used exposes no lifetime or
+/// temporary flag, so published candidates keep enumeration order, capped at four, with
+/// tunnel, Teredo and 6to4 addresses excluded by [`publishable_ipv6`].
 fn ipv6_addresses(config: &Config) -> Vec<String> {
-    if config.get("address_family", "ipv4") != "both" {
+    if !matches!(config.get("address_family", "ipv4").as_str(), "both" | "ipv6") {
         return Vec::new();
     }
-    if_addrs::get_if_addrs()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|interface| interface.oper_status == if_addrs::IfOperStatus::Up)
-        .filter_map(|interface| match interface.ip() {
-            IpAddr::V6(ip) if ip.segments()[0] & 0xe000 == 0x2000 => Some(ip.to_string()),
-            _ => None,
-        })
-        .take(4)
-        .collect()
+    prioritize_ipv6(
+        if_addrs::get_if_addrs()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|interface| interface.oper_status == if_addrs::IfOperStatus::Up)
+            .filter_map(|interface| match interface.ip() {
+                IpAddr::V6(ip) => Some((interface.name, ip)),
+                IpAddr::V4(_) => None,
+            }),
+    )
 }
 
 /// `GET /internet-play/v1` for a paired device (`certificate`, over HTTPS): the secret, the
@@ -587,6 +626,12 @@ pub(crate) fn ensure(h: &Shared) {
     };
     let node_bind = match bind {
         IpAddr::V4(ip) if !ip.is_unspecified() => SocketAddr::new(bind, 0),
+        IpAddr::V6(ip) if !ip.is_unspecified() => SocketAddr::new(bind, 0),
+        // Listening everywhere: one dual-stack socket when the host listens on IPv6 too
+        // (`address_family = both` or `ipv6`), else the IPv4 socket it always had.
+        _ if matches!(config.get("address_family", "ipv4").as_str(), "both" | "ipv6") => {
+            traverse::node::any_dual_stack()
+        }
         _ => traverse::node::any_ipv4(),
     };
     let mut running = SERVICE.lock().unwrap();
@@ -598,6 +643,10 @@ pub(crate) fn ensure(h: &Shared) {
         service: service_address,
         per_device_source,
         bind: node_bind,
+        local_ipv6: ipv6_addresses(&config)
+            .iter()
+            .filter_map(|address| address.parse().ok())
+            .collect(),
         stun_servers: traverse::server_list(
             config.get("internet_play_stun_servers", ""),
             traverse::STUN_SERVERS,
@@ -705,5 +754,48 @@ mod lan_priority_tests {
                 Ipv4Addr::new(10, 0, 75, 1),
             ]
         );
+    }
+
+    #[test]
+    fn invite_ipv6_skips_teredo_6to4_tunnels_and_documentation_addresses() {
+        let chosen = prioritize_ipv6([
+            (
+                "Teredo Tunneling Pseudo-Interface".into(),
+                "2001:0:4136:e378:8000:63bf:3fff:fdd2".parse().unwrap(),
+            ),
+            (
+                "6to4 Adapter".into(),
+                "2002:cb00:7105::1".parse().unwrap(),
+            ),
+            (
+                "Wintun Tunnel".into(),
+                "2606:4700:4700::1111".parse().unwrap(),
+            ),
+            ("Ethernet".into(), "2001:db8::1".parse().unwrap()),
+            (
+                "Ethernet".into(),
+                "2606:4700:4700::2222".parse().unwrap(),
+            ),
+            ("Wi-Fi".into(), "2606:4700:4700::3333".parse().unwrap()),
+            (
+                "Ethernet".into(),
+                "2606:4700:4700::2222".parse().unwrap(),
+            ),
+        ]);
+        assert_eq!(
+            chosen,
+            vec!["2606:4700:4700::2222", "2606:4700:4700::3333"]
+        );
+        // The tunnel names the IPv4 ranking used to miss are virtual/VPN now.
+        for name in [
+            "TAP-Windows Adapter V9",
+            "Wintun Userspace Tunnel",
+            "CloudflareWARP Interface",
+            "OpenVPN Data Channel Offload",
+        ] {
+            assert!(is_virtual_or_vpn_interface(name), "{name}");
+        }
+        assert!(!is_virtual_or_vpn_interface("Ethernet"));
+        assert!(!is_virtual_or_vpn_interface("Wi-Fi"));
     }
 }

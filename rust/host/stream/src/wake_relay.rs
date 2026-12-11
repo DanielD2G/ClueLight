@@ -287,7 +287,8 @@ fn assign(
         .power()
         .adapters()
         .context("reading the network adapters")?;
-    let own = relay::lan_address(peer.ip(), &adapters).ok_or(Refused::Relay(Refusal::NotOnLan))?;
+    let own = relay::lan_assignment_address(peer.ip(), &adapters)
+        .ok_or(Refused::Relay(Refusal::NotOnLan))?;
     if !create && !relays.relays.iter().any(|relay| relay.id == id) {
         return Err(Refused::Relay(Refusal::UnknownRelay));
     }
