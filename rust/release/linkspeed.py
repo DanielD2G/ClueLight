@@ -191,6 +191,8 @@ class Host:
 
     def admin(self):
         s = requests.Session(); s.verify = False; s.trust_env = False
+        anon = s.get(self.web + '/api/csrf-token', timeout=10); anon.raise_for_status()
+        s.headers['X-CSRF-Token'] = anon.json()['csrf_token']
         r = s.post(self.web + '/api/auth/login', json={'username': 'test', 'password': 'rust-smoke-only'}, timeout=10)
         r.raise_for_status(); s.headers['X-CSRF-Token'] = r.json()['csrf_token']
         return s

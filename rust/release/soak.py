@@ -205,6 +205,8 @@ def main():
                 if process.poll() is not None or time.monotonic() >= deadline:
                     raise RuntimeError('isolated host did not become ready within 90 seconds')
                 time.sleep(.2)
+            anon = admin.get(web + '/api/csrf-token', timeout=10); anon.raise_for_status()
+            admin.headers['X-CSRF-Token'] = anon.json()['csrf_token']
             login = admin.post(web + '/api/auth/login', json={'username': 'test', 'password': 'rust-smoke-only'}, timeout=10)
             login.raise_for_status(); admin.headers['X-CSRF-Token'] = login.json()['csrf_token']
             return process

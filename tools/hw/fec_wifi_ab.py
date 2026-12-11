@@ -302,7 +302,8 @@ def close_stream():
                                          urllib.request.ProxyHandler({}))
     post = lambda path, body, headers={}: opener.open(urllib.request.Request(
         web + path, method='POST', data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', **headers}), timeout=10)
-    token = json.loads(post('/api/auth/login', {'username': 'test', 'password': 'rust-smoke-only'}).read())['csrf_token']
+    anon = json.loads(opener.open(urllib.request.Request(web + '/api/csrf-token'), timeout=10).read())['csrf_token']
+    token = json.loads(post('/api/auth/login', {'username': 'test', 'password': 'rust-smoke-only'}, {'X-CSRF-Token': anon}).read())['csrf_token']
     post('/api/apps/close', {}, {'X-CSRF-Token': token})
 
 
