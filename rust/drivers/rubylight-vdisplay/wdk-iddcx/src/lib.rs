@@ -136,7 +136,7 @@ iddcx_ddi!(
     IddCxAdapterSetRenderAdapter(
         adapter: iddcx::IDDCX_ADAPTER,
         in_args: *const iddcx::IDARG_IN_ADAPTERSETRENDERADAPTER,
-    ) @ IddCxAdapterSetRenderAdapterTableIndex as PFN_IDDCXADAPTERSETRENDERADAPTER -> ()
+    ) @ IddCxAdapterSetRenderAdapterTableIndex as PFN_IDDCXADAPTERSETRENDERADAPTER
 );
 iddcx_ddi!(
     /// Replace a live monitor's target modes (the HDR `*2` variant, IddCx 1.10) without a
