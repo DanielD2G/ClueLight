@@ -84,7 +84,7 @@ fn secure_profile_warning(profile: &Path, error: &anyhow::Error) -> String {
 /// still creating can refuse the first attempt); a second failure becomes a
 /// prominent [`Outcome::warnings`] entry, not a cosmetic note.
 fn secure_profile_retried(profile: &Path, warnings: &mut Vec<String>) {
-    secure_profile_retry_with(profile, warnings, |folder| secure_profile(folder));
+    secure_profile_retry_with(profile, warnings, secure_profile);
 }
 fn secure_profile_retry_with(
     profile: &Path,
