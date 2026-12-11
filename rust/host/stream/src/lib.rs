@@ -37,6 +37,8 @@ pub mod nvhttp;
 pub mod nvidia_component;
 pub mod nvidia_enhance;
 pub mod pairing_approvals;
+// ClueHost: enter a pairing PIN from this PC with cluehostctl, without the console.
+pub mod cluehost_pairing;
 pub mod playnite;
 pub mod power_action;
 pub mod privacy_curtain;
