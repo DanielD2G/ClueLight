@@ -70,6 +70,10 @@ pub(super) struct QueueDrainTelemetry {
     pub(super) consecutive_skips: u64,
     /// When the current run of consecutive sheds began (its first shed).
     consecutive_skip_since: Option<Instant>,
+    /// When the previous shed happened: a shed after an idle gap at least
+    /// the escalation bound long starts a fresh run instead of inheriting
+    /// the pre-gap span (which would escalate on the first resumed frame).
+    last_consecutive_skip: Option<Instant>,
 }
 
 impl QueueDrainTelemetry {
@@ -117,18 +121,28 @@ impl QueueDrainTelemetry {
     }
 
     /// Extend the current run of consecutive sheds, starting it at `now` if
-    /// the last shed was already followed by a SubmitInput acceptance.
+    /// the last shed was already followed by a SubmitInput acceptance, or if
+    /// encoding was idle at least the escalation bound since the last shed
+    /// (a resumed stream must not escalate on its first shed from a span
+    /// accumulated before the gap).
     pub(super) fn record_consecutive_skip(&mut self, now: Instant) {
-        if self.consecutive_skips == 0 {
+        let stale = self
+            .last_consecutive_skip
+            .is_some_and(|last| now.saturating_duration_since(last) >= UNRETURNED_AFTER);
+        if self.consecutive_skips == 0 || stale {
             self.consecutive_skip_since = Some(now);
+            self.consecutive_skips = 1;
+        } else {
+            self.consecutive_skips = self.consecutive_skips.saturating_add(1);
         }
-        self.consecutive_skips = self.consecutive_skips.saturating_add(1);
+        self.last_consecutive_skip = Some(now);
     }
 
     /// SubmitInput accepted a frame: the stall run, if any, is over.
     pub(super) fn record_submit_accepted(&mut self) {
         self.consecutive_skips = 0;
         self.consecutive_skip_since = None;
+        self.last_consecutive_skip = None;
     }
 
     /// How long the current run of consecutive sheds has spanned.
@@ -1060,5 +1074,23 @@ mod queue_drain_tests {
             t.consecutive_skip_span(bound + Duration::from_millis(100)),
             Duration::from_millis(100)
         );
+    }
+
+    #[test]
+    fn idle_gap_restarts_the_skip_run() {
+        // A shed, then encoding idle past the bound, then a resumed-stream
+        // shed: the resumed shed starts a fresh run instead of escalating
+        // immediately on the pre-gap span.
+        let mut t = QueueDrainTelemetry::default();
+        let start = Instant::now();
+        t.record_consecutive_skip(start);
+        let resumed = start + Duration::from_secs(10);
+        t.record_consecutive_skip(resumed);
+        assert_eq!(t.consecutive_skips, 1);
+        assert_eq!(t.consecutive_skip_span(resumed), Duration::ZERO);
+        assert!(!skip_escalation_due(
+            t.consecutive_skips,
+            t.consecutive_skip_span(resumed)
+        ));
     }
 }
