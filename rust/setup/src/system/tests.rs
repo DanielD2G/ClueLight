@@ -11,6 +11,21 @@ fn sid_of(text: &str) -> Result<PSID> {
     Ok(sid)
 }
 fn set_owner(path: &Path, sid: &str) -> Result<()> {
+    // A folder under a TEMP its creator doesn't own outright (C:\t: Users
+    // read, Authenticated Users modify, neither writes the owner) refuses
+    // /setowner even from its owner. First grant the new owner full control
+    // (the owner's implicit WRITE_DAC allows it), then set it.
+    let (code, output) = run(
+        &system32("icacls.exe"),
+        &[
+            &path.display().to_string(),
+            "/grant:r",
+            &format!("*{sid}:(F)"),
+            "/Q",
+        ],
+        Duration::from_secs(10),
+    )?;
+    assert_eq!(code, 0, "{output}");
     let (code, output) = run(
         &system32("icacls.exe"),
         &[
