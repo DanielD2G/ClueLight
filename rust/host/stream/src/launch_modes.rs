@@ -31,7 +31,7 @@ use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// The Xbox mode helper's file name, looked up next to the host's executable.
@@ -233,6 +233,52 @@ fn is_mode_entry(app: &Value) -> bool {
     app.get("uuid")
         .and_then(Value::as_str)
         .is_some_and(|uuid| Mode::from_uuid(uuid).is_some())
+}
+
+/// The library a new install starts with: Rubylight's default without its stock "Desktop" app,
+/// which the Desktop mode replaces (two "Desktop" tiles otherwise). A library that exists is
+/// left as it is, its own "Desktop" app included.
+///
+/// Rubylight's own tests keep the stock library: they launch its first app, the plain Desktop,
+/// as the app with nothing to start. [`without_stock_desktop`] is tested on its own.
+pub fn new_library(stock: Value) -> Value {
+    if cfg!(any(test, feature = "test-support")) {
+        return stock;
+    }
+    without_stock_desktop(stock)
+}
+
+/// `library` without the stock "Desktop" app: named Desktop, with no command and no UUID.
+fn without_stock_desktop(mut library: Value) -> Value {
+    if let Some(apps) = library.get_mut("apps").and_then(Value::as_array_mut) {
+        apps.retain(|app| {
+            !(app["name"] == "Desktop" && app.get("cmd").is_none() && app.get("uuid").is_none())
+        });
+    }
+    library
+}
+
+/// Xbox mode ends with its session. Rubylight keeps an app running after End session or after
+/// the disconnect grace period runs out, so that the game can be resumed; Xbox mode has nothing
+/// to resume, and Windows would stay in its Xbox mode. So when a session of `owners` ends while
+/// Xbox mode runs for one of them, the app is closed too, and its preparation's `exit` runs.
+/// The stop is logged as Rubylight's "paused" stop (every stream gone), its nearest reason.
+pub fn end_with_session(h: &crate::state::Host, owners: &[String]) {
+    let running_xbox = h
+        .current_app
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .as_ref()
+        .is_some_and(|app| ends_with_session(app.id, &app.owner, owners));
+    if running_xbox {
+        tracing::info!("the Xbox mode session ended; closing it so that Windows leaves Xbox mode");
+        h.stop_app(crate::state::AppStop::Paused);
+    }
+}
+
+/// Whether the running app `app_id` of `owner` ends with a session of `owners`.
+fn ends_with_session(app_id: u32, owner: &str, owners: &[String]) -> bool {
+    Mode::from_id(app_id) == Some(Mode::Xbox) && owners.iter().any(|ended| ended == owner)
 }
 
 /// Make a launch of a mode carry the mode's `hostDisplay`, so the mode decides the PC's displays
@@ -562,6 +608,33 @@ mod tests {
             supported_in_status("this Windows version has no Xbox mode"),
             None
         );
+    }
+
+    #[test]
+    fn a_new_library_has_no_stock_desktop_app() {
+        let stock = json!({"env": {}, "apps": [
+            {"name": "Desktop", "image-path": "desktop.png", "allow-client-commands": false},
+            {"name": "Steam Big Picture", "detached": ["steam://open/bigpicture"]},
+        ]});
+        let new = without_stock_desktop(stock);
+        assert_eq!(
+            new["apps"],
+            json!([{"name": "Steam Big Picture", "detached": ["steam://open/bigpicture"]}])
+        );
+        assert_eq!(new["env"], json!({}));
+        // A Desktop app that someone made (a command, or a UUID) is not the stock one.
+        let own = json!({"apps": [{"name": "Desktop", "cmd": "explorer.exe"}, {"name": "Desktop", "uuid": "d"}]});
+        assert_eq!(without_stock_desktop(own.clone()), own);
+    }
+
+    #[test]
+    fn only_xbox_mode_ends_with_its_owners_session() {
+        let owners = ["tablet".to_owned()];
+        assert!(ends_with_session(Mode::Xbox.id(), "tablet", &owners));
+        assert!(!ends_with_session(Mode::Xbox.id(), "phone", &owners));
+        assert!(!ends_with_session(Mode::Desktop.id(), "tablet", &owners));
+        assert!(!ends_with_session(12345, "tablet", &owners));
+        assert!(!ends_with_session(Mode::Xbox.id(), "tablet", &[]));
     }
 
     #[test]

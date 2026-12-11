@@ -386,6 +386,8 @@ impl Host {
         // Display leases restore Windows settings; do that outside the lock.
         drop(released);
         drop(teardown);
+        // ClueHost: Xbox mode ends with its session (crate::launch_modes).
+        crate::launch_modes::end_with_session(self, &expired);
     }
 
     pub fn load(directory: PathBuf, assets: PathBuf, port: Option<u16>) -> Result<Shared> {
@@ -528,11 +530,12 @@ impl Host {
         let mut app_document = load_library(
             &apps_path,
             // Vibepollo's default library.
-            json!({"env":{},"apps":[
+            // ClueHost: without its "Desktop" app, which the Desktop mode replaces.
+            crate::launch_modes::new_library(json!({"env":{},"apps":[
                 {"name":"Desktop","image-path":"desktop.png","allow-client-commands":false},
                 {"name":"Steam Big Picture","prep-cmd":[{"do":"","undo":"steam://close/bigpicture","elevated":false}],
                  "detached":["steam://open/bigpicture"],"image-path":"steam.png"}
-            ]}),
+            ]})),
         )?;
         if normalize_library(&mut app_document) {
             butterpollo_session::state::write_json(&apps_path, &app_document)?;

@@ -442,6 +442,8 @@ impl Host {
         };
         drop(audio);
         drop(teardown);
+        // ClueHost: Xbox mode ends with its session (crate::launch_modes).
+        crate::launch_modes::end_with_session(self, std::slice::from_ref(&owner));
         Ok(Outcome::Done)
     }
     /// Close game: End session, and the game too, as `/cancel` does. With no
