@@ -28,6 +28,17 @@ pub(super) fn capacity_wait_budget(fps_millihz: u32) -> Duration {
 pub(super) fn should_skip_submit(must_submit: bool, elapsed: Duration, budget: Duration) -> bool {
     !must_submit && elapsed >= budget
 }
+/// Whether a run of consecutive sheds has lasted long enough to be a stalled
+/// encoder rather than backpressure: `span` (first shed of the run to now)
+/// reaches the 2 s `UNRETURNED_AFTER` bound from `amf.rs`, the same bound
+/// after which an accepted frame still held by AMF is recovered as lost. A
+/// permanent stall whose output completes but whose inputs are never
+/// released would otherwise shed every frame as an empty success forever,
+/// never tripping `expire_unreturned` or the host stall watchdog; escalating
+/// here fails the encode so the existing host rebuild path fires instead.
+pub(super) fn skip_escalation_due(consecutive_skips: u64, span: Duration) -> bool {
+    consecutive_skips > 0 && span >= UNRETURNED_AFTER
+}
 /// Outcome of [`Encoder::wait_capacity`]: the queue drained, or a non-IDR
 /// submission was shed before it was prepared (the encoder's reference chain
 /// only ever contains frames actually submitted, so shedding is safe). The
@@ -55,6 +66,10 @@ pub(super) struct QueueDrainTelemetry {
     pub(super) slow_drains: u64,
     pub(super) capacity_skips: u64,
     pub(super) input_full_skips: u64,
+    /// Sheds since the last SubmitInput acceptance; resets on acceptance.
+    pub(super) consecutive_skips: u64,
+    /// When the current run of consecutive sheds began (its first shed).
+    consecutive_skip_since: Option<Instant>,
 }
 
 impl QueueDrainTelemetry {
@@ -93,10 +108,33 @@ impl QueueDrainTelemetry {
 
     pub(super) fn record_capacity_skip(&mut self) {
         self.capacity_skips = self.capacity_skips.saturating_add(1);
+        self.record_consecutive_skip(Instant::now());
     }
 
     pub(super) fn record_input_full_skip(&mut self) {
         self.input_full_skips = self.input_full_skips.saturating_add(1);
+        self.record_consecutive_skip(Instant::now());
+    }
+
+    /// Extend the current run of consecutive sheds, starting it at `now` if
+    /// the last shed was already followed by a SubmitInput acceptance.
+    pub(super) fn record_consecutive_skip(&mut self, now: Instant) {
+        if self.consecutive_skips == 0 {
+            self.consecutive_skip_since = Some(now);
+        }
+        self.consecutive_skips = self.consecutive_skips.saturating_add(1);
+    }
+
+    /// SubmitInput accepted a frame: the stall run, if any, is over.
+    pub(super) fn record_submit_accepted(&mut self) {
+        self.consecutive_skips = 0;
+        self.consecutive_skip_since = None;
+    }
+
+    /// How long the current run of consecutive sheds has spanned.
+    pub(super) fn consecutive_skip_span(&self, now: Instant) -> Duration {
+        self.consecutive_skip_since
+            .map_or(Duration::ZERO, |since| now.saturating_duration_since(since))
     }
 
     pub(super) fn total_wait_us(&self) -> u64 {
@@ -378,12 +416,30 @@ impl Encoder {
                     .record_capacity_wait(elapsed, iterations);
                 if should_skip_submit(must_submit, elapsed, budget) {
                     self.drain_telemetry.record_capacity_skip();
+                    let shed_span = self.drain_telemetry.consecutive_skip_span(Instant::now());
+                    if skip_escalation_due(self.drain_telemetry.consecutive_skips, shed_span) {
+                        tracing::warn!(
+                            wait_us = elapsed.as_micros() as u64,
+                            iterations,
+                            in_flight = self.in_flight.len(),
+                            retained,
+                            capacity_skips = self.drain_telemetry.capacity_skips,
+                            consecutive_skips = self.drain_telemetry.consecutive_skips,
+                            shed_us = shed_span.as_micros() as u64,
+                            "AMF submission shed too long; treating as stalled encoder"
+                        );
+                        bail!(
+                            "AMF submission shed for {:?}; treating as stalled encoder",
+                            shed_span
+                        );
+                    }
                     tracing::warn!(
                         wait_us = elapsed.as_micros() as u64,
                         iterations,
                         in_flight = self.in_flight.len(),
                         retained,
                         capacity_skips = self.drain_telemetry.capacity_skips,
+                        consecutive_skips = self.drain_telemetry.consecutive_skips,
                         "AMF queue full; skipping frame submission instead of blocking the stream thread"
                     );
                     return Ok(CapacityWait::Skipped(output));
@@ -486,6 +542,7 @@ impl Encoder {
             acknowledge_keyframe(true, result, &mut self.recover, &mut self.hdr_metadata);
             let accepted = Instant::now();
             self.last_accepted = Some(accepted);
+            self.drain_telemetry.record_submit_accepted();
             self.in_flight.push_back(Submission {
                 pts: cut.pts,
                 // From the first submission: the frame's encode time counts both.
@@ -755,11 +812,28 @@ impl Encoder {
                         // error return above. The prepared plan named only
                         // already-submitted references, which stay valid.
                         self.drain_telemetry.record_input_full_skip();
+                        let shed_span = self.drain_telemetry.consecutive_skip_span(Instant::now());
+                        if skip_escalation_due(self.drain_telemetry.consecutive_skips, shed_span) {
+                            tracing::warn!(
+                                wait_us = elapsed.as_micros() as u64,
+                                retries = full_retries,
+                                in_flight = self.in_flight.len(),
+                                input_full_skips = self.drain_telemetry.input_full_skips,
+                                consecutive_skips = self.drain_telemetry.consecutive_skips,
+                                shed_us = shed_span.as_micros() as u64,
+                                "AMF submission shed too long; treating as stalled encoder"
+                            );
+                            bail!(
+                                "AMF submission shed for {:?}; treating as stalled encoder",
+                                shed_span
+                            );
+                        }
                         tracing::warn!(
                             wait_us = elapsed.as_micros() as u64,
                             retries = full_retries,
                             in_flight = self.in_flight.len(),
                             input_full_skips = self.drain_telemetry.input_full_skips,
+                            consecutive_skips = self.drain_telemetry.consecutive_skips,
                             "AMF SubmitInput queue full; skipping frame submission instead of blocking the stream thread"
                         );
                         self.repeat = repeat;
@@ -798,6 +872,7 @@ impl Encoder {
             // still retains it until the encoder returns its output.
             let accepted = Instant::now();
             self.last_accepted = Some(accepted);
+            self.drain_telemetry.record_submit_accepted();
             if let Some(texture) = to_cache {
                 self.last_converted = Some(CachedConverted::new(image, constants, texture));
             }
@@ -934,5 +1009,56 @@ mod queue_drain_tests {
         t.record_input_full_skip();
         assert_eq!(t.capacity_skips, 2);
         assert_eq!(t.input_full_skips, 1);
+        // Both shed paths also extend the consecutive-shed run...
+        assert_eq!(t.consecutive_skips, 3);
+        // ...which a SubmitInput acceptance resets.
+        t.record_submit_accepted();
+        assert_eq!(t.consecutive_skips, 0);
+    }
+
+    #[test]
+    fn skip_escalation_due_only_after_bound_of_consecutive_sheds() {
+        // The bound is the existing unreturned-frame bound from amf.rs.
+        assert_eq!(UNRETURNED_AFTER, Duration::from_secs(2));
+        // (a) Below the bound a shed stays a shed, however many came before.
+        assert!(!skip_escalation_due(1, Duration::ZERO));
+        assert!(!skip_escalation_due(120, Duration::from_millis(1_999)));
+        // No run in progress never escalates.
+        assert!(!skip_escalation_due(0, Duration::from_secs(60)));
+        // (b) At or past the bound the run is a stalled encoder: escalate.
+        assert!(skip_escalation_due(1, Duration::from_secs(2)));
+        assert!(skip_escalation_due(12, Duration::from_secs(3)));
+    }
+
+    #[test]
+    fn consecutive_skip_run_spans_from_first_shed_and_resets_on_accept() {
+        let mut t = QueueDrainTelemetry::default();
+        let start = Instant::now();
+        t.record_consecutive_skip(start);
+        t.record_consecutive_skip(start + Duration::from_millis(500));
+        assert_eq!(t.consecutive_skips, 2);
+        // (c) The span counts from the run's first shed, and below the bound
+        // completion of output alone (in_flight empty) never escalates.
+        let mid = start + Duration::from_millis(500);
+        assert_eq!(t.consecutive_skip_span(mid), Duration::from_millis(500));
+        assert!(!skip_escalation_due(
+            t.consecutive_skips,
+            t.consecutive_skip_span(mid)
+        ));
+        let bound = start + UNRETURNED_AFTER;
+        assert!(skip_escalation_due(
+            t.consecutive_skips,
+            t.consecutive_skip_span(bound)
+        ));
+        // Acceptance resets the run; the next shed starts a fresh span.
+        t.record_submit_accepted();
+        assert_eq!(t.consecutive_skips, 0);
+        assert_eq!(t.consecutive_skip_span(bound), Duration::ZERO);
+        t.record_consecutive_skip(bound);
+        assert_eq!(t.consecutive_skips, 1);
+        assert_eq!(
+            t.consecutive_skip_span(bound + Duration::from_millis(100)),
+            Duration::from_millis(100)
+        );
     }
 }
