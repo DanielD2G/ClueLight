@@ -30,7 +30,7 @@ use butterpollo_media_policy::encoder_backlog::{
 use butterpollo_media_policy::encoder_policy::KeyframeCapScale;
 use butterpollo_win_abi::amf::*;
 #[cfg(test)]
-use create::{OutputRange, matrix_coefficients, transfer_characteristic};
+use create::{OutputRange, PreanalysisGuard, matrix_coefficients, transfer_characteristic};
 #[cfg(test)]
 use output::{Unreturned, output_is_idr, unreturned_notice};
 use std::{

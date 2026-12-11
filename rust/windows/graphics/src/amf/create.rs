@@ -33,6 +33,43 @@ pub(super) struct OutputRange {
     full: bool,
     accepted: bool,
 }
+/// Post-Init pre-analysis state: an Adrenalin preset can turn pre-analysis
+/// back on after the pre-Init property asked for off, adding lookahead
+/// buffering between capture and VCN. Re-write the flag and its depth once,
+/// then let the caller report the effective value.
+pub(super) struct PreanalysisGuard {
+    was_on: bool,
+}
+impl PreanalysisGuard {
+    pub(super) fn disable(
+        codec: u8,
+        actual: Option<i64>,
+        mut write: impl FnMut(&str, i64) -> Result<()>,
+    ) -> Self {
+        let name = match codec {
+            0 => "EnablePreAnalysis",
+            1 => "HevcEnablePreAnalysis",
+            _ => "Av1EnablePreAnalysis",
+        };
+        let was_on = actual.is_some_and(|value| value != 0);
+        if was_on {
+            for (property, value) in [(name, 0), ("PALookAheadBufferDepth", 0)] {
+                if let Err(error) = write(property, value) {
+                    tracing::warn!(
+                        error = %format!("{error:#}"),
+                        property,
+                        "AMF pre-analysis stays as the driver set it"
+                    );
+                }
+            }
+        }
+        Self { was_on }
+    }
+    /// `true` when the driver still reports pre-analysis on after the re-write.
+    pub(super) fn still_on(&self, actual: Option<i64>) -> bool {
+        self.was_on && actual != Some(0)
+    }
+}
 impl OutputRange {
     pub(super) fn configure(
         codec: u8,
@@ -689,12 +726,24 @@ impl Encoder {
                 )?;
             }
             // Learn only when the initialized driver reports its buffering
-            // requirements. A preset can change these during Init.
+            // requirements. A preset can change these during Init: turn the
+            // pre-analysis lookahead back off when it did, then read what the
+            // driver kept.
             let preanalysis = match config.codec {
                 0 => "EnablePreAnalysis",
                 1 => "HevcEnablePreAnalysis",
                 _ => "Av1EnablePreAnalysis",
             };
+            let guard =
+                PreanalysisGuard::disable(config.codec, e.read(preanalysis), |property, value| {
+                    e.property_raw(property, int(value))
+                });
+            if guard.still_on(e.read(preanalysis)) {
+                tracing::warn!(
+                    setting = preanalysis,
+                    "AMF pre-analysis is still on after Init; its lookahead can delay every frame. Update the AMD driver."
+                );
+            }
             let lookahead = match e.read(preanalysis) {
                 Some(0) => Some(0),
                 Some(_) => e

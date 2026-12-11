@@ -87,9 +87,9 @@ impl AmfBacklog {
         let lookahead = lookahead.filter(|depth| *depth < AMF_SURFACE_LIMIT);
         Self {
             lookahead,
-            startup_limit: lookahead.map_or(DEFAULT_LIMIT, |depth| {
-                (4 + depth * 2).min(AMF_SURFACE_LIMIT)
-            }),
+            // Priming deeper than four inputs bought no throughput and could
+            // hold a burst of frames behind pre-analysis lookahead.
+            startup_limit: lookahead.map_or(DEFAULT_LIMIT, |depth| (4 + depth * 2).min(4)),
             pipeline_floor: 1,
             overlap_margin: QUERY_TIMEOUT * 2,
             retained: None,

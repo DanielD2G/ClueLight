@@ -402,6 +402,10 @@ pub fn amf(config: &Config, stream: &Negotiated) -> Result<Vec<Property>> {
         Value::Boolean(false),
         false,
     );
+    // Pre-analysis inserts lookahead buffering ahead of the encoder; the
+    // driver can leave the flag on after Init (or a preset can turn it on),
+    // and a nonzero depth would then hold every frame. Ask for both off.
+    add("PALookAheadBufferDepth".into(), Value::Integer(0), false);
     // On by default for HEVC and AV1. For H.264 it cost 1.0 and 9.4 VMAF at
     // 1440p120 and 20 Mbps on two game clips, at equal encode time, so it is
     // off there (PERFORMANCE_WORK.md, October 8).

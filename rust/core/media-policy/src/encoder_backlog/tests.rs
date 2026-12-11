@@ -243,8 +243,8 @@ fn startup_can_prime_a_driver_that_needs_four_inputs() {
 fn preanalysis_keeps_its_lookahead_even_if_output_temporarily_drains() {
     for depth in 1..AMF_SURFACE_LIMIT {
         let mut queue = AmfBacklog::new(Some(depth));
-        assert!(queue.limit() > depth);
-        assert!(queue.limit() <= AMF_SURFACE_LIMIT);
+        // Priming stops at four inputs whatever the driver's lookahead depth.
+        assert_eq!(queue.limit(), 4);
         for _ in 0..=depth {
             queue.submitted();
         }
