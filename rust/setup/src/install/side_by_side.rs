@@ -358,7 +358,8 @@ pub fn side_by_side_result(web_port: u16, address: &str, hosts: &[String]) -> St
         format!(" beside {}", detect::in_words(hosts))
     };
     format!(
-        "Rubylight runs{beside} as the {} service, with its own settings. In Moonlight or Nightjar, add this PC as {address}:{}: without the port, a client reaches whatever host uses the default one.",
+        // ClueHost: names the product it installs, and Clue first among the clients.
+        "ClueHost runs{beside} as the {} service, with its own settings. In Clue or another Moonlight client, add this PC as {address}:{}: without the port, a client reaches whatever host uses the default one.",
         host_service::SIDE_BY_SIDE,
         web_port - 1
     )

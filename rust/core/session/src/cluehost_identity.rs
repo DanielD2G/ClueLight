@@ -7,12 +7,12 @@
 //!
 //! | What | ClueHost | Stock Rubylight | C++ ClueHost |
 //! |---|---|---|---|
-//! | Service | `ClueHostHost` (`ClueHostHostBeside` side by side) | `ApolloService` (`RubylightService` side by side) | `ClueHostService` |
-//! | Service record | `HKLM\SOFTWARE\ClueHostHost` | `HKLM\SOFTWARE\Rubylight` | `HKLM\SOFTWARE\ClueHost` |
-//! | Apps & features | `Uninstall\ClueHostHost` | `Uninstall\Butterpollo` | `Uninstall\ClueHost` |
+//! | Service | `ClueHost` (`ClueHostBeside` side by side) | `ApolloService` (`RubylightService` side by side) | `ClueHostService` |
+//! | Service record | `HKLM\SOFTWARE\Clue\ClueHost` | `HKLM\SOFTWARE\Rubylight` | `HKLM\SOFTWARE\ClueHost` |
+//! | Apps & features | `Uninstall\ClueHost2` (shown as "ClueHost") | `Uninstall\Butterpollo` | `Uninstall\ClueHost` |
 //! | Profile | `%ProgramData%\ClueHost` | `%ProgramData%\Butterpollo` | `C:\ClueHost\config` |
 //! | Install folder | `Program Files\ClueHost` | `Program Files\Rubylight` | `C:\ClueHost` |
-//! | Firewall rule | `ClueHost host` | `Rubylight` | `ClueHost`, `ClueHost WGC helper` |
+//! | Firewall rule | `ClueHost Streaming` | `Rubylight` | `ClueHost`, `ClueHost WGC helper` |
 //! | Console certificate | `ClueHost local console` | `Rubylight local console` | — |
 //!
 //! None of ClueHost's names is one the C++ ClueHost's uninstaller deletes (it removes
@@ -23,18 +23,18 @@
 /// The product's name, as people see it: Apps & features, Services, the Start menu.
 pub const PRODUCT: &str = "ClueHost";
 /// The Windows service of an installed ClueHost.
-pub const SERVICE: &str = "ClueHostHost";
+pub const SERVICE: &str = "ClueHost";
 /// The service of an installation made beside another host. Rubylight's setup can install
 /// itself beside another host under a second name; ClueHost's second name must not be stock
 /// Rubylight's `RubylightService` either.
-pub const SIDE_BY_SIDE_SERVICE: &str = "ClueHostHostBeside";
+pub const SIDE_BY_SIDE_SERVICE: &str = "ClueHostBeside";
 /// The service's description in Windows Services.
 pub const SERVICE_DESCRIPTION: &str =
     "Streams games and the desktop to Clue and other Moonlight clients.";
 /// The key under HKLM that records the installation's service.
-pub const REGISTRY_KEY: &str = "SOFTWARE\\ClueHostHost";
+pub const REGISTRY_KEY: &str = "SOFTWARE\\Clue\\ClueHost";
 /// The installation's key under `SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall`.
-pub const UNINSTALL_KEY: &str = "ClueHostHost";
+pub const UNINSTALL_KEY: &str = "ClueHost2";
 /// The machine-wide folder under `%ProgramData%`: the installed service's profile.
 pub const DATA_FOLDER: &str = "ClueHost";
 /// A portable host's profile folder under `%LocalAppData%`, when none sits beside it.
@@ -42,7 +42,7 @@ pub const PORTABLE_FOLDER: &str = "ClueHostPortable";
 /// A new installation's folder under Program Files.
 pub const INSTALL_FOLDER: &str = "ClueHost";
 /// The Windows Firewall rule that lets the host's program in.
-pub const FIREWALL_RULE: &str = "ClueHost host";
+pub const FIREWALL_RULE: &str = "ClueHost Streaming";
 /// The C++ ClueHost's rule, replaced by [`FIREWALL_RULE`].
 pub const LEGACY_FIREWALL_RULE: &str = "ClueHost";
 /// The Start menu shortcut, in the shortcuts for every user. The C++ ClueHost's has the same

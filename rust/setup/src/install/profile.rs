@@ -165,7 +165,8 @@ pub(super) fn outside_other_hosts(found: &detect::Found, install: &Path) -> Resu
 pub(super) fn refuse_foreign_service(program: Option<&Path>) -> Result<()> {
     match program {
         Some(program) if !detect::our_service(program) => bail!(
-            "A service named {} already exists and runs {}, which is not Rubylight. Setup does not stop or change it, and Rubylight needs that name to install side by side. Remove that service, then run setup again. Nothing has been changed.",
+            // ClueHost: names the product it installs.
+            "A service named {} already exists and runs {}, which is not ClueHost. Setup does not stop or change it, and ClueHost needs that name to install side by side. Remove that service, then run setup again. Nothing has been changed.",
             host_service::SIDE_BY_SIDE,
             program.display()
         ),

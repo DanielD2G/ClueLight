@@ -77,8 +77,8 @@ mod tests {
         assert_eq!(from_record(Some("")), DEFAULT);
         assert_eq!(from_record(Some("SunshineService")), DEFAULT);
         // ClueHost: its own second name; stock Rubylight's names nothing here.
-        assert_eq!(from_record(Some("ClueHostHostBeside")), SIDE_BY_SIDE);
-        assert_eq!(from_record(Some(" cluehosthostbeside ")), SIDE_BY_SIDE);
+        assert_eq!(from_record(Some("ClueHostBeside")), SIDE_BY_SIDE);
+        assert_eq!(from_record(Some(" cluehostbeside ")), SIDE_BY_SIDE);
         assert_eq!(from_record(Some("RubylightService")), DEFAULT);
     }
     #[test]
@@ -86,10 +86,7 @@ mod tests {
         let none = |_: &str| None;
         assert_eq!(service_named(None, none), DEFAULT);
         // ClueHost: its own second name.
-        assert_eq!(
-            service_named(Some("ClueHostHostBeside"), none),
-            SIDE_BY_SIDE
-        );
+        assert_eq!(service_named(Some("ClueHostBeside"), none), SIDE_BY_SIDE);
         // The record lost or malformed: Rubylight's service still says.
         let side = |name: &str| {
             (name == SIDE_BY_SIDE).then(|| PathBuf::from(r"C:\Rubylight\butterpollo-service.exe"))
