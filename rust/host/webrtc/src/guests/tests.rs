@@ -275,7 +275,10 @@ fn guest_bwe_notes_feed_a_shared_minimum_that_forgets_departed_guests() {
 fn the_status_names_the_stream_codec_while_it_streams() {
     let (guests, _, _token) = streaming(Permission::View);
     assert_eq!(guests.status().codec.as_deref(), Some("h264"));
-    guests.owner_ended(guests.inner.lock().unwrap().generation);
+    // Taken on its own line: passing the locked generation straight to `owner_ended` would
+    // keep the guard alive across the call, and `owner_ended` locks `inner` itself.
+    let generation = guests.inner.lock().unwrap().generation;
+    guests.owner_ended(generation);
     assert_eq!(guests.status().codec, None);
 }
 
