@@ -84,7 +84,10 @@ fn tree() -> Tree {
     // the owner) refuses restrict's WRITE_OWNER open, owner or not. First
     // give the owner full control with no owner in the descriptor, which
     // needs only the owner's implicit WRITE_DAC, then restrict whole.
-    let granted = format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{})", owner());
+    let granted = format!(
+        "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{})",
+        owner()
+    );
     crate::process::restrict(&top, &granted).unwrap();
     crate::process::restrict(&top, &sddl("")).unwrap();
     Tree {
