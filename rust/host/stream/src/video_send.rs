@@ -59,9 +59,17 @@ pub struct Handoff {
     /// The stream's route, shared with the encode loop.
     pub link: Arc<link_watch::LinkWatch>,
 }
-/// The priority the packetizer and paced sender run at. With
-/// `video_send_mmcss_only`, MMCSS's boost alone, as the input thread has it:
-/// the thread priority [`Priority::new`] sets after it cancels the boost.
+/// The priority the paced sender runs at. With `video_send_mmcss_only`,
+/// MMCSS's boost alone, as the input thread has it: the thread priority
+/// [`Priority::new`] sets after it cancels the boost.
+///
+/// Deliberately kept conditional: the setting is the measurement toggle for
+/// this thread (off by default, and measured not better under full CPU load
+/// when it was introduced), so the default arm stays `Priority::new` and the
+/// setting keeps its meaning. Switching the sender to `Priority::input`
+/// unconditionally would retire the setting and silently change that
+/// measured default; the packetizer thread in this file already always
+/// takes the boost, on its own reasoning.
 ///
 /// [`Priority::new`]: butterpollo_win_graphics::capture::Priority::new
 pub(crate) fn send_priority(mmcss_only: bool) -> butterpollo_win_graphics::capture::Priority {

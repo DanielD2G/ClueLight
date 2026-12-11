@@ -561,6 +561,9 @@ impl Default for Priority {
 }
 
 impl Priority {
+    /// MMCSS Games registration, then a thread-priority raise that cancels
+    /// the boost (14 instead of 18). Prefer [`Self::input`] for
+    /// latency-critical threads whose boost must survive.
     pub fn new() -> Self {
         let priority = Self::games();
         // SAFETY: SetThreadPriority acts on the current thread's pseudo-handle and takes no
@@ -585,10 +588,11 @@ impl Priority {
         priority.restore = (previous != 0x7fff_ffff).then_some(previous);
         priority
     }
-    /// For the input thread: the MMCSS boost alone. The thread priority that
-    /// new() sets afterwards cancels the boost (14 instead of 18), and input
-    /// then waited milliseconds, not microseconds, behind busy time-critical
-    /// threads. Without MMCSS the thread is raised as new() raises it.
+    /// For latency-critical threads (input first): the MMCSS boost alone. The
+    /// thread priority that new() sets afterwards cancels the boost (14
+    /// instead of 18), and input then waited milliseconds, not microseconds,
+    /// behind busy time-critical threads. Without MMCSS the thread is raised
+    /// as new() raises it.
     pub fn input() -> Self {
         let priority = Self::games();
         if priority.handle.is_invalid() {

@@ -768,7 +768,11 @@ impl Media {
                         return Ok(());
                     }
                     leases.com = Some(ComGuard::new()?);
-                    leases.priority = Some(Priority::new());
+                    // This session thread drives the encode loop for the
+                    // stream's life, so it keeps the MMCSS boost `input`
+                    // preserves (18) instead of the cancelled one `new`
+                    // leaves (14); without MMCSS both raise the same way.
+                    leases.priority = Some(Priority::input());
                     leases.display_power = stream_display_power();
                     leases.streaming = Some(crate::win_bridge::enter_streaming_scope());
                     let Some(config) = session.configure(&mut workers)? else {

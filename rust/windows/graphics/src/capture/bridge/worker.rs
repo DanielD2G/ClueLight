@@ -147,7 +147,11 @@ fn worker(pipe: &dyn HelperPipe) -> Result<()> {
         std::thread::sleep(Duration::from_millis(2));
     };
     let _com = ComGuard::new()?;
-    let _priority = Priority::new();
+    // Latency-critical: this thread copies and publishes every captured frame
+    // on a 500 µs poll. `Priority::input` keeps the MMCSS boost (18) that
+    // `Priority::new`'s thread-priority call cancels (14); without MMCSS it
+    // falls back to the same raise `new` makes.
+    let _priority = Priority::input();
     // Beside busy game-like threads, normal class held capture near 40 of 60
     // fps (2.2.9 notes). 2.5.6 dropped this and loaded streams regressed (#42).
     // SAFETY: The current-process pseudo handle needs no closing; only this helper is affected.

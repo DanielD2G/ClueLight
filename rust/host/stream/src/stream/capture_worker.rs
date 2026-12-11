@@ -206,6 +206,23 @@ fn release_deferred_capture<C>(mut released: impl FnMut() -> bool, deferred: Opt
     drop(capture);
 }
 
+/// Longest idle wait for a capture backend with no frame signal (Desktop
+/// Duplication, AMD Direct). One millisecond, not the ten the signalled
+/// backends may sleep: those wake on their frame signal, but a no-signal
+/// backend is only found by polling, so a 10 ms ceiling made the first frame
+/// after a static desktop wait up to 10 ms for the next poll. The cost is one
+/// timer wakeup (and one non-blocking `AcquireNextFrame(0)` attempt) per
+/// millisecond while idle — 1000 a second, against 2000 at the active poll
+/// and 100 at 10 ms — with no spinning between wakes.
+const MAX_NO_SIGNAL_POLL: Duration = Duration::from_millis(1);
+
+/// The poll interval for a no-signal backend: the shared idle backoff, capped
+/// at [`MAX_NO_SIGNAL_POLL`] and never below the active `poll`.
+fn no_signal_poll_interval(idle: Duration, poll: Duration) -> Duration {
+    butterpollo_media_policy::capture_policy::notification_wait_interval(idle, false, poll)
+        .min(poll.max(MAX_NO_SIGNAL_POLL))
+}
+
 trait CursorPolicyTarget {
     fn set_cursor_capture(&mut self, enabled: bool) -> Result<()>;
     fn set_hardware_cursor(&mut self, enabled: bool);
@@ -1060,21 +1077,18 @@ impl Media {
                             }
                             let capture = active_capture.as_ref().expect("active capture");
                             // Backends with a frame signal back off on their
-                            // own (`wait_interval`); the rest (Desktop
-                            // Duplication, AMD Direct) poll nonblocking by
-                            // design, so mirror the same idle backoff here:
-                            // the 500 µs poll while a frame is recent, then
-                            // a 10 ms wait once the source has been idle
-                            // 100 ms, instead of waking 2000 times a second
-                            // on a static desktop forever.
+                            // own (`wait_interval`, signal-interrupted, so
+                            // their 10 ms idle ceiling costs no latency); the
+                            // rest (Desktop Duplication, AMD Direct) poll
+                            // nonblocking by design and have no signal to
+                            // interrupt the wait, so their idle backoff is
+                            // capped at 1 ms: the first frame after a static
+                            // desktop waits at most that long for the next
+                            // poll (see `no_signal_poll_interval`).
                             let interval = if capture.frame_signal().is_some() {
                                 capture.wait_interval(last_frame.elapsed(), poll_interval)
                             } else {
-                                butterpollo_media_policy::capture_policy::notification_wait_interval(
-                                    last_frame.elapsed(),
-                                    false,
-                                    poll_interval,
-                                )
+                                no_signal_poll_interval(last_frame.elapsed(), poll_interval)
                             };
                             let now = Instant::now();
                             let deadline = now + interval;
@@ -1305,6 +1319,37 @@ mod tests {
         drop(kept);
         assert!(!alive.load(Ordering::Acquire));
         Ok(())
+    }
+
+    /// A no-signal backend polls at the active interval while frames are
+    /// recent, then backs off only to the 1 ms ceiling — never the 10 ms the
+    /// signalled backends may use — and never below an active poll longer
+    /// than that ceiling.
+    #[test]
+    fn no_signal_capture_poll_is_capped_at_one_millisecond_when_idle() {
+        let poll = Duration::from_micros(500);
+        assert_eq!(no_signal_poll_interval(Duration::ZERO, poll), poll);
+        assert_eq!(
+            no_signal_poll_interval(Duration::from_millis(99), poll),
+            poll
+        );
+        assert_eq!(
+            no_signal_poll_interval(Duration::from_millis(100), poll),
+            Duration::from_millis(1)
+        );
+        assert_eq!(
+            no_signal_poll_interval(Duration::from_secs(30), poll),
+            Duration::from_millis(1)
+        );
+        let slow_poll = Duration::from_millis(25);
+        assert_eq!(
+            no_signal_poll_interval(Duration::ZERO, slow_poll),
+            slow_poll
+        );
+        assert_eq!(
+            no_signal_poll_interval(Duration::from_secs(30), slow_poll),
+            slow_poll
+        );
     }
 
     /// A failed recovery keeps its capture alive until the consumer that holds
