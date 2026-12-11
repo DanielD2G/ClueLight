@@ -3,9 +3,9 @@ use super::super::{
     Media,
     audio::audio_layout,
     audio_sink::{AudioSink, WebRtcAudio},
-    configure_video_fec,
+    configure_video_fec, congestion_mode,
     control::{ControlPeer, ControlSocket},
-    effective_config, require_hdr_source,
+    effective_config, max_bitrate_kbps, require_hdr_source,
 };
 use super::WAIT;
 use crate::state::{Launch, Session, Shared};
@@ -385,7 +385,15 @@ impl Fixture {
         *s.encoder.write().unwrap() = "reconnect fixture".into();
         // The video FEC as the video worker starts it; the fixture's own frames
         // keep sending without parity.
-        configure_video_fec(s, &effective_config(h, &s.launch)?)?;
+        let config = effective_config(h, &s.launch)?;
+        configure_video_fec(s, &config)?;
+        // The bitrate controllers as `start_media` starts them: the 0x5538
+        // link-notice gate reads their state, so a fixture stream that never
+        // started them would refuse every subscription once frames flow.
+        let max_kbps = max_bitrate_kbps(s, &config);
+        s.configure_link_rate(config.link_rate_adaptation(), max_kbps);
+        let (enabled, shadow) = congestion_mode(&config);
+        s.configure_congestion(enabled, max_kbps, shadow);
         // As the encoder does once it has the display's metadata: the control
         // worker then sends the HDR mode message (0x010e).
         s.set_display_hdr_metadata(butterpollo_media_policy::hdr::Metadata::default());
