@@ -1,2 +1,0 @@
-- The language setting is now labelled for the Couch Menu and fallback console, since the main web console stays English.
-- Couch Menu strings are now translated for Bulgarian, Czech, Hungarian, Japanese, Korean, Polish, Russian, Turkish, Ukrainian, Vietnamese and Chinese.

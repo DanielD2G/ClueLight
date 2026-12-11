@@ -21,7 +21,7 @@
 
 <div align="center">
 
-**[Download 7.8.5](https://github.com/RamazanKara/Rubylight/releases/tag/v7.8.5)** · [Get started](#get-started-in-three-steps) · [What you get](#what-you-get) · [Why Rubylight](#engineered-for-latency-and-smoothness) · [Nightjar](#nightjar-the-client-built-alongside-it) · [Documentation](docs/README.md) · [Release notes](rust/RELEASE_NOTES.md) · [Website](https://ramazankara.github.io/Rubylight/)
+**[Download 7.8.6](https://github.com/RamazanKara/Rubylight/releases/tag/v7.8.6)** · [Get started](#get-started-in-three-steps) · [What you get](#what-you-get) · [Why Rubylight](#engineered-for-latency-and-smoothness) · [Nightjar](#nightjar-the-client-built-alongside-it) · [Documentation](docs/README.md) · [Release notes](rust/RELEASE_NOTES.md) · [Website](https://ramazankara.github.io/Rubylight/)
 
 </div>
 
@@ -268,7 +268,7 @@ Rubylight speaks the Moonlight protocol and preserves its protocol version, so u
 
 ## Get started in three steps
 
-1. **Install.** Download and run `rubylight-setup-7.8.5.exe` from the [release](https://github.com/RamazanKara/Rubylight/releases/tag/v7.8.5). It sets up the Windows service, virtual display driver and virtual gamepad driver. To try Rubylight without installing, extract `rubylight-7.8.5-windows-x64.zip` and run **Start Rubylight.exe**.
+1. **Install.** Download and run `rubylight-setup-7.8.6.exe` from the [release](https://github.com/RamazanKara/Rubylight/releases/tag/v7.8.6). It sets up the Windows service, virtual display driver and virtual gamepad driver. To try Rubylight without installing, extract `rubylight-7.8.6-windows-x64.zip` and run **Start Rubylight.exe**.
 2. **Pair.** Open **https://localhost:47990** on the PC and create the console account. Nightjar scans the QR code on **Home**; for Moonlight, enter the PIN it shows on the console's **Devices** page.
 3. **Play.** Start **Desktop** or a game from your device, then scale resolution, frame rate, bitrate and HDR to match your screen and network.
 
