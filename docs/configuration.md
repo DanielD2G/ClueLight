@@ -171,6 +171,8 @@ The console shows the selector as **Stream preset** under **Settings → Picture
 
 A device or an app can name its own preset with `stream_preset` in its overrides (`config_overrides` for a device, `config-overrides` for an app). The most specific name wins (an app's settings for the device, then app, then device, then host; see [one game on one device](#one-game-on-one-device)), and it fills only the two covered settings that no layer set: an explicit value of the host, the device or the app is never replaced by a preset. The host refuses to save a device or app preset name it does not know, or one that is not text. The device editor has a **Stream preset** control for the device's own name; the app editor sets it through the app's overrides, and for one device in its **Per device** panel.
 
+For the lowest end-to-end delay, pair **Lowest latency** here with the **Lowest delay** simple smoothness choice in Nightjar. The host contributes the one-frame caps, one frame in flight, split-frame NVENC where supported, and NVENC two-pass and spatial AQ off; the client contributes latency pacing, immediate presentation with V-Sync and fractional V-Sync off, and the adaptive quality ladder off unless **Save data** was chosen for picture quality. The cost is steadiness and quality: fractional V-Sync off judders more when the panel's refresh rate is not a multiple of the stream's frame rate, and turning NVENC two-pass and spatial AQ off gives up encode quality for speed. A stock Moonlight client gets only the host half. On Nightjar a setting changed afterwards in the advanced settings stays changed (the simple row then reads Custom), just as a value you set yourself wins over this preset here.
+
 ## Capture and video
 
 ### Graphics card and capture method
