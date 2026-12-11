@@ -259,7 +259,7 @@ impl DeviceContext {
         pending: VhidPendingSubmit,
         pkt_ptr: *mut HID_XFER_PACKET,
         from_ready: bool,
-    ) {
+    ) -> NTSTATUS {
         // SAFETY: `pending.vhf` stays live until `submits_in_flight` drops to zero; `pkt_ptr` stays valid while ready == false.
         let st = unsafe { vhf::submit_read_report(pending.vhf as VHFHANDLE, pkt_ptr) };
         let retired = {
@@ -269,6 +269,16 @@ impl DeviceContext {
                 self.submits_cv.notify_all();
             }
             retired
+        };
+        // A write that retires the child is the first failure the host learns
+        // of: fail its IOCTL with the write status so the host falls back to
+        // SendInput for this very key at once, instead of completing SUCCESS
+        // and losing it. The EvtVhfReady caller has no IOCTL to fail and
+        // ignores the status (its delete stays deferred as before).
+        let status = if retired.is_some() {
+            st
+        } else {
+            STATUS_SUCCESS
         };
         if let Some(token) = retired {
             if from_ready {
@@ -287,6 +297,7 @@ impl DeviceContext {
                 self.drain_and_delete_vhid(pending.kind, token as VHFHANDLE);
             }
         }
+        status
     }
 
     /// Deletes children retired by failed writes on the EvtVhfReady path. Call only at
@@ -463,7 +474,7 @@ impl DeviceContext {
             })
         };
         if let Some((p, pkt)) = prepared {
-            self.vhid_finish_submit(p, pkt, true);
+            let _ = self.vhid_finish_submit(p, pkt, true);
         }
     }
 
@@ -1081,10 +1092,11 @@ impl DeviceContext {
         };
         match prepared {
             Ok(pkt) => {
-                if let Some((p, pkt_ptr)) = pkt {
-                    self.vhid_finish_submit(p, pkt_ptr, false);
-                }
-                request.complete(STATUS_SUCCESS);
+                let status = match pkt {
+                    Some((p, pkt_ptr)) => self.vhid_finish_submit(p, pkt_ptr, false),
+                    None => STATUS_SUCCESS,
+                };
+                request.complete(status);
             }
             Err(st) => request.complete(st),
         }
@@ -1115,10 +1127,11 @@ impl DeviceContext {
         };
         match prepared {
             Ok(pkt) => {
-                if let Some((p, pkt_ptr)) = pkt {
-                    self.vhid_finish_submit(p, pkt_ptr, false);
-                }
-                request.complete(STATUS_SUCCESS);
+                let status = match pkt {
+                    Some((p, pkt_ptr)) => self.vhid_finish_submit(p, pkt_ptr, false),
+                    None => STATUS_SUCCESS,
+                };
+                request.complete(status);
             }
             Err(st) => request.complete(st),
         }
@@ -1149,10 +1162,11 @@ impl DeviceContext {
         };
         match prepared {
             Ok(pkt) => {
-                if let Some((p, pkt_ptr)) = pkt {
-                    self.vhid_finish_submit(p, pkt_ptr, false);
-                }
-                request.complete(STATUS_SUCCESS);
+                let status = match pkt {
+                    Some((p, pkt_ptr)) => self.vhid_finish_submit(p, pkt_ptr, false),
+                    None => STATUS_SUCCESS,
+                };
+                request.complete(status);
             }
             Err(st) => request.complete(st),
         }
