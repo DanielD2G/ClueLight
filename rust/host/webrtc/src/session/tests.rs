@@ -63,18 +63,50 @@ fn session(f: &Fixture) -> Arc<Session> {
     session
 }
 
+/// A `Media` on free loopback ports for this test process.
+///
+/// `Media::new` binds the video/audio ports synchronously, tries the microphone
+/// port (a failure there only costs the microphone) and spawns a control worker
+/// on the control port: a running installed host or a parallel test process
+/// holding any of them, or a Windows excluded-port range (Hyper-V/WinNAT)
+/// covering them, fails or cripples the bind before the behavior under test
+/// runs. Probe a pid-staggered port slot instead — every UDP port `Media::new`
+/// binds (video, control, audio, mic), plus the spare claim port held until
+/// `Media::new` returns, as `stream::hdr::media_fixture` does — then point the
+/// host config at it. The shared counter also keeps fixtures created by
+/// parallel tests in this process on distinct slots.
 fn test_media(f: &Fixture) -> Arc<butterpollo_stream::stream::Media> {
-    (25000u16..55000)
-        .step_by(20)
-        .find_map(|base| {
-            *f.host.config.write().unwrap() = butterpollo_config::config::Config::parse(&format!(
-                "port = {base}\nstream_mic = false\n"
-            ))
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    const SLOTS: u16 = (40000 - 22000) / 32;
+    let bind: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+    let start = (std::process::id() % u32::from(SLOTS)) as u16;
+    let mut chosen = None;
+    for _ in 0..SLOTS {
+        let index = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base = 22000 + (start.wrapping_add(index) % SLOTS) * 32;
+        let ports = butterpollo_config::config::Ports::from_base(base);
+        let Ok(claim) = std::net::UdpSocket::bind((bind, base + 22)) else {
+            continue;
+        };
+        let free = [ports.video, ports.control, ports.audio, ports.mic]
+            .into_iter()
+            .all(|port| std::net::UdpSocket::bind((bind, port)).is_ok());
+        if !free {
+            continue;
+        }
+        chosen = Some((base, ports, claim));
+        break;
+    }
+    let (base, ports, _claim) =
+        chosen.expect("test media: no free loopback UDP port slot in 22000..40000");
+    *f.host.config.write().unwrap() =
+        butterpollo_config::config::Config::parse(&format!("port = {base}\nstream_mic = false\n"))
             .unwrap();
-            butterpollo_stream::stream::Media::new(f.host.clone(), "127.0.0.1".parse().unwrap())
-                .ok()
-        })
-        .expect("available ephemeral base port for Media::new")
+    let attempted = format!(
+        "test media bind {bind}:{} (video), {bind}:{} (audio) from port setting {base}",
+        ports.video, ports.audio
+    );
+    butterpollo_stream::stream::Media::new(f.host.clone(), bind).expect(&attempted)
 }
 
 fn requested(session: &Session) -> (bool, u64) {

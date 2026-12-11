@@ -85,18 +85,57 @@ fn the_floor_uses_the_whole_frame_rate_not_the_fractional_one() {
     assert!(warnings.snapshot().is_empty());
 }
 
+/// A `Media` on free loopback ports for this test process.
+///
+/// `Media::new` binds the video/audio ports synchronously, tries the microphone
+/// port (a failure there only costs the microphone) and spawns a control worker
+/// on the control port: a running installed host or a parallel test process
+/// holding any of them, or a Windows excluded-port range (Hyper-V/WinNAT)
+/// covering them, fails or cripples the bind before the behavior under test
+/// runs. Probe a pid-staggered port slot instead — every UDP port `Media::new`
+/// binds (video, control, audio, mic), plus the spare claim port held until
+/// `Media::new` returns, as `stream::hdr::media_fixture` does — then point the
+/// host config at it. `extra` is any further config lines for the slot.
+fn media_fixture(
+    f: &crate::state::test_support::Fixture,
+    extra: &str,
+) -> Arc<crate::stream::Media> {
+    static NEXT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(0);
+    const SLOTS: u16 = (40000 - 22000) / 32;
+    let bind: std::net::IpAddr = "127.0.0.1".parse().unwrap();
+    let start = (std::process::id() % u32::from(SLOTS)) as u16;
+    let mut chosen = None;
+    for _ in 0..SLOTS {
+        let index = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let base = 22000 + (start.wrapping_add(index) % SLOTS) * 32;
+        let ports = butterpollo_config::config::Ports::from_base(base);
+        let Ok(claim) = std::net::UdpSocket::bind((bind, base + 22)) else {
+            continue;
+        };
+        let free = [ports.video, ports.control, ports.audio, ports.mic]
+            .into_iter()
+            .all(|port| std::net::UdpSocket::bind((bind, port)).is_ok());
+        if !free {
+            continue;
+        }
+        chosen = Some((base, ports, claim));
+        break;
+    }
+    let (base, ports, _claim) =
+        chosen.expect("media fixture: no free loopback UDP port slot in 22000..40000");
+    *f.host.config.write().unwrap() =
+        butterpollo_config::config::Config::parse(&format!("port = {base}\n{extra}")).unwrap();
+    let attempted = format!(
+        "media fixture bind {bind}:{} (video), {bind}:{} (audio) from port setting {base}",
+        ports.video, ports.audio
+    );
+    crate::stream::Media::new(f.host.clone(), bind).expect(&attempted)
+}
+
 #[tokio::test]
 async fn rejected_rtsp_requests_sanitize_wire_errors_and_ignore_unoffered_mic_setup() {
     let f = crate::state::test_support::Fixture::new();
     let h = f.host.clone();
-    let base_port = (25000u16..55000)
-        .step_by(20)
-        .find(|&base| std::net::UdpSocket::bind(("127.0.0.1", base)).is_ok())
-        .unwrap();
-    *h.config.write().unwrap() = butterpollo_config::config::Config::parse(&format!(
-        "port = {base_port}\nstream_mic = false\n"
-    ))
-    .unwrap();
     let mut launch = f.launch(f.client(0), butterpollo_session::session::Role::Stream);
     launch.peer = "127.0.0.1".parse().unwrap();
     launch.rtsp_encrypted = false;
@@ -104,7 +143,7 @@ async fn rejected_rtsp_requests_sanitize_wire_errors_and_ignore_unoffered_mic_se
     let client_uuid = launch.client.uuid.clone();
     h.sessions.lock().unwrap().queue(launch).unwrap();
 
-    let media = crate::stream::Media::new(h.clone(), "127.0.0.1".parse().unwrap()).unwrap();
+    let media = media_fixture(&f, "stream_mic = false\n");
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (socket, peer) = tokio::join!(tokio::net::TcpStream::connect(addr), async {
@@ -185,12 +224,6 @@ async fn packed_444_announce_refusal_uses_packed_status_reason_for_client_fallba
     h.codecs.store(0x200, std::sync::atomic::Ordering::Release);
     h.packed_modes
         .store(0, std::sync::atomic::Ordering::Release);
-    let base_port = (25000u16..55000)
-        .step_by(20)
-        .find(|&base| std::net::UdpSocket::bind(("127.0.0.1", base)).is_ok())
-        .unwrap();
-    *h.config.write().unwrap() =
-        butterpollo_config::config::Config::parse(&format!("port = {base_port}\n")).unwrap();
     let mut launch = f.launch(f.client(0), butterpollo_session::session::Role::Stream);
     launch.peer = "127.0.0.1".parse().unwrap();
     launch.rtsp_encrypted = false;
@@ -198,7 +231,7 @@ async fn packed_444_announce_refusal_uses_packed_status_reason_for_client_fallba
     let client_uuid = launch.client.uuid.clone();
     h.sessions.lock().unwrap().queue(launch).unwrap();
 
-    let media = crate::stream::Media::new(h.clone(), "127.0.0.1".parse().unwrap()).unwrap();
+    let media = media_fixture(&f, "");
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let (socket, peer) = tokio::join!(tokio::net::TcpStream::connect(addr), async {
