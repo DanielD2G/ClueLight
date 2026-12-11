@@ -41,6 +41,17 @@ impl Encoder {
     pub fn last_submitted(&self) -> Option<Instant> {
         self.submitted
     }
+    /// Whether the last `encode_gpu` deliberately dropped its picture on the
+    /// frame-budget guard (its interval bought fewer bytes than a frame
+    /// header plus critical FEC needs) instead of encoding it. A drop
+    /// consumes the picture: the submission stamp advanced exactly as on
+    /// acceptance, and this flag is how the caller tells the two apart --
+    /// a refused picture (AMF's queue-full shed) advances neither, and the
+    /// host offers it again, which here would only reset [`pyrowave::Interval`]
+    /// and keep the budget starved.
+    pub fn take_budget_dropped(&mut self) -> bool {
+        std::mem::take(&mut self.budget_dropped)
+    }
     /// An event set once the oldest frame in flight is done, armed by this
     /// call; `None` when nothing is in flight or there is no event, and the
     /// caller keeps its output poll, which stays the bound of any wait.
@@ -209,6 +220,13 @@ impl Encoder {
         );
         if budget < 16 {
             frames.extend(self.collect(false)?);
+            // Deliberate drop, consumed: stamp it like an acceptance and
+            // flag it, so the host counts it dropped (never re-offered)
+            // rather than refused-and-retried. An instant retry would call
+            // `interval.next` again at the same instant, collapsing the
+            // next budget with it forever.
+            self.submitted = Some(Instant::now());
+            self.budget_dropped = true;
             return Ok(frames);
         }
         let limit = pyrowave::max_frame_bytes_for_header_and_scheme(

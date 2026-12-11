@@ -107,8 +107,14 @@ pub struct Encoder {
     /// The couch menu's panel, drawn by the conversion while set.
     pub(crate) overlay: Option<crate::overlay::Overlay>,
     packets: Vec<p::pyrowave_packet>,
-    /// When the last frame was submitted, after its conversion.
+    /// When the last frame was submitted, after its conversion. A picture
+    /// dropped on the frame-budget guard stamps it too: the encoder consumed
+    /// the picture (it is never offered again), unlike an AMF queue-full
+    /// refusal, which leaves the stamp unchanged for the host to retry.
     submitted: Option<Instant>,
+    /// The last `encode_gpu` dropped its picture on the frame-budget guard
+    /// instead of encoding it; taken by the stream after the call.
+    budget_dropped: bool,
     /// Set once the oldest frame in flight is done, with two in flight.
     output_event: Option<crate::timing::Signal>,
     /// The slot and fence value the event was last armed for.
@@ -230,6 +236,7 @@ impl Encoder {
             overlay: None,
             packets: vec![],
             submitted: None,
+            budget_dropped: false,
             output_event: if depth > 1 {
                 crate::timing::Signal::new().ok()
             } else {

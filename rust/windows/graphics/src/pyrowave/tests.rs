@@ -484,3 +484,23 @@ fn pyrowave_queue_realtime_is_amd_opt_in_only() {
         }
     }
 }
+
+#[test]
+fn interval_collapses_on_instant_retry_and_recovers_after_a_period() {
+    // The frame budget is bought with the interval `Interval::next`
+    // returns, and each call re-stamps its timers: a picture retried at the
+    // same instant (a budget drop mistaken for a queue-full refusal) buys
+    // nothing, forever. Pacing-advanced attempts a period apart recover
+    // the full nominal interval -- which is why a drop must be consumed
+    // (host pacing advances), never instantly retried.
+    let nominal = Duration::from_millis(16);
+    let mut interval = pyrowave::Interval::new(nominal, true);
+    let start = Instant::now();
+    assert_eq!(interval.next(start, false), nominal);
+    assert!(interval.next(start, false) < nominal);
+    assert_eq!(
+        interval.next(start + nominal, false),
+        nominal,
+        "one period later the budget interval is whole again"
+    );
+}

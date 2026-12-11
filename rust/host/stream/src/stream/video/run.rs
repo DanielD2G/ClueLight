@@ -808,7 +808,7 @@ impl SessionThread<'_> {
             let active = encoder
                 .as_mut()
                 .expect("a missing encoder is rebuilt above");
-            let (output, begin, fresh, recovering, presented_captured, last_submitted) =
+            let (output, begin, fresh, recovering, presented_captured, last_submitted, submitted) =
                 match encode_frame(
                     self,
                     &runtime_config,
@@ -874,15 +874,41 @@ impl SessionThread<'_> {
                         recovering,
                         presented_captured,
                         last_submitted,
+                        true,
+                    ),
+                    // Deliberately dropped (PyroWave's budget guard):
+                    // consumed, never re-offered. It rides the Encoded tail
+                    // below with `submitted = false` -- captured and pacing
+                    // advance and the picture is marked seen, so attempts
+                    // hold cadence and PyroWave's interval (hence its next
+                    // budget) grows by a period each time -- but it counts
+                    // neither as submitted nor as a claim, and no warp pass
+                    // runs for a picture that never reached the client.
+                    EncodeStep::Dropped {
+                        output,
+                        begin,
+                        fresh,
+                        recovering,
+                    } => (
+                        output,
+                        begin,
+                        fresh,
+                        recovering,
+                        image.captured,
+                        None,
+                        false,
                     ),
                     EncodeStep::Shed { output, begin } => {
-                        // The encoder shed this picture: the output drained
-                        // during its wait still goes out, but nothing was
-                        // submitted, so no claim is fabricated for it, the
-                        // pipeline does not count it as submitted, and pacing
-                        // credit is not spent. `last_image` stays on the last
-                        // accepted picture, so this one is claimed fresh
-                        // again on the next pass.
+                        // The encoder refused this picture (AMF queue full):
+                        // the output drained during its wait still goes out,
+                        // but nothing was submitted, so no claim is fabricated
+                        // for it, the pipeline does not count it as submitted,
+                        // and pacing credit is not spent. `last_image` stays
+                        // on the last accepted picture, so this one is claimed
+                        // fresh again -- next period at the earliest: the wait
+                        // below keeps a still-full queue from spinning this
+                        // loop on instant retries (the shed attempt's own
+                        // queue wait is the only other brake).
                         first_seen = None;
                         let call_latency = begin.elapsed();
                         let send_context = send_ctx!(period, &runtime_config);
@@ -894,6 +920,10 @@ impl SessionThread<'_> {
                             latest,
                             capture_tick,
                         )?;
+                        let retry_at = begin + period;
+                        if Instant::now() < retry_at {
+                            timer.until(retry_at);
+                        }
                         continue;
                     }
                     EncodeStep::Skipped => {
@@ -929,8 +959,12 @@ impl SessionThread<'_> {
             let (slot, pictures, captures) = latest.frame_counts();
             let (pictures, captures) = pipeline_follow.advance(slot, pictures, captures);
             s.stats.pipeline.captured(pictures, captures);
-            s.stats.pipeline.submitted(!fresh);
-            if fresh {
+            // A deliberately dropped picture (PyroWave's budget guard) was
+            // captured and consumed but not submitted: no count, no claim.
+            if submitted {
+                s.stats.pipeline.submitted(!fresh);
+            }
+            if fresh && submitted {
                 claims
                     .borrow_mut()
                     .push(butterpollo_media_policy::performance::Claim {
@@ -978,8 +1012,11 @@ impl SessionThread<'_> {
             )?;
             // After the frame went out, off its path: Frame Warp's passes. Use `raw_image` rather
             // than RTX-enhanced `image` so Frame Warp does not wait on RTX D3D11 fences or silently
-            // skip when RTX Video falls back to a non-shared surface pool.
-            frame_warp.frame(h, s, &raw_image, fresh, (stream.width, stream.height));
+            // skip when RTX Video falls back to a non-shared surface pool. A dropped picture
+            // never reached the client, so no warp pass runs for it.
+            if submitted {
+                frame_warp.frame(h, s, &raw_image, fresh, (stream.width, stream.height));
+            }
         }
         Ok(())
     }

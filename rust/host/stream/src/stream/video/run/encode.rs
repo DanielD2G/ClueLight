@@ -21,9 +21,21 @@ pub(super) enum EncodeStep {
     /// The encoder shed this picture without accepting it (AMF queue full):
     /// `output` holds earlier frames drained during the wait, but this
     /// picture was not submitted, so it earns no claim or pacing credit.
+    /// The same picture is offered again next period.
     Shed {
         output: Vec<butterpollo_win_graphics::encoder::Encoded>,
         begin: Instant,
+    },
+    /// The encoder deliberately dropped this picture without encoding it
+    /// (PyroWave's frame-budget guard): consumed, never to be offered
+    /// again, so it earns no claim or submitted count but does advance
+    /// pacing like an encoded frame. `output` holds frames drained during
+    /// the call.
+    Dropped {
+        output: Vec<butterpollo_win_graphics::encoder::Encoded>,
+        begin: Instant,
+        fresh: bool,
+        recovering: bool,
     },
     /// Cursor-only update on a static desktop whose pointer is drawn client-side: out-of-band
     /// cursor state was already noted, so GPU encode and packet transmission were skipped (#195).
@@ -395,10 +407,11 @@ pub(super) fn encode_frame(
         image.as_ref()
     };
     progress.mark(crate::stall_watch::Phase::Encode);
-    // Every backend stamps its submission time only when it takes a frame
-    // (AMF's shed paths return the drained output of earlier frames without
-    // stamping), so an unchanged stamp after the call means this picture
-    // was shed, not accepted.
+    // The stamp advances iff the encoder consumed this picture (encoded,
+    // cache-served, or deliberately dropped: `take_dropped` tells a drop
+    // from an encode). An AMF queue-full shed returns earlier frames'
+    // drained output with the stamp unchanged: refused, retried next
+    // period. See `encode_outcome`.
     let submitted_before = active.last_submitted();
     let encode_trace_started = trace_send.then(Instant::now);
     let encoded = (|| -> Result<Vec<butterpollo_win_graphics::encoder::Encoded>> {
@@ -431,17 +444,24 @@ pub(super) fn encode_frame(
         Ok(output) => {
             let output = recovery.output(output, Instant::now)?;
             let last_submitted = active.last_submitted();
-            if !submit_accepted(submitted_before, last_submitted) {
-                return Ok(EncodeStep::Shed { output, begin });
+            let dropped = active.take_dropped();
+            match encode_outcome(submitted_before, last_submitted, dropped) {
+                EncodeOutcome::Dropped => Ok(EncodeStep::Dropped {
+                    output,
+                    begin,
+                    fresh,
+                    recovering,
+                }),
+                EncodeOutcome::Shed => Ok(EncodeStep::Shed { output, begin }),
+                EncodeOutcome::Accepted => Ok(EncodeStep::Encoded {
+                    output,
+                    begin,
+                    fresh,
+                    recovering,
+                    presented_captured: presented_image.captured,
+                    last_submitted,
+                }),
             }
-            Ok(EncodeStep::Encoded {
-                output,
-                begin,
-                fresh,
-                recovering,
-                presented_captured: presented_image.captured,
-                last_submitted,
-            })
         }
         Err(error) => {
             if let Some(loss) = active
@@ -486,12 +506,37 @@ pub(super) fn encode_frame(
     }
 }
 
-/// Whether an `encode_gpu` that returned `Ok` accepted this frame, from its
-/// submission stamp before and after the call: acceptance stamps a new time,
-/// a shed returns the drained output of earlier frames with the stamp of the
-/// last frame actually taken unchanged.
+/// Whether an `encode_gpu` that returned `Ok` consumed this frame (encoded
+/// it or served its repeat cache), from its submission stamp before and
+/// after the call: consumption stamps a new time, a refusal returns the
+/// drained output of earlier frames with the stamp of the last consumed
+/// frame unchanged. A deliberate drop also stamps (consumed, never offered
+/// again) and is told apart by `Encoder::take_dropped`, see `encode_outcome`.
 fn submit_accepted(before: Option<Instant>, after: Option<Instant>) -> bool {
     after.is_some() && after != before
+}
+
+/// What an `Ok` `encode_gpu` did with this picture. The invariant, shared
+/// with the graphics backends: the submission stamp advances iff the
+/// encoder consumed the picture -- encoded it, served it from its repeat
+/// cache, or deliberately dropped it on a guard (PyroWave's frame budget,
+/// flagged by `take_dropped`). A refusal (AMF's queue-full shed) advances
+/// neither and is retried; a drop is consumed and never re-offered, which
+/// also keeps PyroWave's interval (and so its next budget) advancing at
+/// pacing cadence instead of collapsing on an instant retry.
+enum EncodeOutcome {
+    Accepted,
+    Shed,
+    Dropped,
+}
+fn encode_outcome(before: Option<Instant>, after: Option<Instant>, dropped: bool) -> EncodeOutcome {
+    if dropped {
+        EncodeOutcome::Dropped
+    } else if submit_accepted(before, after) {
+        EncodeOutcome::Accepted
+    } else {
+        EncodeOutcome::Shed
+    }
 }
 
 /// Schedules or updates the confirming IDR deadline after an AMF reference-frame
@@ -567,8 +612,8 @@ const fn is_repeat_picture(
 #[cfg(test)]
 mod tests {
     use super::{
-        RFI_CONFIRM_KEYFRAME, arm_confirm_keyframe, can_leave_pointer_out, is_repeat_picture,
-        should_skip_cursor_only_encode, submit_accepted,
+        EncodeOutcome, RFI_CONFIRM_KEYFRAME, arm_confirm_keyframe, can_leave_pointer_out,
+        encode_outcome, is_repeat_picture, should_skip_cursor_only_encode, submit_accepted,
     };
     use std::time::{Duration, Instant};
 
@@ -587,6 +632,44 @@ mod tests {
         assert!(!submit_accepted(Some(taken), Some(taken)));
         assert!(!submit_accepted(None, None));
         assert!(!submit_accepted(Some(taken), None));
+    }
+
+    #[test]
+    fn a_budget_drop_is_dropped_not_shed_and_a_refusal_still_sheds() {
+        let consumed = Instant::now();
+        let later = consumed + Duration::from_millis(16);
+        // PyroWave's budget guard: drained output returned `Ok`, the stamp
+        // advanced (consumed) and the drop flag was taken. It must classify
+        // Dropped -- consumed once, pacing advances -- never Shed, whose
+        // instant retry would reset PyroWave's interval and starve every
+        // following budget.
+        assert!(matches!(
+            encode_outcome(Some(consumed), Some(later), true),
+            EncodeOutcome::Dropped
+        ));
+        assert!(matches!(
+            encode_outcome(None, Some(later), true),
+            EncodeOutcome::Dropped
+        ));
+        // AMF-style refusal: drained output, stamp unchanged, no drop flag.
+        // Still Shed, so the same picture is retried (next period).
+        assert!(matches!(
+            encode_outcome(Some(consumed), Some(consumed), false),
+            EncodeOutcome::Shed
+        ));
+        assert!(matches!(
+            encode_outcome(None, None, false),
+            EncodeOutcome::Shed
+        ));
+        // Encoded / cache-served: stamp advanced, no drop flag.
+        assert!(matches!(
+            encode_outcome(Some(consumed), Some(later), false),
+            EncodeOutcome::Accepted
+        ));
+        assert!(matches!(
+            encode_outcome(None, Some(later), false),
+            EncodeOutcome::Accepted
+        ));
     }
 
     #[test]

@@ -351,13 +351,28 @@ impl Encoder {
             Self::Nvenc(_) | Self::Pyrowave(_) => false,
         }
     }
-    /// When the encoder accepted the input of the last encode call, after
-    /// its colour conversion.
+    /// When the encoder consumed the input of the last encode call, after
+    /// its colour conversion: it encoded the picture, served it from its
+    /// repeat cache, or deliberately dropped it on a guard (PyroWave's
+    /// frame budget, see [`Self::take_dropped`]). A refusal -- AMF shedding
+    /// a picture its full queue would not take -- leaves the stamp
+    /// unchanged, so the caller offers the same picture again.
     pub fn last_submitted(&self) -> Option<std::time::Instant> {
         match self {
             Self::Amf(e) => e.last_submitted(),
             Self::Nvenc(e) => e.last_submitted(),
             Self::Pyrowave(e) => e.last_submitted(),
+        }
+    }
+    /// Whether the last `encode_gpu` deliberately dropped its picture
+    /// instead of encoding or refusing it; consumed (the submission stamp
+    /// advanced, see [`Self::last_submitted`]) and never to be offered
+    /// again. Only PyroWave drops this way (its frame-budget guard); AMF
+    /// and NVENC encode or refuse. Taken: reports once per drop.
+    pub fn take_dropped(&mut self) -> bool {
+        match self {
+            Self::Amf(_) | Self::Nvenc(_) => false,
+            Self::Pyrowave(encoder) => encoder.take_budget_dropped(),
         }
     }
     /// Frames the GPU encoder has accepted and not yet finished.
