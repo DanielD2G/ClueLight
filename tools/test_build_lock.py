@@ -197,6 +197,25 @@ def kill_tree(child):
     child.wait(timeout=15)
 
 
+def unlink_when_released(path, timeout=10):
+    """Unlink a lock file whose owner is dead or has released it.
+
+    Windows can lag closing a terminated process's handles past its exit
+    signal (and a file opened by its owner denies delete-sharing), so one
+    unlink can raise PermissionError (WinError 32) that missing_ok does not
+    suppress. The handle is gone for good once the owner is dead, so retry
+    until the OS lets go instead of assuming the first attempt works."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            path.unlink(missing_ok=True)
+            return
+        except PermissionError:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.05)
+
+
 HOLD = (
     'import pathlib,sys,time\n'
     'pathlib.Path(sys.argv[1]).touch()\n'
@@ -370,7 +389,7 @@ class Lanes(unittest.TestCase):
             with self.lease('gradle'):
                 pass
         kill_tree(manual)
-        (lane / 'BUILD-LOCK').unlink(missing_ok=True)  # what a person does after checking the killed owner
+        unlink_when_released(lane / 'BUILD-LOCK')  # what a person does after checking the killed owner
         with self.lease('gradle'):
             self.assertIn('test', (lane / 'BUILD-LOCK').read_text())
 
@@ -738,7 +757,7 @@ try { 'acquired' } finally { Exit-CheckLocks $held -NoPause }
                 mock.patch.object(time, 'sleep'):
             with self.assertRaises(PermissionError):
                 slot.release()
-        (self.root / 'gradle' / 'BUILD-LOCK').unlink(missing_ok=True)
+        unlink_when_released(self.root / 'gradle' / 'BUILD-LOCK')
 
     def test_stage_lease_auto_prunes_on_cargo_and_respects_zero_env_disable(self):
         pool = self.root / 'target-pool'
