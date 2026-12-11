@@ -543,7 +543,10 @@ mod tests {
             "100.64.0.5".parse().unwrap(),
             "2001:db8::5".parse().unwrap(),
         ];
-        let physical: Vec<IpAddr> = vec!["192.168.1.5".parse().unwrap(), "2001:db8::5".parse().unwrap()];
+        let physical: Vec<IpAddr> = vec![
+            "192.168.1.5".parse().unwrap(),
+            "2001:db8::5".parse().unwrap(),
+        ];
         // Physical addresses win over the overlay one.
         assert_eq!(
             pick_advertise("::".parse().unwrap(), &physical, &all),

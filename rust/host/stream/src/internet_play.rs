@@ -454,7 +454,8 @@ fn publishable_ipv6(name: &str, ip: Ipv6Addr) -> bool {
     if segments[0] & 0xe000 != 0x2000 {
         return false;
     }
-    if segments[0] == 0x2002 || (segments[0] == 0x2001 && (segments[1] == 0 || segments[1] == 0xdb8))
+    if segments[0] == 0x2002
+        || (segments[0] == 0x2001 && (segments[1] == 0 || segments[1] == 0xdb8))
     {
         return false;
     }
@@ -478,7 +479,10 @@ fn prioritize_ipv6(candidates: impl IntoIterator<Item = (String, Ipv6Addr)>) -> 
 /// temporary flag, so published candidates keep enumeration order, capped at four, with
 /// tunnel, Teredo and 6to4 addresses excluded by [`publishable_ipv6`].
 fn ipv6_addresses(config: &Config) -> Vec<String> {
-    if !matches!(config.get("address_family", "ipv4").as_str(), "both" | "ipv6") {
+    if !matches!(
+        config.get("address_family", "ipv4").as_str(),
+        "both" | "ipv6"
+    ) {
         return Vec::new();
     }
     prioritize_ipv6(
@@ -629,7 +633,11 @@ pub(crate) fn ensure(h: &Shared) {
         IpAddr::V6(ip) if !ip.is_unspecified() => SocketAddr::new(bind, 0),
         // Listening everywhere: one dual-stack socket when the host listens on IPv6 too
         // (`address_family = both` or `ipv6`), else the IPv4 socket it always had.
-        _ if matches!(config.get("address_family", "ipv4").as_str(), "both" | "ipv6") => {
+        _ if matches!(
+            config.get("address_family", "ipv4").as_str(),
+            "both" | "ipv6"
+        ) =>
+        {
             traverse::node::any_dual_stack()
         }
         _ => traverse::node::any_ipv4(),
@@ -763,29 +771,17 @@ mod lan_priority_tests {
                 "Teredo Tunneling Pseudo-Interface".into(),
                 "2001:0:4136:e378:8000:63bf:3fff:fdd2".parse().unwrap(),
             ),
-            (
-                "6to4 Adapter".into(),
-                "2002:cb00:7105::1".parse().unwrap(),
-            ),
+            ("6to4 Adapter".into(), "2002:cb00:7105::1".parse().unwrap()),
             (
                 "Wintun Tunnel".into(),
                 "2606:4700:4700::1111".parse().unwrap(),
             ),
             ("Ethernet".into(), "2001:db8::1".parse().unwrap()),
-            (
-                "Ethernet".into(),
-                "2606:4700:4700::2222".parse().unwrap(),
-            ),
+            ("Ethernet".into(), "2606:4700:4700::2222".parse().unwrap()),
             ("Wi-Fi".into(), "2606:4700:4700::3333".parse().unwrap()),
-            (
-                "Ethernet".into(),
-                "2606:4700:4700::2222".parse().unwrap(),
-            ),
+            ("Ethernet".into(), "2606:4700:4700::2222".parse().unwrap()),
         ]);
-        assert_eq!(
-            chosen,
-            vec!["2606:4700:4700::2222", "2606:4700:4700::3333"]
-        );
+        assert_eq!(chosen, vec!["2606:4700:4700::2222", "2606:4700:4700::3333"]);
         // The tunnel names the IPv4 ranking used to miss are virtual/VPN now.
         for name in [
             "TAP-Windows Adapter V9",

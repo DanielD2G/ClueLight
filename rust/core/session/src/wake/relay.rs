@@ -191,21 +191,23 @@ pub fn lan_assignment_address(peer: IpAddr, adapters: &[Adapter]) -> Option<IpAd
         .iter()
         .filter(|adapter| adapter.physical() && adapter.connected)
         .find(|adapter| {
-            adapter.addresses.iter().any(|own| {
-                matches!(own.to_canonical(), IpAddr::V6(v) if v6_on_same_site(peer, v))
-            })
+            adapter
+                .addresses
+                .iter()
+                .any(|own| matches!(own.to_canonical(), IpAddr::V6(v) if v6_on_same_site(peer, v)))
         })?;
     if let Some((own, prefix)) = adapter.ipv4.iter().find(|(own, prefix)| {
         (8..=30).contains(prefix) && (own.is_private() || own.is_link_local())
     }) {
         return Some(IpAddr::V4(*own));
     }
-    adapter.addresses.iter().find_map(|own| {
-        match own.to_canonical() {
+    adapter
+        .addresses
+        .iter()
+        .find_map(|own| match own.to_canonical() {
             IpAddr::V6(v) if v6_on_same_site(peer, v) => Some(IpAddr::V6(v)),
             _ => None,
-        }
-    })
+        })
 }
 
 /// The PC's wake MACs (`AA:BB:CC:DD:EE:FF`) and subnet broadcasts, from its physical adapters,
@@ -298,9 +300,8 @@ mod tests {
         let mut v6_only = adapter([192, 168, 1, 30], 24, true);
         v6_only.ipv4 = Vec::new();
         v6_only.addresses = vec!["fd00:1234:5678::30".parse().unwrap()];
-        let here = |ip: &str| {
-            lan_assignment_address(ip.parse().unwrap(), std::slice::from_ref(&v6_only))
-        };
+        let here =
+            |ip: &str| lan_assignment_address(ip.parse().unwrap(), std::slice::from_ref(&v6_only));
         assert_eq!(
             here("fd00:1234:5678::99"),
             Some("fd00:1234:5678::30".parse().unwrap())
@@ -311,7 +312,10 @@ mod tests {
         // The IPv4 path is unchanged and still preferred for an IPv4-mapped peer.
         let v4_adapter = adapter([192, 168, 1, 30], 24, true);
         assert_eq!(
-            lan_assignment_address("::ffff:192.168.1.10".parse().unwrap(), &[v4_adapter.clone()]),
+            lan_assignment_address(
+                "::ffff:192.168.1.10".parse().unwrap(),
+                &[v4_adapter.clone()]
+            ),
             Some(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30)))
         );
         // A link-local peer on an adapter that also has IPv4 gets the IPv4 address, so

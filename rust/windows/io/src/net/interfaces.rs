@@ -647,9 +647,7 @@ pub fn routed_same_link(peer: SocketAddr) -> bool {
 
 /// Whether the interface named by `luid` is a PPP adapter (IF_TYPE_PPP, PPPoE):
 /// its default route names no next hop, because the peer is the gateway.
-fn is_ppp_interface(
-    luid: windows::Win32::NetworkManagement::Ndis::NET_LUID_LH,
-) -> bool {
+fn is_ppp_interface(luid: windows::Win32::NetworkManagement::Ndis::NET_LUID_LH) -> bool {
     use windows::Win32::NetworkManagement::IpHelper::{
         GetIfEntry2Ex, IF_TYPE_PPP, MIB_IF_ROW2, MibIfEntryNormalWithoutStatistics,
     };
@@ -659,8 +657,7 @@ fn is_ppp_interface(
     };
     // SAFETY: `row` is a live local the call fills before its type is read on success.
     unsafe {
-        GetIfEntry2Ex(MibIfEntryNormalWithoutStatistics, &mut row).0 == 0
-            && row.Type == IF_TYPE_PPP
+        GetIfEntry2Ex(MibIfEntryNormalWithoutStatistics, &mut row).0 == 0 && row.Type == IF_TYPE_PPP
     }
 }
 
