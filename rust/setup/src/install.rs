@@ -86,21 +86,28 @@ pub const HOST_PROCESSES: [&str; 10] = [
     "playnite-launcher.exe",
     "playnite_launcher.exe",
 ];
-const SERVICE_DISPLAY_NAME: &str = "Rubylight";
-const SERVICE_DESCRIPTION: &str = "Streams games and the desktop to Moonlight and Artemis clients.";
+// ClueHost: the service's name and description, and the folders and entries below.
+const SERVICE_DISPLAY_NAME: &str = crate::cluehost_identity::PRODUCT;
+const SERVICE_DESCRIPTION: &str = crate::cluehost_identity::SERVICE_DESCRIPTION;
 pub fn profile() -> PathBuf {
-    system::program_data().join("Butterpollo").join("config")
+    system::program_data()
+        .join(crate::cluehost_identity::DATA_FOLDER)
+        .join("config")
 }
 /// The product was called Butterpollo before rc.30. Its firewall rule and
 /// Start menu entry carry the name, so setup replaces the old ones; the
 /// service, folders and file names keep theirs so upgrades stay in place.
-pub const FIREWALL_RULE: &str = "Rubylight";
-pub const LEGACY_FIREWALL_RULE: &str = "Butterpollo";
+pub const FIREWALL_RULE: &str = crate::cluehost_identity::FIREWALL_RULE;
+pub const LEGACY_FIREWALL_RULE: &str = crate::cluehost_identity::LEGACY_FIREWALL_RULE;
 pub fn start_menu_link() -> PathBuf {
-    system::program_data().join("Microsoft\\Windows\\Start Menu\\Programs\\Rubylight.lnk")
+    system::program_data()
+        .join("Microsoft\\Windows\\Start Menu\\Programs")
+        .join(crate::cluehost_identity::START_MENU_LINK)
 }
 pub fn legacy_start_menu_link() -> PathBuf {
-    system::program_data().join("Microsoft\\Windows\\Start Menu\\Programs\\Butterpollo.lnk")
+    system::program_data()
+        .join("Microsoft\\Windows\\Start Menu\\Programs")
+        .join(crate::cluehost_identity::LEGACY_START_MENU_LINK)
 }
 /// After an in-place update: the firewall rule and Start menu entry under
 /// the current name, replacing Butterpollo's once the new one exists.

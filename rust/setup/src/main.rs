@@ -20,6 +20,11 @@ mod detect;
 mod encoder_gpu;
 mod finish_qr;
 mod gpu;
+// ClueHost: the product identity (names, folders, keys) a ClueHost build owns. Shared with
+// butterpollo-session, which uses the ones setup does not (the portable folder).
+#[allow(dead_code)]
+#[path = "../../core/session/src/cluehost_identity.rs"]
+mod cluehost_identity;
 #[path = "../../core/session/src/host_service.rs"]
 mod host_service;
 mod install;

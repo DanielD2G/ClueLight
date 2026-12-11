@@ -602,8 +602,10 @@ fn a_link_in_the_staging_folder_is_refused_not_followed() -> Result<()> {
 #[test]
 fn the_earlier_staging_folder_in_program_data_is_removed() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    let setup = temp.path().join("Butterpollo").join("setup");
-    let profile = temp.path().join("Butterpollo").join("config");
+    // ClueHost: under its own data folder.
+    let data = temp.path().join(crate::cluehost_identity::DATA_FOLDER);
+    let setup = data.join("setup");
+    let profile = data.join("config");
     std::fs::create_dir_all(setup.join("drivers"))?;
     std::fs::create_dir_all(&profile)?;
     std::fs::write(setup.join("butterpollo-service.exe"), b"staged")?;

@@ -100,13 +100,20 @@ fn replacing_stays_as_it_was_and_side_by_side_touches_only_rubylight() {
     assert!(replacing.remove_hosts);
     assert_eq!(
         replacing.firewall_rules,
-        ["Butterpollo", "Vibepollo", "Vibepollo Service", "Apollo"]
+        // ClueHost: the earlier rule is the C++ ClueHost's.
+        [
+            LEGACY_FIREWALL_RULE,
+            "Vibepollo",
+            "Vibepollo Service",
+            "Apollo"
+        ]
     );
     let keeping = takeover(true);
     assert_eq!(keeping.stop, [host_service::SIDE_BY_SIDE]);
     assert_eq!(keeping.end, OWN_PROCESSES);
     assert!(!keeping.remove_hosts);
-    assert_eq!(keeping.firewall_rules, ["Butterpollo"]);
+    // ClueHost: the earlier rule is the C++ ClueHost's.
+    assert_eq!(keeping.firewall_rules, [LEGACY_FIREWALL_RULE]);
     for service in OLD_SERVICES {
         assert!(!keeping.stop.contains(&service), "{service}");
     }

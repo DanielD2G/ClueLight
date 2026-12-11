@@ -219,7 +219,11 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
     progress.set("Removing files…");
     let _ = std::fs::remove_file(start_menu_link());
     let _ = std::fs::remove_file(legacy_start_menu_link());
-    system::delete_key(HKEY_LOCAL_MACHINE, &format!("{UNINSTALL}\\Butterpollo"));
+    // ClueHost: its own Apps & features entry.
+    system::delete_key(
+        HKEY_LOCAL_MACHINE,
+        &format!("{UNINSTALL}\\{}", crate::cluehost_identity::UNINSTALL_KEY),
+    );
     detect::forget_service();
     let self_exe = std::env::current_exe()
         .ok()

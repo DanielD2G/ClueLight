@@ -336,7 +336,10 @@ pub(crate) fn classify_product(found: &mut Found, key: &str, mut product: Produc
         product.quiet_uninstall = None;
     }
     let name = product.name.to_ascii_lowercase();
-    if key.eq_ignore_ascii_case("Butterpollo") && product.root == HKEY_LOCAL_MACHINE {
+    // ClueHost: its own Apps & features entry; stock Rubylight's is another product.
+    if key.eq_ignore_ascii_case(crate::cluehost_identity::UNINSTALL_KEY)
+        && product.root == HKEY_LOCAL_MACHINE
+    {
         found.butterpollo = Some(product);
         return;
     }
@@ -431,7 +434,8 @@ pub fn scan() -> Found {
 }
 /// Where a new installation goes.
 pub fn default_folder() -> PathBuf {
-    crate::system::program_files().join("Rubylight")
+    // ClueHost: its own folder.
+    crate::system::program_files().join(crate::cluehost_identity::INSTALL_FOLDER)
 }
 /// Where Rubylight is or will be installed.
 pub fn install_dir(found: &Found, requested: Option<PathBuf>) -> PathBuf {
@@ -469,7 +473,8 @@ pub fn chosen_folder(picked: &std::path::Path) -> PathBuf {
     if usable {
         picked.to_path_buf()
     } else {
-        picked.join("Rubylight")
+        // ClueHost: its own folder.
+        picked.join(crate::cluehost_identity::INSTALL_FOLDER)
     }
 }
 /// Names for a sentence: "A", "A and B", "A, B and C".

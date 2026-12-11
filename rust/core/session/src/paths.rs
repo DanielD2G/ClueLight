@@ -11,7 +11,8 @@ use std::{
 /// some service accounts.
 pub fn data_root() -> PathBuf {
     PathBuf::from(std::env::var_os("PROGRAMDATA").unwrap_or_else(|| r"C:\ProgramData".into()))
-        .join("Butterpollo")
+        // ClueHost: its own profile, not stock Rubylight's `Butterpollo`.
+        .join(crate::cluehost_identity::DATA_FOLDER)
 }
 
 /// The installed service's profile, `%ProgramData%\Butterpollo\config`.
@@ -38,7 +39,9 @@ fn portable_profile_at(executable: &Path, local_app_data: Option<&OsStr>) -> Res
     }
     Ok(
         PathBuf::from(local_app_data.context("LOCALAPPDATA is unavailable")?)
-            .join("ButterpolloRust/config"),
+            // ClueHost: its own portable profile.
+            .join(crate::cluehost_identity::PORTABLE_FOLDER)
+            .join("config"),
     )
 }
 
@@ -72,7 +75,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let executable = root.path().join("butterpollo.exe");
         let local = root.path().join("local");
-        let expected = local.join("ButterpolloRust/config");
+        // ClueHost: its own portable profile.
+        let expected = local.join("ClueHostPortable").join("config");
         assert_eq!(
             portable_profile_at(&executable, Some(local.as_os_str())).unwrap(),
             expected

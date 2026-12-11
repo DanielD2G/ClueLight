@@ -121,7 +121,10 @@ pub(super) fn unpack(
 /// never followed.
 pub(crate) fn remove_legacy_staging(program_data: &Path) -> Result<()> {
     use std::os::windows::fs::MetadataExt;
-    let folder = program_data.join("Butterpollo").join("setup");
+    // ClueHost: under its own data folder, never stock Rubylight's.
+    let folder = program_data
+        .join(crate::cluehost_identity::DATA_FOLDER)
+        .join("setup");
     let removed = match std::fs::symlink_metadata(&folder) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => Err(error),
@@ -292,18 +295,25 @@ pub(crate) fn register(install: &Path, entries: &[payload::Entry]) -> Result<()>
     let icon = install.join("butterpollo.exe").display().to_string();
     system::write_key(
         HKEY_LOCAL_MACHINE,
-        &format!("{UNINSTALL}\\Butterpollo"),
+        // ClueHost: its own Apps & features entry.
+        &format!("{UNINSTALL}\\{}", crate::cluehost_identity::UNINSTALL_KEY),
         &[
-            ("DisplayName", Value::Text("Rubylight")),
+            (
+                "DisplayName",
+                Value::Text(crate::cluehost_identity::PRODUCT),
+            ),
             ("DisplayVersion", Value::Text(env!("CARGO_PKG_VERSION"))),
-            ("Publisher", Value::Text("Rubylight")),
+            (
+                "Publisher",
+                Value::Text(crate::cluehost_identity::PUBLISHER),
+            ),
             ("InstallLocation", Value::Text(&location)),
             ("DisplayIcon", Value::Text(&icon)),
             ("UninstallString", Value::Text(&uninstall)),
             ("QuietUninstallString", Value::Text(&quiet)),
             (
                 "URLInfoAbout",
-                Value::Text("https://github.com/RamazanKara/Rubylight"),
+                Value::Text(crate::cluehost_identity::ABOUT_URL),
             ),
             ("NoModify", Value::Number(1)),
             ("NoRepair", Value::Number(1)),

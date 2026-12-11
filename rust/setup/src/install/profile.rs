@@ -413,7 +413,8 @@ pub(super) fn secure_profile_with(
 /// The name of the root the host makes for the console's certificate
 /// (`butterpollo_crypto::crypto::CONSOLE_ROOT_NAME`). certutil's `-delstore`
 /// by this name also removes the roots whose name adds a host's own unit.
-pub(super) const CONSOLE_ROOT_NAME: &str = "Rubylight local console";
+// ClueHost: its own name, so neither product's uninstall removes the other's trusted root.
+pub(super) const CONSOLE_ROOT_NAME: &str = "ClueHost local console";
 /// Browsers open the console without a warning once its root is trusted
 /// (see `ConsoleCertificate`). Roots of an earlier console certificate go.
 /// [`trust_console`] where setup has no notes to show, as in an update.

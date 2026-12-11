@@ -11,13 +11,16 @@
 use std::path::{Path, PathBuf};
 
 /// The registry key under HKLM that holds the record.
-pub const KEY: &str = "SOFTWARE\\Rubylight";
+// ClueHost: its own record, not stock Rubylight's.
+pub const KEY: &str = crate::cluehost_identity::REGISTRY_KEY;
 /// The record's value. Absent in a normal installation.
 pub const VALUE: &str = "ServiceName";
 /// The service of a normal installation.
-pub const DEFAULT: &str = "ApolloService";
+// ClueHost: its own service, not stock Rubylight's `ApolloService`.
+pub const DEFAULT: &str = crate::cluehost_identity::SERVICE;
 /// The service of a side-by-side installation.
-pub const SIDE_BY_SIDE: &str = "RubylightService";
+// ClueHost: its own second name, not stock Rubylight's `RubylightService`.
+pub const SIDE_BY_SIDE: &str = crate::cluehost_identity::SIDE_BY_SIDE_SERVICE;
 /// The value of a service's key ([`service_key`]) that says what it runs.
 pub const IMAGE_PATH: &str = "ImagePath";
 
@@ -73,14 +76,20 @@ mod tests {
         assert_eq!(from_record(None), DEFAULT);
         assert_eq!(from_record(Some("")), DEFAULT);
         assert_eq!(from_record(Some("SunshineService")), DEFAULT);
-        assert_eq!(from_record(Some("RubylightService")), SIDE_BY_SIDE);
-        assert_eq!(from_record(Some(" rubylightservice ")), SIDE_BY_SIDE);
+        // ClueHost: its own second name; stock Rubylight's names nothing here.
+        assert_eq!(from_record(Some("ClueHostHostBeside")), SIDE_BY_SIDE);
+        assert_eq!(from_record(Some(" cluehosthostbeside ")), SIDE_BY_SIDE);
+        assert_eq!(from_record(Some("RubylightService")), DEFAULT);
     }
     #[test]
     fn the_record_or_rubylights_own_service_names_the_service() {
         let none = |_: &str| None;
         assert_eq!(service_named(None, none), DEFAULT);
-        assert_eq!(service_named(Some("RubylightService"), none), SIDE_BY_SIDE);
+        // ClueHost: its own second name.
+        assert_eq!(
+            service_named(Some("ClueHostHostBeside"), none),
+            SIDE_BY_SIDE
+        );
         // The record lost or malformed: Rubylight's service still says.
         let side = |name: &str| {
             (name == SIDE_BY_SIDE).then(|| PathBuf::from(r"C:\Rubylight\butterpollo-service.exe"))

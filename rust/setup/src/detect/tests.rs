@@ -48,7 +48,8 @@ fn an_apollo_service_with_another_program_is_never_rubylights() {
 #[test]
 fn the_profiles_mark_keeps_an_installation_side_by_side() {
     let entry = || {
-        let mut ours = product("Rubylight", "Butterpollo");
+        // ClueHost: its own Apps & features entry.
+        let mut ours = product("ClueHost", crate::cluehost_identity::UNINSTALL_KEY);
         ours.location = Some(PathBuf::from(r"C:\Program Files\Rubylight"));
         ours
     };
@@ -188,7 +189,8 @@ fn side_by_side_promises_no_change_and_no_replacement() {
     let keeping = summary(&found, &folder, true, false);
     assert!(!keeping.contains("replaced"), "{keeping}");
     assert!(keeping.contains("Sunshine and its drivers are not changed"));
-    assert!(keeping.contains("RubylightService"), "{keeping}");
+    // ClueHost: its own second name.
+    assert!(keeping.contains(host_service::SIDE_BY_SIDE), "{keeping}");
     assert!(keeping.contains("nothing is imported"), "{keeping}");
     assert!(keeping.ends_with(SYSTEM_CHANGES));
     // An update of an installed Rubylight removes no host, and says so.
@@ -222,13 +224,20 @@ fn a_picked_folder_is_used_only_when_empty_or_already_rubylight() {
     let games = root.path().join("games");
     std::fs::create_dir(&games).unwrap();
     std::fs::write(games.join("game.exe"), b"").unwrap();
-    assert_eq!(chosen_folder(&games), games.join("Rubylight"));
+    // ClueHost: its own folder.
+    assert_eq!(
+        chosen_folder(&games),
+        games.join(crate::cluehost_identity::INSTALL_FOLDER)
+    );
     let ours = root.path().join("ours");
     std::fs::create_dir(&ours).unwrap();
     std::fs::write(ours.join("manifest.json"), b"[]").unwrap();
     assert_eq!(chosen_folder(&ours), ours);
     let drive = std::path::Path::new("C:\\");
-    assert_eq!(chosen_folder(drive), drive.join("Rubylight"));
+    assert_eq!(
+        chosen_folder(drive),
+        drive.join(crate::cluehost_identity::INSTALL_FOLDER)
+    );
 }
 #[test]
 fn an_installation_that_cannot_stay_offers_program_files_instead() {
@@ -265,8 +274,9 @@ fn an_installation_that_cannot_stay_offers_program_files_instead() {
     // Without a service, the Apps entry names the folder.
     let entry = Found {
         butterpollo: Some(Product {
-            key: "Butterpollo".into(),
-            name: "Rubylight".into(),
+            // ClueHost: its own Apps & features entry.
+            key: crate::cluehost_identity::UNINSTALL_KEY.into(),
+            name: "ClueHost".into(),
             version: "2.1.0".into(),
             location: Some(installed.clone()),
             uninstall: None,
