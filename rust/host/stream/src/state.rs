@@ -33,8 +33,8 @@ use codec_probe::{
     CODEC_RETRY_MIN, CodecRetry, focus_summary, focus_verdict, pyrowave_pass, pyrowave_retry_delay,
 };
 use library_file::{load_library, normalize_library};
-pub(crate) use lifecycle::drop_displays_then_audio;
 pub(crate) use lifecycle::app_identity;
+pub(crate) use lifecycle::drop_displays_then_audio;
 pub use lifecycle::{AppStop, RetainedDisplay, take_retained};
 #[cfg(test)]
 use packed_probe::{PACKED_SESSION_TRIES, packed_mode_names};
