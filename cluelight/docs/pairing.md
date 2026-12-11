@@ -1,6 +1,6 @@
 # Pairing a device from this PC (for agents)
 
-A ClueLight host serves `\\.\pipe\ClueHost.Pairing` (`rust/host/stream/src/cluehost_pairing.rs`), and `cluehostctl.exe` (`cluelight/ui/cluehostctl`, CI artifact `cluehostctl`) enters a device's PIN through it. It needs no console password. It works only on this PC: the pipe refuses remote clients, its access list denies network logons and admits SYSTEM, Administrators and users signed in at the PC, and each caller is checked again when it connects. Every use is logged with the device's name in the host log.
+A ClueLight host serves `\\.\pipe\ClueLight.Pairing` (`rust/host/stream/src/cluelight_pairing.rs`), and `cluelightctl.exe` (`cluelight/ui/cluelightctl`, CI artifact `cluelightctl`) enters a device's PIN through it. It needs no console password. It works only on this PC: the pipe refuses remote clients, its access list denies network logons and admits SYSTEM, Administrators and users signed in at the PC, and each caller is checked again when it connects. Every use is logged with the device's name in the host log.
 
 1. Start pairing on the device: in Clue, add or select the PC; Clue shows a four-digit PIN and waits.
 2. Read the PIN. On the shared test tablet (adb serial `HA2PLGSY`; take `tablet.lock` in the notes folder first):
@@ -9,14 +9,14 @@ A ClueLight host serves `\\.\pipe\ClueHost.Pairing` (`rust/host/stream/src/clueh
 3. On the PC:
 
    ```powershell
-   cluehostctl.exe pin 1234 --name "Test tablet"
+   cluelightctl.exe pin 1234 --name "Test tablet"
    ```
 
    - `--name` names the paired device (default: the name it asked with).
    - `--device <name>` picks the waiting device by the name it asked with, when several wait.
    - `--access play|view|all` sets what it may do. The default is `play` (Rubylight's "Play games"); use `all` only when a test needs everything.
 
-   Exit codes: `0` the PIN was sent, `1` the host refused it (the message says why: no device waiting, several waiting, bad PIN format), `2` usage, `3` no ClueHost host is running on this PC.
+   Exit codes: `0` the PIN was sent, `1` the host refused it (the message says why: no device waiting, several waiting, bad PIN format), `2` usage, `3` no ClueLight host is running on this PC.
 4. The device finishes pairing. The host cannot check a PIN beforehand, because the device made it up. A wrong PIN fails the handshake, and the device asks again.
 
-The pipe exists only while a host built from this branch runs. The stock Rubylight installed on this PC does not serve it, so `cluehostctl` answers with exit code `3` there.
+The pipe exists only while a host built from this branch runs. The stock Rubylight installed on this PC does not serve it, so `cluelightctl` answers with exit code `3` there.
