@@ -142,8 +142,9 @@ pub fn adopt(saved: &mut Defaults, current: &Defaults, owned: impl Fn(&str) -> b
 
 /// The roles to switch back when the stream ends, with the device for each:
 /// those on a host endpoint (`owned` includes the stream's sink) whose target
-/// is another device. A role the user moved to a device of their own during
-/// the stream is left there.
+/// is another device, and those whose current default vanished (the host
+/// endpoint is gone) while a target exists. A role the user moved to a
+/// device of their own during the stream is left there.
 pub fn switches(
     current: &Defaults,
     targets: &Defaults,
@@ -152,8 +153,13 @@ pub fn switches(
     (0..3)
         .filter_map(|index| {
             let target = targets[index].as_ref()?;
-            let now = current[index].as_deref()?;
-            (owned(now) && now != target).then(|| (index, target.clone()))
+            let restore = match current[index].as_deref() {
+                Some(now) => owned(now) && now != target,
+                // No current default: try the target, as
+                // [`MicrophoneDefaults::restore`] does.
+                None => true,
+            };
+            restore.then(|| (index, target.clone()))
         })
         .collect()
 }
@@ -360,7 +366,19 @@ mod tests {
     #[test]
     fn roles_on_a_users_device_are_left_alone() {
         let targets = ids([SPEAKERS, SPEAKERS, SPEAKERS]);
-        assert!(switches(&ids([HEADSET, SPEAKERS, ""]), &targets, owned).is_empty());
+        assert!(switches(&ids([HEADSET, SPEAKERS, HEADSET]), &targets, owned).is_empty());
+    }
+
+    #[test]
+    fn a_role_whose_current_default_vanished_is_restored_to_its_target() {
+        // The host endpoint disappeared mid-stream: roles with no current
+        // default but a target are switchable, roles with no target are not.
+        let targets = ids([SPEAKERS, "", SPEAKERS]);
+        assert_eq!(
+            switches(&ids(["", SINK, ""]), &targets, owned),
+            [(0, SPEAKERS.to_string()), (2, SPEAKERS.to_string())]
+        );
+        assert!(switches(&ids(["", "", ""]), &ids(["", "", ""]), owned).is_empty());
     }
 
     #[test]
