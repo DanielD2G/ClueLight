@@ -313,10 +313,25 @@ fn main() {
             ));
         }
         Err(error) => {
+            // Not contention, but still no lock: fail closed like contention
+            // instead of running unlocked. Two setups staging under each
+            // other is exactly what this lock exists to prevent, and a lock
+            // that cannot be taken (permissions, a wedged folder) must not
+            // silently downgrade to none. The service's unattended repair is
+            // the one quiet skip, as on contention.
             log::line(format!(
-                "warning: the setup-wide lock could not be taken ({error}); continuing without it"
+                "the setup-wide lock could not be taken ({error}); not running unlocked"
             ));
-            None
+            if args.repair_drivers && !args.now {
+                std::process::exit(0);
+            }
+            std::process::exit(failed(
+                args.quiet,
+                "The setup-wide lock could not be taken",
+                &anyhow::anyhow!(
+                    "Rubylight setup could not take its lock ({error}), so nothing has been changed. Check the Rubylight folder permissions, then run setup again."
+                ),
+            ));
         }
     };
     // Tasks and ephemeral folders of setups that died mid-run, now that no
@@ -939,9 +954,14 @@ mod tests {
         // Declining UAC is 1223 with no error dialog behind it.
         assert!(main.contains("Ok(1223) =>"));
         assert!(main.contains("cancelled at the administrator prompt"));
-        // One setup at a time; the service's unattended repair skips.
+        // One setup at a time; the service's unattended repair skips. A lock
+        // that cannot be taken at all refuses too (fail closed), never a
+        // continue-without-it warning.
         assert!(main.contains("system::try_setup_lock()"));
         assert!(main.contains("Another Rubylight setup is running"));
+        assert!(main.contains("The setup-wide lock could not be taken"));
+        // Built at runtime so this pin does not match its own source text.
+        assert!(!main.contains(concat!("continuing without ", "it")));
         assert!(main.contains("args.repair_drivers && !args.now"));
         assert!(main.contains("system::sweep_stale_setup_tasks()"));
     }
