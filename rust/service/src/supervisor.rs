@@ -97,22 +97,6 @@ fn record_restart_limit(config: &std::path::Path, failures: usize, cause: &str) 
     }
 }
 
-/// A host that now starts cleanly ends the previous give-up episode: its
-/// stale marker (if the host itself did not already surface and delete it)
-/// is cleared here, on spawn success only — never on the give-up itself,
-/// which is what writes it.
-fn clear_restart_limit(config: &std::path::Path) {
-    match std::fs::remove_file(restart_limit_marker(config)) {
-        Ok(()) => {
-            tracing::info!("the stale restart-limit marker was cleared; the host started again")
-        }
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            tracing::warn!(%error, "the stale restart-limit marker could not be removed")
-        }
-    }
-}
-
 /// How long the host's session journal may go without a heartbeat before
 /// the host counts as wedged: three of its 60 s beats
 /// (`session_state::HEARTBEAT_MS` in the host crate), so a host merely
@@ -476,7 +460,11 @@ fn supervise() -> Result<()> {
                     child = Some(process);
                     heartbeat.restarted();
                     due.launched();
-                    clear_restart_limit(&config);
+                    // Deliberately no restart-limit marker clear here: the host
+                    // surfaces the previous give-up and deletes the marker at
+                    // its own startup (`surface_service_restart_limit`), and
+                    // clearing it right after spawn raced that surfacing and
+                    // could delete the marker before the host ever read it.
                 }
                 Err(e) => {
                     tracing::warn!(error=%e,"service host launch failed");
@@ -691,7 +679,7 @@ mod tests {
         assert!(!suspended.stale(Some(0), true, beat, started));
     }
     #[test]
-    fn the_restart_limit_marker_is_recorded_and_cleared_on_a_clean_start() {
+    fn the_restart_limit_marker_is_recorded_for_the_host_to_surface() {
         let dir = std::env::temp_dir().join(format!(
             "rubylight-restart-limit-test-{}-{}",
             std::process::id(),
@@ -703,15 +691,14 @@ mod tests {
         let marker = restart_limit_marker(&dir);
         assert_eq!(marker, dir.join("service-restart-limit.json"));
         assert!(!marker.exists());
-        // Clearing nothing is not an error.
-        clear_restart_limit(&dir);
         record_restart_limit(&dir, 5, "host exit");
         let body = std::fs::read_to_string(&marker).unwrap();
         assert!(body.contains("\"failures\":5"), "{body}");
         assert!(body.contains("\"restarted\":false"), "{body}");
-        // A successful spawn clears the stale marker from the last episode.
-        clear_restart_limit(&dir);
-        assert!(!marker.exists());
+        // The marker stays on disk for the host to surface and delete at its
+        // startup: the supervisor must not clear it on spawn (that raced the
+        // host's read and could swallow the give-up before it was shown).
+        assert!(marker.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
