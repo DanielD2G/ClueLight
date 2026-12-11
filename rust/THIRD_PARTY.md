@@ -4,6 +4,37 @@ Rubylight is GPL-3.0-only. Its administration console is a Svelte application se
 
 Clipboard images are decoded and encoded with the `png` crate 0.18 (MIT OR Apache-2.0, image-rs contributors, https://github.com/image-rs/image-png) and the DEFLATE crates it brings: `fdeflate` (MIT OR Apache-2.0), `miniz_oxide` (MIT OR Zlib OR Apache-2.0), `adler2` (0BSD OR MIT OR Apache-2.0) and `simd-adler32` (MIT). It was chosen over the `image` crate, which would add decoders the host never uses; it is pure Rust and fuzzed upstream, and `butterpollo-core`'s `clipboard_image` bounds every image's dimensions and pixel count before it allocates them.
 
+Nightjar desktop's native bitstream layer (`client/protocol/desktop-media/src/native_decode/`, Phases 1–2 of `docs/designs/30-native-desktop-decoders.md`) parses H.264 parameter sets and slice headers through cros-codecs 0.0.6 (BSD-3-Clause, Copyright 2022 The ChromiumOS Authors, https://github.com/google/crosvm/tree/main/media/libcros_codecs), used with default features only so no VA-API/V4L2 backend code is linked. Its LICENSE ships with the crate; the recorded notice follows.
+
+```
+Copyright 2022 The ChromiumOS Authors
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors
+   may be used to endorse or promote products derived from this software without
+   specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 The negotiated HEVC intra-refresh policy follows Eftimin70's Xbox workaround and the verified finite-GOP/CTB-row configuration in [Nonary/vibeshine commit 5671498](https://github.com/Nonary/vibeshine/commit/5671498664f5a8f14e959d4ba05904f11c92525c). Rubylight's Rust implementation adds paired-setting verification and restores its previous policy when the driver rejects the workaround. Startup and recovery keyframe requests remain enabled. This adaptation remains under GPL-3.0-only.
 
 Per-app stream-menu commands (`rust/core/input-policy/src/menu_commands.rs`, the app key `menu-cmd`) follow [AlkaidLab/foundation-sunshine](https://github.com/AlkaidLab/foundation-sunshine)'s menu commands (`src/process.cpp`, `src/nvhttp/apps.cpp`, GPL-3.0, the Foundation Sunshine authors); the undo that runs when the app closes is Rubylight's. Settings backup and restore (`rust/core/session/src/settings_backup.rs`, `rust/host/stream/src/settings_backup.rs`, the tray's **Back up settings** and **Restore settings...**) follow its tray export, import and restore (v2025.1011.143611, pull request 248, GPL-3.0); the archive format, its checks and the staged restore are Rubylight's.

@@ -636,6 +636,15 @@ full notice ships in the app as client/app/src/main/assets/NOTICE-SONORA.txt. Ni
 desktop's microphone noise suppression and automatic gain
 (client/protocol/desktop-media/src/stream/mic_dsp.rs) run through the same sonora port.
 
+cros-codecs
+
+Nightjar desktop's native bitstream layer (client/protocol/desktop-media/src/native_decode/)
+parses H.264 parameter sets and slice headers through cros-codecs 0.0.6
+(https://github.com/google/crosvm/tree/main/media/libcros_codecs), the ChromeOS/CrosVM
+stateless codec parsers, used with default features only (no VA-API/V4L2 backend).
+Copyright 2022 The ChromiumOS Authors. BSD 3-Clause; the full notice ships with the crate
+(its LICENSE file) and is recorded in rust/THIRD_PARTY.md.
+
 Snapdragon Game Super Resolution 1 (SGSR 1)
 
 Nightjar's SGSR 1 upscaler adapts the mobile RGBA shader of Qualcomm's Snapdragon Game Super
