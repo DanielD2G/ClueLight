@@ -5,15 +5,28 @@ use super::*;
 const ANOTHER_DEVICE_PAIRING_MSG: &str =
     "another device is pairing with this PC; finish or cancel that first";
 
-/// Whether a legacy `/pair` initiation may start from `peer`: from this PC or
-/// the local network only, judged as the console judges reach
+/// Whether a legacy `/pair` initiation may start from `peer` on `local`:
+/// from this PC or the local network only, judged as the console judges reach
 /// ([`crate::network::peer_reach`]). The legacy handshake derives its PIN key
 /// from the salt it sends in the clear, so a passive observer who captures a
 /// pairing started from the internet can recover the 4-digit PIN offline and
 /// finish it; a LAN-only start keeps that oracle off the internet. SPAKE2
 /// (`/access/v1/pake/*`) is untouched, and a stock LAN pairing is unaffected.
-pub(super) fn pairing_initiation_allowed(peer: std::net::SocketAddr) -> bool {
+///
+/// A shared-space (100.64/10) peer only counts as local when it reached a
+/// shared-space address of this PC too — the [`crate::network::play_refusal`]
+/// predicate: a CGNAT neighbour's address arrives on the LAN address (a
+/// forwarded guest port, or a router behind the ISP's NAT handing over its
+/// LAN address), and that peer is on the internet side of the NAT, not a
+/// Tailscale/LAN peer. Real Tailscale traffic arrives on the Tailscale
+/// address, so it is unaffected.
+pub(super) fn pairing_initiation_allowed(
+    peer: std::net::SocketAddr,
+    local: std::net::SocketAddr,
+) -> bool {
     crate::network::peer_reach(peer) <= crate::network::Reach::Lan
+        && !(crate::network::shared_address_space(peer.ip())
+            && !crate::network::shared_address_space(local.ip()))
 }
 
 pub(super) async fn pair(
@@ -29,7 +42,7 @@ pub(super) async fn pair(
             None,
         );
     }
-    match do_pair_peer(h, &args, connection.peer).await {
+    match do_pair_peer(h, &args, connection.peer, connection.local).await {
         Ok(fields) => xml(
             200,
             &fields
@@ -106,13 +119,19 @@ pub async fn do_pair(
     args: &Args,
     peer: std::net::IpAddr,
 ) -> Result<Vec<(String, String)>> {
-    do_pair_peer(h, args, std::net::SocketAddr::new(peer, 0)).await
+    // Test support has no connection to take a local address from: the peer is
+    // taken to have arrived on one of this PC's addresses of its own kind, so
+    // the CGNAT-neighbour check is judged at the HTTP route, which passes the
+    // real `connection.local`.
+    let peer_addr = std::net::SocketAddr::new(peer, 0);
+    do_pair_peer(h, args, peer_addr, peer_addr).await
 }
 
 async fn do_pair_peer(
     h: Shared,
     args: &Args,
     peer_addr: std::net::SocketAddr,
+    local_addr: std::net::SocketAddr,
 ) -> Result<Vec<(String, String)>> {
     let peer = peer_addr.ip().to_canonical();
     let id = args.get("uniqueid").context("missing uniqueid")?.clone();
@@ -131,7 +150,7 @@ async fn do_pair_peer(
         bail!("pairing is disabled");
     }
     if args.get("phrase").is_some_and(|s| s == "getservercert") {
-        if !pairing_initiation_allowed(peer_addr) {
+        if !pairing_initiation_allowed(peer_addr, local_addr) {
             bail!("pairing is only available from the local network");
         }
         let text = args
@@ -594,26 +613,36 @@ mod notice_tests {
     #[test]
     fn legacy_pairing_initiation_is_local_network_only() {
         use std::net::SocketAddr;
-        // This PC, a LAN address, carrier-grade NAT (Tailscale) and a unique-local
-        // IPv6 address may start a legacy pairing, as a stock LAN client does.
-        for allowed in [
-            "127.0.0.1:47984",
-            "192.168.4.20:5000",
-            "10.0.0.2:9",
-            "100.64.1.2:9",
-            "[::1]:9",
-            "[fd00:1:2:3::1]:9",
+        let addr = |text: &str| text.parse::<SocketAddr>().unwrap();
+        // This PC, a LAN address, carrier-grade NAT (Tailscale) reaching this
+        // PC's own shared-space address, and a unique-local IPv6 address may
+        // start a legacy pairing, as a stock LAN client does.
+        for (peer, local) in [
+            ("127.0.0.1:47984", "127.0.0.1:47984"),
+            ("192.168.4.20:5000", "192.168.4.69:47984"),
+            ("10.0.0.2:9", "10.0.0.1:47984"),
+            ("100.64.1.2:9", "100.64.1.1:47984"),
+            ("[::1]:9", "[::1]:47984"),
+            ("[fd00:1:2:3::1]:9", "[fd00::1]:47984"),
         ] {
             assert!(
-                pairing_initiation_allowed(allowed.parse::<SocketAddr>().unwrap()),
-                "{allowed}"
+                pairing_initiation_allowed(addr(peer), addr(local)),
+                "{peer} on {local}"
             );
         }
         // An internet peer may not: it would get the offline PIN oracle.
-        for refused in ["8.8.8.8:5000", "203.0.113.9:47984"] {
+        for (peer, local) in [
+            ("8.8.8.8:5000", "192.168.4.69:47984"),
+            ("203.0.113.9:47984", "192.168.4.69:47984"),
+            // A CGNAT neighbour is in the same 100.64/10 space by address, but
+            // arriving on this PC's LAN address puts it on the internet side
+            // of the NAT, not on the local network: refused like `/play`.
+            ("100.64.1.2:9", "192.168.4.69:47984"),
+            ("100.64.1.2:9", "127.0.0.1:47984"),
+        ] {
             assert!(
-                !pairing_initiation_allowed(refused.parse::<SocketAddr>().unwrap()),
-                "{refused}"
+                !pairing_initiation_allowed(addr(peer), addr(local)),
+                "{peer} on {local}"
             );
         }
     }

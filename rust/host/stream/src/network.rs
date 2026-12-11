@@ -256,7 +256,7 @@ pub fn web_reach(config: &Config) -> Reach {
 
 /// Carrier-grade NAT space, 100.64.0.0/10: Tailscale's addresses, and also the WAN side of a
 /// router behind an ISP's NAT, whose other customers connect from it.
-fn shared_address_space(address: IpAddr) -> bool {
+pub(crate) fn shared_address_space(address: IpAddr) -> bool {
     matches!(address.to_canonical(), IpAddr::V4(ip) if ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
 }
 
