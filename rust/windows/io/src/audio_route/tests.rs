@@ -1551,8 +1551,14 @@ fn restore_does_not_call_set_default_for_an_absent_target() -> Result<()> {
     };
 
     let err = restore_with(dir.path(), &all, false, &backend).unwrap_err();
-    assert!(err.to_string().contains("still waiting for its device"), "{err:#}");
-    assert!(has_pending_playback(dir.path()), "journal stays pending while the device is absent");
+    assert!(
+        err.to_string().contains("still waiting for its device"),
+        "{err:#}"
+    );
+    assert!(
+        has_pending_playback(dir.path()),
+        "journal stays pending while the device is absent"
+    );
     // The present headset role restored; the absent TV roles were never set (the fake
     // would have applied them, which is exactly the call that must not happen).
     assert_eq!(
@@ -1575,6 +1581,46 @@ fn restore_does_not_call_set_default_for_an_absent_target() -> Result<()> {
         virtual_sink: false,
     });
     restore_with(dir.path(), &all, false, &backend)?;
+    assert!(!has_pending_playback(dir.path()));
+    assert_eq!(
+        *backend.playback.lock().unwrap(),
+        [
+            Some("{hdmi-tv}".into()),
+            Some("{hdmi-tv}".into()),
+            Some("{headset}".into()),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn restore_attempts_targets_when_enumeration_came_back_empty() -> Result<()> {
+    // An empty endpoint list is a failed enumeration, not proof the saved
+    // device is absent: the restore must still be attempted instead of
+    // blocking on a device that may well be there.
+    let dir = tempfile::tempdir()?;
+    let journal = Journal {
+        before: [
+            Some("{hdmi-tv}".into()),
+            Some("{hdmi-tv}".into()),
+            Some("{headset}".into()),
+        ],
+        applied: "{steam}".into(),
+        format: None,
+        capture_before: Default::default(),
+    };
+    save(dir.path(), &journal)?;
+    let backend = FakeRestoreBackend {
+        playback: Mutex::new([
+            Some("{steam}".into()),
+            Some("{steam}".into()),
+            Some("{steam}".into()),
+        ]),
+        capture: Mutex::new(Default::default()),
+        unplugged: Mutex::new(vec![]),
+    };
+
+    restore_with(dir.path(), &[], false, &backend)?;
     assert!(!has_pending_playback(dir.path()));
     assert_eq!(
         *backend.playback.lock().unwrap(),

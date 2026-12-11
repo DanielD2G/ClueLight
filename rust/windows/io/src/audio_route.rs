@@ -226,9 +226,12 @@ fn restore_with_logging(
             butterpollo_media_policy::audio_defaults::switches(&current, &targets, switchable)
         {
             let role = butterpollo_media_policy::audio_defaults::ROLE_NAMES[index];
-            if !all
-                .iter()
-                .any(|endpoint| endpoint.id.eq_ignore_ascii_case(&target))
+            // An empty enumeration is a failed one, not proof every device
+            // is absent: only skip when endpoints were actually listed.
+            if !all.is_empty()
+                && !all
+                    .iter()
+                    .any(|endpoint| endpoint.id.eq_ignore_ascii_case(&target))
             {
                 // The saved device is not present (powered off or disabled; `all` holds only
                 // active endpoints): don't call SetDefaultEndpoint for it. Windows fires
