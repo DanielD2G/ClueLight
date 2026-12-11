@@ -283,6 +283,26 @@ fn a_tunnelled_peers_packet_size_is_capped_to_fit_the_outer_wire() {
 }
 
 #[test]
+fn peer_wire_overhead_counts_tunnel_sealing_for_a_shared_address_peer() {
+    use super::super::{TUNNEL_OVERHEAD, peer_wire_overhead};
+    use butterpollo_media_policy::network_pacing::overhead;
+    // Shared-address (bind_address) mode: the tunnel registers the service IP
+    // with an ephemeral port, so the stream peer's port differs. The sealing
+    // must still be counted, by IP, not only on an exact port match.
+    let shared: std::net::IpAddr = "198.51.100.23".parse().unwrap();
+    let peer = std::net::SocketAddr::new(shared, 47990);
+    assert_eq!(peer_wire_overhead(false, peer), overhead(false));
+    let mark =
+        rubylight_traverse::peers::register(std::net::SocketAddr::new(shared, 50011), "phone");
+    assert_eq!(
+        peer_wire_overhead(false, peer),
+        overhead(false) + TUNNEL_OVERHEAD
+    );
+    drop(mark);
+    assert_eq!(peer_wire_overhead(false, peer), overhead(false));
+}
+
+#[test]
 fn only_what_reached_the_socket_is_counted_for_the_link_rate_controller() {
     use butterpollo_media_policy::network_pacing::overhead;
     // Ten offered, three refused: seven datagrams and the bytes the socket took.

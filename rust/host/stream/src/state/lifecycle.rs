@@ -127,14 +127,28 @@ impl Host {
         self.stop_app_expected(why, ExpectedApp::Any);
     }
 
-    /// [`stop_app`] that only ends the app still identified by `expected`,
-    /// rechecked where the app is taken, after the settle and party-audio
-    /// teardown that precede it. Returns whether the stop went ahead.
+    /// [`stop_app`] that only ends the app still identified by `expected`:
+    /// checked before anything is torn down, and rechecked where the app is
+    /// taken, after the settle and party-audio teardown that precede it.
+    /// Returns whether the stop went ahead.
     pub(crate) fn stop_app_if(&self, why: AppStop<'_>, expected: Option<AppIdentity>) -> bool {
         self.stop_app_expected(why, ExpectedApp::Identity(expected))
     }
 
     fn stop_app_expected(&self, why: AppStop<'_>, expected: ExpectedApp) -> bool {
+        // A guarded stop whose app has already been replaced must not reach
+        // the settle, party-audio teardown or session teardown below: those
+        // belong to the new launch. Peek first; the take below rechecks.
+        if let ExpectedApp::Identity(want) = &expected {
+            let current = self.current_app.lock().unwrap().as_ref().map(app_identity);
+            if current.as_ref() != want.as_ref() {
+                tracing::warn!(
+                    reason = why.reason(),
+                    "the running app changed before it could be stopped; leaving the new app alone"
+                );
+                return false;
+            }
+        }
         // Shutdown's whole stop runs under main's wait: the audio route may hold
         // only the earlier of its own wait and the deadline main passed, which
         // already leaves main's margin for the route to go back.
@@ -974,11 +988,20 @@ mod drop_outside_lock_tests {
             butterpollo_win_io::audio_route::Route::detached(&f.host.directory),
         ));
         *f.host.current_app.lock().unwrap() = Some(running);
+        // A party-audio recovery journal is only consumed by party teardown's
+        // speaker recovery: its survival proves a mismatched guarded stop
+        // returned before reaching that teardown.
+        let journal = butterpollo_win_io::audio_party_route::journal_path(&f.host.directory);
+        std::fs::write(&journal, "not a journal").unwrap();
         // The reaper decided on the previous launch's app: a new launch's
         // app (same app and owner, fresh generation) is not stopped, and
         // its audio route is not released under it.
         let stale = (expected.0, expected.1.clone(), "old-launch".to_string());
         assert!(!f.host.stop_app_if(AppStop::Test, Some(stale)));
+        assert!(
+            journal.exists(),
+            "a mismatched guarded stop must not reach party-audio teardown"
+        );
         assert_eq!(
             f.host
                 .current_app
@@ -991,9 +1014,14 @@ mod drop_outside_lock_tests {
         assert!(f.host.app_audio.lock().unwrap().is_some());
         // Expecting no app does not stop one either.
         assert!(!f.host.stop_app_if(AppStop::Test, None));
+        assert!(journal.exists());
         assert!(f.host.current_app.lock().unwrap().is_some());
         // The app the stop was decided on is stopped, with its route.
         assert!(f.host.stop_app_if(AppStop::Test, Some(expected)));
+        assert!(
+            !journal.exists(),
+            "party-audio teardown consumes the journal on a stop that goes ahead"
+        );
         assert!(f.host.current_app.lock().unwrap().is_none());
         assert!(f.host.app_audio.lock().unwrap().is_none());
     }

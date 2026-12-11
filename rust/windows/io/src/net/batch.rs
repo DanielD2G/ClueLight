@@ -123,6 +123,10 @@ impl Batch {
     /// socket, up to `wait` from now or [`super::WRITABLE_WAIT`] from the frame's
     /// first refusal, whichever is later (see [`Batch::frame_wait_spent`]).
     pub fn begin_frame(&mut self, wait: std::time::Duration) {
+        // Segmentation gets one fresh chance per frame: a transient failure
+        // (`WSAEMSGSIZE` and kin) must not leave every later frame on
+        // individual datagrams.
+        self.offload = true;
         let now = std::time::Instant::now();
         self.frame = Some(FrameWait {
             until: now + wait,
@@ -139,6 +143,7 @@ impl Batch {
         wait: std::time::Duration,
         enobufs_wait: std::time::Duration,
     ) {
+        self.offload = true;
         let now = std::time::Instant::now();
         self.frame = Some(FrameWait {
             until: now + wait,

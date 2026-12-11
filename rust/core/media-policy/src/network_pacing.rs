@@ -726,14 +726,16 @@ pub const STARTUP_ENOBUFS_FRAMES: u32 = 15;
 pub const STARTUP_ENOBUFS_WAIT: Duration = Duration::from_millis(30);
 
 /// Total transient `WSAENOBUFS` retry budget for one video frame (`frame` is
-/// the 1-based wire frame counter). Steady-state frames keep [`SEND_FRAME_WAIT`]
-/// even at high refresh rates so brief driver buffer exhaustion recovers without
-/// adding latency when the adapter accepts datagrams immediately.
-pub fn enobufs_frame_wait(frame: u32) -> Duration {
+/// the 1-based wire frame counter, `period` the frame interval). Startup
+/// frames keep the wider [`STARTUP_ENOBUFS_WAIT`]; steady-state frames wait
+/// at most one frame period ([`frame_send_wait`]), so brief driver buffer
+/// exhaustion recovers without holding a high-refresh frame past its
+/// successor, and adds no latency when the adapter accepts datagrams at once.
+pub fn enobufs_frame_wait(frame: u32, period: Duration) -> Duration {
     if (1..=STARTUP_ENOBUFS_FRAMES).contains(&frame) {
         STARTUP_ENOBUFS_WAIT
     } else {
-        SEND_FRAME_WAIT
+        frame_send_wait(period)
     }
 }
 

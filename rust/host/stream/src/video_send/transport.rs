@@ -247,7 +247,7 @@ impl Transport<'_> {
         // window so startup bursts do not drop while QoS and adapter queues warm.
         self.batch.begin_frame_with_enobufs(
             network_pacing::frame_send_wait(period),
-            network_pacing::enobufs_frame_wait(frame.wire_frame),
+            network_pacing::enobufs_frame_wait(frame.wire_frame, period),
         );
         let waits = self.batch.waits.unwrap();
         Sending {
