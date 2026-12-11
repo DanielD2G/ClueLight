@@ -204,7 +204,10 @@ fn lock_discovery_caches() -> MutexGuard<'static, HashMap<PathBuf, DiscoveryCach
 /// The launcher discovery, cached like [`installed`]: a fresh scan (at most five
 /// minutes old, under the same settings) is reused, a stale one is served while a
 /// new scan runs on its own thread, and concurrent first requests share the one
-/// scan, which runs in background mode so it never competes with a stream.
+/// scan, which runs in background mode so it never competes with a stream. A scan
+/// under other settings is served only while one is still running: otherwise the
+/// request scans under the new settings at once, so a launcher just turned off
+/// reads `disabled` (and lists no games) instead of its last state.
 fn discovery_games(h: &Shared) -> (Vec<library::Game>, Value) {
     let settings = settings(h);
     let key = format!("{settings:?}");
@@ -220,13 +223,18 @@ fn discovery_games(h: &Shared) -> (Vec<library::Game>, Value) {
             cache.sources.clone().unwrap_or_else(|| json!([])),
         );
     }
-    if cache.games.is_some() {
+    // Served stale only under the settings it ran with (expiry, or `stale` after an
+    // import), or while a scan is already running: its result is dropped if the
+    // settings moved on since it started, and the next request rescans. Settings
+    // that moved with no scan running fall through to the scan below.
+    if cache.games.is_some() && (cache.settings == key || cache.running) {
         if !cache.running {
             cache.running = true;
             cache.stale = false;
-            cache.settings = key;
+            cache.settings = key.clone();
             let directory = h.directory.clone();
             let scanner = settings.clone();
+            let scan_key = key.clone();
             let spawned = std::thread::Builder::new()
                 .name("library-discovery".into())
                 .spawn(move || {
@@ -238,14 +246,20 @@ fn discovery_games(h: &Shared) -> (Vec<library::Game>, Value) {
                     let mut caches = lock_discovery_caches();
                     let cache = caches.entry(directory).or_default();
                     match catalog {
-                        Ok(catalog) => {
+                        Ok(catalog) if cache.settings == scan_key => {
                             cache.sources = serde_json::to_value(&catalog.sources).ok();
                             cache.games = Some(catalog.games);
                             cache.at = Some(Instant::now());
                         }
+                        // The settings moved on while this scan ran: keeping its
+                        // games under the new settings would serve the old answer
+                        // as fresh, so the next request rescans under those.
+                        Ok(_) => {}
                         Err(_) => {
                             tracing::error!("the launcher discovery panicked");
-                            cache.at = retry_soon();
+                            if cache.settings == scan_key {
+                                cache.at = retry_soon();
+                            }
                         }
                     }
                     cache.running = false;
@@ -261,14 +275,16 @@ fn discovery_games(h: &Shared) -> (Vec<library::Game>, Value) {
             cache.sources.clone().unwrap_or_else(|| json!([])),
         );
     }
-    // Nothing cached yet: scan now, under the lock, so concurrent first requests
-    // coalesce onto this one scan instead of each starting their own.
+    // Nothing cached yet, or the settings moved: scan now, under the lock, so
+    // concurrent first requests coalesce onto this one scan instead of each
+    // starting their own.
     let catalog = butterpollo_win_io::library::in_background(|| {
         butterpollo_win_io::library::discover(&settings)
     });
     cache.sources = serde_json::to_value(&catalog.sources).ok();
     cache.games = Some(catalog.games.clone());
     cache.at = Some(Instant::now());
+    cache.stale = false;
     cache.settings = key;
     (
         catalog.games,
