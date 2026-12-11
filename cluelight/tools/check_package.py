@@ -105,7 +105,7 @@ def main(argv):
     for problem in found:
         print(f'error: {problem}', file=sys.stderr)
     if not found:
-        print('the package names ClueHost and nothing of stock Rubylight\'s')
+        print('the package names ClueLight and nothing of stock Rubylight\'s')
     return 1 if found else 0
 
 

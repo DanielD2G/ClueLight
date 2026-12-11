@@ -439,7 +439,7 @@ async fn run_logged(
         h.clone(),
         media.clone(),
     ));
-    // ClueLight: the local pipe cluehostctl enters pairing PINs through (cluelight_pairing).
+    // ClueLight: the local pipe cluelightctl enters pairing PINs through (cluelight_pairing).
     tokio::spawn(butterpollo_stream::cluelight_pairing::serve(h.clone()));
     // The guest page's own port, which serves the play page too: a port that is taken costs the
     // guests and the play page alone, and says so.

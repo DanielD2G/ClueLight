@@ -14,7 +14,7 @@
 //! The mode decides the PC's displays: a launch of a mode carries the mode's `hostDisplay`,
 //! whatever the client, the device or the host's settings say (see [`apply_launch_options`]).
 //!
-//! Xbox mode runs ClueLight's `cluehost-xbox-mode.exe` (installed next to the host) as the
+//! Xbox mode runs ClueLight's `cluelight-xbox-mode.exe` (installed next to the host) as the
 //! signed-in user: `enter` as the last preparation of the session, `exit` when it ends. It is
 //! published only when the helper is installed and Windows does not say it lacks its Xbox mode
 //! (the "full screen experience"). At start the host runs the helper's `recover`
@@ -34,7 +34,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// The Xbox mode helper's file name, looked up next to the host's executable.
-pub const XBOX_HELPER: &str = "cluehost-xbox-mode.exe";
+pub const XBOX_HELPER: &str = "cluelight-xbox-mode.exe";
 /// The helper gives Windows up to 20 s to leave the mode, then waits for the desktop.
 const RECOVER_TIMEOUT: Duration = Duration::from_secs(35);
 /// `status` only reads Windows' state.
@@ -575,18 +575,18 @@ mod tests {
     #[test]
     fn xbox_mode_runs_the_helper_as_the_user() {
         let xbox = Mode::Xbox.app(Some(Path::new(
-            r"C:\Program Files\ClueLight\cluehost-xbox-mode.exe",
+            r"C:\Program Files\ClueLight\cluelight-xbox-mode.exe",
         )));
         assert_eq!(xbox.extra["virtual-display-layout"], "exclusive");
         assert_eq!(xbox.prep.len(), 1);
         let prep = &xbox.prep[0];
         assert_eq!(
             prep.r#do,
-            r#""C:\Program Files\ClueLight\cluehost-xbox-mode.exe" enter"#
+            r#""C:\Program Files\ClueLight\cluelight-xbox-mode.exe" enter"#
         );
         assert_eq!(
             prep.undo,
-            r#""C:\Program Files\ClueLight\cluehost-xbox-mode.exe" exit"#
+            r#""C:\Program Files\ClueLight\cluelight-xbox-mode.exe" exit"#
         );
         assert!(!prep.elevated);
     }

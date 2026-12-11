@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "cluehost-xbox-mode"
+name = "cluelight-xbox-mode"
 version = "0.1.0"
 dependencies = [
  "serde_json",
@@ -11,7 +11,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cluehostctl"
+name = "cluelightctl"
 version = "0.1.0"
 dependencies = [
  "serde_json",

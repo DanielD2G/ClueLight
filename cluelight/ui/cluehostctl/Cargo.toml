@@ -1,8 +1,0 @@
-[package]
-name = "cluehostctl"
-version = "0.1.0"
-edition = "2021"
-description = "Enters a pairing PIN into the ClueHost host on this PC, without the web console"
-
-[dependencies]
-serde_json = "1.0.154"
