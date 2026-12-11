@@ -701,6 +701,26 @@ fn classify_segmented_error_falls_back_on_enobufs_without_disabling_offload() {
 }
 
 #[test]
+fn a_segmentation_failure_disables_offload_only_until_the_next_frame() {
+    // WSAEMSGSIZE classifies as DisableOffload: the batch falls back to
+    // individual datagrams and clears `offload` for the rest of that frame.
+    assert_eq!(
+        classify_segmented_error(WSAEMSGSIZE),
+        SegmentedFailure::DisableOffload
+    );
+    let mut batch = Batch::default();
+    batch.offload = false;
+    batch.begin_frame(std::time::Duration::from_millis(20));
+    assert!(batch.offload, "segmentation re-engages at the next frame");
+    batch.offload = false;
+    batch.begin_frame_with_enobufs(
+        std::time::Duration::from_millis(20),
+        std::time::Duration::from_millis(30),
+    );
+    assert!(batch.offload, "the ENOBUFS frame entry re-engages it too");
+}
+
+#[test]
 fn segmented_enobufs_falls_back_to_datagrams_without_waiting_in_place() {
     assert!(!segmented_retries_in_place(WSAENOBUFS));
     assert!(segmented_retries_in_place(WSAEWOULDBLOCK));
