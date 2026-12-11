@@ -226,6 +226,26 @@ fn restore_with_logging(
             butterpollo_media_policy::audio_defaults::switches(&current, &targets, switchable)
         {
             let role = butterpollo_media_policy::audio_defaults::ROLE_NAMES[index];
+            if !all
+                .iter()
+                .any(|endpoint| endpoint.id.eq_ignore_ascii_case(&target))
+            {
+                // The saved device is not present (powered off or disabled; `all` holds only
+                // active endpoints): don't call SetDefaultEndpoint for it. Windows fires
+                // default-change notifications for the attempt even though nothing changes,
+                // and the restore watcher would retry every debounce (250 ms) forever,
+                // spamming default-device changes while the host runs (#259). The journal
+                // stays pending; the endpoint's return (or the safety poll) retries it.
+                if flow == eRender {
+                    playback_failed = true;
+                }
+                failed.get_or_insert_with(|| {
+                    anyhow::anyhow!(
+                        "audio default ({direction} {role}) still waiting for its device to return"
+                    )
+                });
+                continue;
+            }
             match backend.set_default(&target, ROLES[index]) {
                 Ok(()) => attempted.push((index, target)),
                 Err(error) => {

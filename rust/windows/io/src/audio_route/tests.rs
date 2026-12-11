@@ -1506,6 +1506,88 @@ fn restore_keeps_journal_when_windows_ignores_set_default_for_unplugged_device()
 }
 
 #[test]
+fn restore_does_not_call_set_default_for_an_absent_target() -> Result<()> {
+    // The saved device is powered off, so it is not among the active endpoints at all.
+    // Restore must not call SetDefaultEndpoint for it: Windows fires default-change
+    // notifications for the attempt, and the watcher would retry on every debounce
+    // forever, spamming device changes (#259). The journal stays pending instead.
+    let dir = tempfile::tempdir()?;
+    let steam = Endpoint {
+        id: "{steam}".into(),
+        name: "Speakers (Steam Streaming Speakers)".into(),
+        description: "Speakers".into(),
+        adapter: "Steam Streaming Speakers".into(),
+        default: true,
+        virtual_sink: true,
+    };
+    let headset = Endpoint {
+        id: "{headset}".into(),
+        name: "Headphones (USB)".into(),
+        description: "Headphones".into(),
+        adapter: "USB Audio".into(),
+        default: false,
+        virtual_sink: false,
+    };
+    let all = vec![steam.clone(), headset.clone()];
+    let journal = Journal {
+        before: [
+            Some("{hdmi-tv}".into()),
+            Some("{hdmi-tv}".into()),
+            Some("{headset}".into()),
+        ],
+        applied: "{steam}".into(),
+        format: None,
+        capture_before: Default::default(),
+    };
+    save(dir.path(), &journal)?;
+    let backend = FakeRestoreBackend {
+        playback: Mutex::new([
+            Some("{steam}".into()),
+            Some("{steam}".into()),
+            Some("{steam}".into()),
+        ]),
+        capture: Mutex::new(Default::default()),
+        unplugged: Mutex::new(vec![]),
+    };
+
+    let err = restore_with(dir.path(), &all, false, &backend).unwrap_err();
+    assert!(err.to_string().contains("still waiting for its device"), "{err:#}");
+    assert!(has_pending_playback(dir.path()), "journal stays pending while the device is absent");
+    // The present headset role restored; the absent TV roles were never set (the fake
+    // would have applied them, which is exactly the call that must not happen).
+    assert_eq!(
+        *backend.playback.lock().unwrap(),
+        [
+            Some("{steam}".into()),
+            Some("{steam}".into()),
+            Some("{headset}".into()),
+        ]
+    );
+
+    // The TV returns: the retry restores everything and clears the journal.
+    let mut all = all;
+    all.push(Endpoint {
+        id: "{hdmi-tv}".into(),
+        name: "LG TV (AMD HDMI)".into(),
+        description: "LG TV".into(),
+        adapter: "AMD High Definition Audio".into(),
+        default: false,
+        virtual_sink: false,
+    });
+    restore_with(dir.path(), &all, false, &backend)?;
+    assert!(!has_pending_playback(dir.path()));
+    assert_eq!(
+        *backend.playback.lock().unwrap(),
+        [
+            Some("{hdmi-tv}".into()),
+            Some("{hdmi-tv}".into()),
+            Some("{headset}".into()),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
 fn restore_clears_journal_without_hijacking_when_user_manually_picks_another_speaker() -> Result<()>
 {
     let dir = tempfile::tempdir()?;
