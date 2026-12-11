@@ -188,7 +188,7 @@ pub fn package(root: &Path, version: &str, extra: &str) -> Result<Vec<crate::pay
         "butterpollo.exe",
         "butterpollo-service.exe",
         // ClueLight: its own launcher.
-        "Start ClueHost.exe",
+        "Start ClueLight.exe",
         "assets/web/index.html",
         extra,
     ] {

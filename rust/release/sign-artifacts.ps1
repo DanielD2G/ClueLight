@@ -9,7 +9,7 @@ $distribution = Join-Path $TargetDirectory 'butterpollo-rust-release'
 # Rubylight's own binaries, signed by the "binaries" request. Keep this list
 # and .signpath/binaries.xml in step; rust/release/test_release.py checks.
 $binaries = @(
-    'butterpollo.exe', 'butterpollo-service.exe', 'Start ClueHost.exe', # ClueLight: its own launcher
+    'butterpollo.exe', 'butterpollo-service.exe', 'Start ClueLight.exe', # ClueLight: its own launcher
     'butterpollo-setup.exe', 'butterpollo-performance.exe',
     'butterpollo-protocol-performance.exe', 'butterpollo-video-packet-performance.exe',
     'vulkan-layer/butterpollo_vulkan_layer.dll'

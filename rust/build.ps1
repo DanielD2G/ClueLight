@@ -337,7 +337,7 @@ try {
         if ($env:BUTTERPOLLO_RELEASES_JSON) { $previousService += '--releases', $env:BUTTERPOLLO_RELEASES_JSON }
         & python @previousService
         Assert-NativeExit 'Previous release service'
-        Copy-Item -LiteralPath (Join-Path $output 'butterpollo-start.exe') -Destination (Join-Path $distribution 'Start ClueHost.exe') # ClueLight: its own launcher
+        Copy-Item -LiteralPath (Join-Path $output 'butterpollo-start.exe') -Destination (Join-Path $distribution 'Start ClueLight.exe') # ClueLight: its own launcher
         Copy-Item -LiteralPath (Join-Path $PyrowaveRoot 'share\pyrowave-shared\build-info.txt') -Destination "$distribution\licenses\pyrowave-build-info.txt"
         foreach ($dll in $runtimeDlls) { Copy-Item -LiteralPath (Join-Path $output $dll) -Destination $distribution }
         New-Item -ItemType Directory -Path "$distribution\vulkan-layer" -Force | Out-Null

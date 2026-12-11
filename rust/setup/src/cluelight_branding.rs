@@ -116,7 +116,7 @@ fn setup_names_the_product_cluehost() {
         "these strings name the product Rubylight; say ClueHost (crate::cluelight_identity::PRODUCT), or add them to KEPT if they mean stock Rubylight:\n{}",
         found.join("\n")
     );
-    assert_eq!(crate::cluelight_identity::PRODUCT, "ClueHost");
+    assert_eq!(crate::cluelight_identity::PRODUCT, "ClueLight");
 }
 
 /// The host's tray notices: they name the product too, so an upstream merge that brings

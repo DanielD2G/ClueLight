@@ -1,23 +1,24 @@
-"""Check that a packaged ClueHost names nothing of stock Rubylight's.
+"""Check that a packaged ClueLight names nothing of stock Rubylight's.
 
-ClueHost (ClueLight's product) is built from Rubylight's tree and keeps Rubylight's executable names, so
-what keeps an installed stock Rubylight safe is that the setup and the binaries carry ClueHost's
+ClueLight is built from Rubylight's tree and keeps Rubylight's executable names, so what keeps
+an installed stock Rubylight safe is that the setup and the binaries carry ClueLight's
 identity (rust/core/session/src/cluelight_identity.rs) and none of stock's. CI runs this
 on the package that rust/build.ps1 -Package makes:
 
     python cluelight/tools/check_package.py <target>/butterpollo-rust-release
 
 It fails, listing every problem, when:
-- the launcher is not "Start ClueHost.exe", or "Start Rubylight.exe" is still there;
-- a shipped program's version information does not name ClueHost as its product and company;
+- the launcher is not "Start ClueLight.exe", or "Start Rubylight.exe" is still there;
+- a shipped program's version information does not name ClueLight as its product and company;
 - the setup (which installs, replaces and uninstalls) names one of stock Rubylight's services,
-  keys, files or names, or lacks one of ClueHost's.
+  keys, files or names, or lacks one of ClueLight's;
+- the setup names one of the names ClueLight had before its rename.
 """
 import pathlib
 import re
 import sys
 
-PROGRAMS = ('butterpollo.exe', 'butterpollo-service.exe', 'Start ClueHost.exe', 'butterpollo-setup.exe')
+PROGRAMS = ('butterpollo.exe', 'butterpollo-service.exe', 'Start ClueLight.exe', 'butterpollo-setup.exe')
 SETUP = 'butterpollo-setup.exe'
 # What only stock Rubylight calls its own. ApolloService is not here: Apollo and Vibepollo use it
 # too, and the setup replaces them; it acts on that service only when it does not run stock's
@@ -34,11 +35,21 @@ STOCK = (
 )
 # What the setup must carry, so the check above is not passed by a setup that names nothing.
 OURS = (
+    'SOFTWARE\\Clue\\ClueLight',
+    'ClueLightBeside',
+    'ClueLight local console',
+    'Start ClueLight.exe',
+)
+# ClueLight's names before its rename, when the product was still called ClueHost. No
+# installation ever used them, so the setup has no reason to name them. The C++ ClueHost's own
+# names (Uninstall\ClueHost, ClueHostService, its firewall rules) are not here: the setup
+# replaces that host and must name them.
+RETIRED = (
     'SOFTWARE\\Clue\\ClueHost',
     'ClueHostBeside',
     'ClueHost2',
-    'ClueHost local console',
     'ClueHost Streaming',
+    'ClueHost local console',
     'Start ClueHost.exe',
 )
 
@@ -62,8 +73,8 @@ def version_values(data, key):
 
 def problems(root):
     found = []
-    if not (root / 'Start ClueHost.exe').is_file():
-        found.append('Start ClueHost.exe is missing')
+    if not (root / 'Start ClueLight.exe').is_file():
+        found.append('Start ClueLight.exe is missing')
     if (root / 'Start Rubylight.exe').exists():
         found.append('Start Rubylight.exe is still packaged')
     for name in PROGRAMS:
@@ -74,13 +85,14 @@ def problems(root):
         data = path.read_bytes()
         for key in ('ProductName', 'CompanyName'):
             values = version_values(data, key)
-            if 'ClueHost' not in values or 'Rubylight' in values:
-                found.append(f'{name}: {key} is {values!r}, not ClueHost')
+            if 'ClueLight' not in values or 'Rubylight' in values:
+                found.append(f'{name}: {key} is {values!r}, not ClueLight')
     setup = root / SETUP
     if setup.is_file():
         data = setup.read_bytes()
         found += [f'{SETUP} names stock Rubylight\'s {text!r}' for text in STOCK if contains(data, text)]
-        found += [f'{SETUP} lacks ClueHost\'s {text!r}' for text in OURS if not contains(data, text)]
+        found += [f'{SETUP} lacks ClueLight\'s {text!r}' for text in OURS if not contains(data, text)]
+        found += [f'{SETUP} names the retired {text!r}' for text in RETIRED if contains(data, text)]
     return found
 
 

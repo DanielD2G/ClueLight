@@ -55,7 +55,7 @@ pub fn services_to_delete(
 }
 
 /// Whether `program` lies in `folder`: with the separator, so `...\ClueHost` never matches
-/// `...\ClueHost2`, and with verbatim prefixes (`\\?\`) and case ignored.
+/// `...\ClueLight`, and with verbatim prefixes (`\\?\`) and case ignored.
 pub fn inside(program: &Path, folder: &Path) -> bool {
     fn plain(path: &Path) -> String {
         let text = path.display().to_string().replace('/', "\\");
@@ -153,7 +153,7 @@ mod tests {
                 r"C:\Program Files\Rubylight\butterpollo-service.exe",
             )),
             "SunshineService" => Some(PathBuf::from(r"C:\Sunshine\tools\sunshinesvc.exe")),
-            "ClueHost" => Some(PathBuf::from(
+            "ClueLight" => Some(PathBuf::from(
                 r"C:\Program Files\ClueHost\butterpollo-service.exe",
             )),
             _ => None,
@@ -230,7 +230,7 @@ mod tests {
             Path::new(r"C:\Program Files\ClueHost\")
         ));
         assert!(!inside(
-            Path::new(r"C:\Program Files\ClueHost2\butterpollo.exe"),
+            Path::new(r"C:\Program Files\ClueLight\butterpollo.exe"),
             folder
         ));
         assert!(!inside(

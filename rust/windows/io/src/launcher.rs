@@ -189,7 +189,7 @@ fn service_profile() -> Result<Option<PathBuf>> {
     {
         let stopped = || {
             anyhow::anyhow!(
-                "The Rubylight service is installed but stopped. Start Rubylight in Windows Services, then open Start ClueHost.exe again." // ClueLight: its own launcher
+                "The Rubylight service is installed but stopped. Start Rubylight in Windows Services, then open Start ClueLight.exe again." // ClueLight: its own launcher
             )
         };
         match service_need(service.query_status()?.current_state, config.start_type) {
@@ -337,7 +337,7 @@ pub fn run() -> Result<()> {
         .join("butterpollo.exe");
     let assets = executable.parent().unwrap().join("assets/web");
     if !executable.is_file() || !assets.is_dir() {
-        bail!("Extract the whole Rubylight package before opening Start ClueHost.exe."); // ClueLight: its own launcher
+        bail!("Extract the whole Rubylight package before opening Start ClueLight.exe."); // ClueLight: its own launcher
     }
     let mut child = Command::new(&executable)
         .arg("--config-dir")

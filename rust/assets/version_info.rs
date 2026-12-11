@@ -59,8 +59,8 @@ fn version_resource(description: &str, file: Option<&str>, dll: bool, version: &
         "BEGIN".to_owned(),
         "BLOCK \"040904B0\"".to_owned(),
         "BEGIN".to_owned(),
-        // ClueHost: its own product name in Explorer and Task Manager; the copyright stays.
-        "VALUE \"CompanyName\", \"ClueHost\"".to_owned(),
+        // ClueLight: its own product name in Explorer and Task Manager; the copyright stays.
+        "VALUE \"CompanyName\", \"ClueLight\"".to_owned(),
         format!("VALUE \"FileDescription\", \"{description}\""),
         format!("VALUE \"FileVersion\", \"{version}\""),
     ]
@@ -68,7 +68,7 @@ fn version_resource(description: &str, file: Option<&str>, dll: bool, version: &
     .chain(names)
     .chain([
         "VALUE \"LegalCopyright\", \"Copyright (c) Ramazan Kara and contributors\"".to_owned(),
-        "VALUE \"ProductName\", \"ClueHost\"".to_owned(),
+        "VALUE \"ProductName\", \"ClueLight\"".to_owned(),
         format!("VALUE \"ProductVersion\", \"{version}\""),
         "END".to_owned(),
         "END".to_owned(),

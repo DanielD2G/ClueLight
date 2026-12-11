@@ -17,10 +17,14 @@ fn main() {
     // The service is a crate of its own, rust/service.
     for (bin, file, description) in [
         // ClueLight: its own product name.
-        ("butterpollo", "butterpollo.exe", "ClueHost host"),
+        ("butterpollo", "butterpollo.exe", "ClueLight host"),
         // rust/build.ps1 packages it under this name.
         // ClueLight: its own launcher (core/session/src/cluelight_identity.rs, START_EXE).
-        ("butterpollo-start", "Start ClueHost.exe", "Start ClueHost"),
+        (
+            "butterpollo-start",
+            "Start ClueLight.exe",
+            "Start ClueLight",
+        ),
     ] {
         let rc = write_resource(bin, Some(file), &icon, description, false);
         embed_resource::compile_for(&rc, [bin], embed_resource::NONE)

@@ -424,7 +424,7 @@ fn the_new_profile_has_its_own_ports_and_name() {
     assert_eq!(config.webrtc_port(), 48619);
     assert_eq!(config.webrtc_media_port(), 48620);
     let unnamed = Config::parse(&side_by_side_conf(48589, Some(" "))).unwrap();
-    assert_eq!(unnamed.get("sunshine_name", ""), "ClueHost");
+    assert_eq!(unnamed.get("sunshine_name", ""), "ClueLight");
 }
 #[test]
 fn a_side_by_side_profile_is_new_and_never_another_hosts() -> Result<()> {

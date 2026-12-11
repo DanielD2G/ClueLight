@@ -50,7 +50,7 @@ fn an_apollo_service_with_another_program_is_never_rubylights() {
 fn the_profiles_mark_keeps_an_installation_side_by_side() {
     let entry = || {
         // ClueLight: its own Apps & features entry.
-        let mut ours = product("ClueHost", crate::cluelight_identity::UNINSTALL_KEY);
+        let mut ours = product("ClueLight", crate::cluelight_identity::UNINSTALL_KEY);
         ours.location = Some(PathBuf::from(r"C:\Program Files\Rubylight"));
         ours
     };
@@ -277,7 +277,7 @@ fn an_installation_that_cannot_stay_offers_program_files_instead() {
         butterpollo: Some(Product {
             // ClueLight: its own Apps & features entry.
             key: crate::cluelight_identity::UNINSTALL_KEY.into(),
-            name: "ClueHost".into(),
+            name: "ClueLight".into(),
             version: "2.1.0".into(),
             location: Some(installed.clone()),
             uninstall: None,

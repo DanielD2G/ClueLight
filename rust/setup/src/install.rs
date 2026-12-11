@@ -94,7 +94,7 @@ pub fn profile() -> PathBuf {
 /// Start menu entry carry the name, so setup replaces the old ones; the
 /// service, folders and file names keep theirs so upgrades stay in place.
 pub const FIREWALL_RULE: &str = crate::cluelight_identity::FIREWALL_RULE;
-pub const LEGACY_FIREWALL_RULE: &str = crate::cluelight_identity::LEGACY_FIREWALL_RULE;
+pub const LEGACY_FIREWALL_RULE: &str = crate::cluehost_migration::LEGACY_FIREWALL_RULES[0];
 pub fn start_menu_link() -> PathBuf {
     system::program_data()
         .join("Microsoft\\Windows\\Start Menu\\Programs")
@@ -497,6 +497,8 @@ fn install_with(
         let _ = std::fs::remove_dir_all(
             system::program_data().join("Microsoft\\Windows\\Start Menu\\Programs\\Vibepollo"),
         );
+        // ClueLight: the C++ ClueHost's shortcut, once the program it opens is gone.
+        crate::cluehost_migration::remove_stale_shortcut(false);
     }
     // Earlier installers' entry, with Apollo's icon.
     let _ = std::fs::remove_file(
@@ -636,9 +638,13 @@ fn remove_hosts(
             continue;
         }
         progress.set(&format!("Removing {} {}…", legacy.name, legacy.version));
-        // ClueLight: the C++ ClueHost's uninstaller runs in place (crate::cluehost_migration).
+        // ClueLight: the C++ ClueHost's uninstaller runs in place (crate::cluehost_migration),
+        // and its shortcut goes with it.
         let removal = if crate::cluehost_migration::is_replaced(legacy) {
-            crate::cluehost_migration::remove(legacy).map(|restart| restart_needed |= restart)
+            crate::cluehost_migration::remove(legacy).map(|restart| {
+                restart_needed |= restart;
+                crate::cluehost_migration::remove_stale_shortcut(true);
+            })
         } else {
             remove_legacy(legacy)
         };

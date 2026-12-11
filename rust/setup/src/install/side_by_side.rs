@@ -270,7 +270,7 @@ pub(super) fn pick_base_port(free: impl Fn(u16) -> bool) -> Result<u16> {
 pub(super) fn side_by_side_conf(base: u16, pc: Option<&str>) -> String {
     let name = match pc.map(str::trim).filter(|pc| !pc.is_empty()) {
         Some(pc) => format!("{pc} (ClueHost)"),
-        None => "ClueHost".to_owned(),
+        None => "ClueLight".to_owned(),
     };
     format!(
         "port = {base}\nwebrtc_port = {}\nwebrtc_media_port = {}\nsunshine_name = {name}\n",

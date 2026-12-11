@@ -77,7 +77,7 @@ mod tests {
         let executable = root.path().join("butterpollo.exe");
         let local = root.path().join("local");
         // ClueLight: its own portable profile.
-        let expected = local.join("ClueHostPortable").join("config");
+        let expected = local.join("ClueLightPortable").join("config");
         assert_eq!(
             portable_profile_at(&executable, Some(local.as_os_str())).unwrap(),
             expected

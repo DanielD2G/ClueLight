@@ -952,16 +952,16 @@ class Signing(unittest.TestCase):
         names = (ROOT / 'rust/core/session/src/host_service.rs').read_text(encoding='utf-8')
         self.assertIn('VALUE: &str = "ServiceName"', names)
         identity = (ROOT / 'rust/core/session/src/cluelight_identity.rs').read_text(encoding='utf-8')
-        self.assertIn(r'REGISTRY_KEY: &str = "SOFTWARE\\Clue\\ClueHost"', identity)
-        self.assertIn('SERVICE: &str = "ClueHost"', identity)
-        self.assertIn('SIDE_BY_SIDE_SERVICE: &str = "ClueHostBeside"', identity)
+        self.assertIn(r'REGISTRY_KEY: &str = "SOFTWARE\\Clue\\ClueLight"', identity)
+        self.assertIn('SERVICE: &str = "ClueLight"', identity)
+        self.assertIn('SIDE_BY_SIDE_SERVICE: &str = "ClueLightBeside"', identity)
         for script in ('rust/service.ps1', 'rust/release/elevated.ps1',
                        'rust/tests/collect_environment.ps1'):
             text = (ROOT / script).read_text(encoding='utf-8')
-            self.assertIn(r"'HKLM:\SOFTWARE\Clue\ClueHost' -Name ServiceName", text, script)
-            self.assertIn("-ne 'ClueHostBeside')", text, script)
+            self.assertIn(r"'HKLM:\SOFTWARE\Clue\ClueLight' -Name ServiceName", text, script)
+            self.assertIn("-ne 'ClueLightBeside')", text, script)
             # The default only as the fallback, assigned once; never stock Rubylight's.
-            self.assertEqual(text.count("'ClueHost'"), 1, script)
+            self.assertEqual(text.count("'ClueLight'"), 1, script)
             self.assertNotIn('ApolloService', text, script)
             self.assertNotIn('RubylightService', text, script)
         # The one that manages the service must not refuse over a lost record.

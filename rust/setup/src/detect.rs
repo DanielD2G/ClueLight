@@ -19,7 +19,7 @@ pub const OLD_SERVICES: [&str; 6] = [
     "VibeshineService",
     "sunshinesvc",
     "ApolloSvc",
-    crate::cluehost_migration::SERVICE,
+    crate::cluehost_migration::LEGACY_SERVICE,
 ];
 pub use host_service::our_service;
 /// The service this PC's Rubylight runs as.

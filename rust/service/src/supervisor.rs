@@ -25,8 +25,8 @@ use windows_service::{
 };
 /// The service's name, kept from Apollo for migration compatibility; setup
 /// and the host use the same (`butterpollo_windows::service::NAME`).
-// ClueHost: its own service name (core/session/src/cluehost_identity.rs, SERVICE).
-pub const NAME: &str = "ClueHost";
+// ClueLight: its own service name (core/session/src/cluelight_identity.rs, SERVICE).
+pub const NAME: &str = "ClueLight";
 /// The exit code with which the host asks to be started again at once
 /// (`butterpollo_windows::service::RESTART_EXIT_CODE`).
 pub const RESTART_EXIT_CODE: u32 = 75;
