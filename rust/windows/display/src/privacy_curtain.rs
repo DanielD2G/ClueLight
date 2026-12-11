@@ -95,6 +95,15 @@ impl Drop for ShutdownEvent {
 // SAFETY: `SetEvent`/`CloseHandle` are thread-safe kernel calls on the owned
 // handle, and none needs `&mut self`.
 unsafe impl Send for ShutdownEvent {}
+// SAFETY: the handle field is never mutated through `&self` after
+// construction, and a live `&ShutdownEvent` implies its owner is alive —
+// in production the `Arc` clones shared between the handle, worker and
+// watchdog keep the event open, so no borrowed use can outlive the
+// handle. The only `&self` operation, `set`, calls `SetEvent` on the
+// kernel-owned manual-reset event, which concurrent threads may safely
+// signal and wait on (the worker waits on this same handle); `Drop`
+// requires `&mut self`, so the single `CloseHandle` cannot race a
+// borrowed `set`.
 unsafe impl Sync for ShutdownEvent {}
 
 /// Decoded top-down 32bpp BGRA poster image ready for GDI `StretchDIBits`.
@@ -600,9 +609,14 @@ mod tests {
         // SAFETY: `shutdown` owns the event until this test ends; zero timeout only reads it.
         assert_ne!(unsafe { WaitForSingleObject(shutdown.0, 0) }, WAIT_OBJECT_0);
         shutdown.set();
+        // SAFETY: `shutdown` still owns the event until this test ends, and
+        // this zero-timeout wait only reads the signal `set()` just latched.
         assert_eq!(unsafe { WaitForSingleObject(shutdown.0, 0) }, WAIT_OBJECT_0);
         // Manual-reset: a second waiter (e.g. a late Drop after the worker
         // exited) still sees the latched signal instead of blocking.
+        // SAFETY: `shutdown` still owns the event until this test ends; with
+        // a manual-reset event a repeated zero-timeout wait only reads the
+        // latched signal.
         assert_eq!(unsafe { WaitForSingleObject(shutdown.0, 0) }, WAIT_OBJECT_0);
     }
 
