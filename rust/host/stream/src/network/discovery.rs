@@ -49,7 +49,27 @@ fn filter_addresses(bind: IpAddr, addrs: Vec<IpAddr>) -> Vec<IpAddr> {
     filtered
 }
 
+/// The addresses to advertise for an unspecified bind: the physical
+/// Ethernet/Wi-Fi ones, or every address when this PC has none (an overlay-only
+/// machine must still advertise something). A client on the LAN then picks the
+/// LAN address instead of a Tailscale/WireGuard one; a client that reaches this
+/// PC only through the overlay finds it by the LAN address while on the same LAN,
+/// or by an address the user adds by hand.
+fn pick_advertise(bind: IpAddr, physical: &[IpAddr], all: &[IpAddr]) -> Vec<IpAddr> {
+    let chosen = filter_addresses(bind, physical.to_vec());
+    if chosen.is_empty() {
+        filter_addresses(bind, all.to_vec())
+    } else {
+        chosen
+    }
+}
+
 fn current_addresses(bind: IpAddr) -> Option<Vec<IpAddr>> {
+    if bind.is_unspecified() {
+        let physical = butterpollo_win_io::net::advertise_addresses().unwrap_or_default();
+        let all = butterpollo_win_io::net::unicast_addresses().ok()?;
+        return Some(pick_advertise(bind, &physical, &all));
+    }
     butterpollo_win_io::net::unicast_addresses()
         .ok()
         .map(|addrs| filter_addresses(bind, addrs))
@@ -80,14 +100,34 @@ impl DaemonBackend for MdnsBackend {
             if self.spec.bind.is_ipv4() {
                 daemon.disable_interface(IfKind::IPv6)?;
             }
+            // An unspecified bind advertises the physical LAN addresses only
+            // (`pick_advertise`): mdns-sd's own auto list would also publish
+            // overlay addresses (Tailscale, WireGuard, PPP, Docker). With none —
+            // or an explicit bind — the previous behaviour stands.
+            let advertise = if self.spec.bind.is_unspecified() {
+                current_addresses(self.spec.bind).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             if !self.spec.bind.is_unspecified() {
                 daemon.disable_interface(IfKind::All)?;
                 daemon.enable_interface(IfKind::Addr(self.spec.bind))?;
+            } else if !advertise.is_empty() {
+                daemon.disable_interface(IfKind::All)?;
+                for address in &advertise {
+                    daemon.enable_interface(IfKind::Addr(*address))?;
+                }
             }
-            let addresses = if self.spec.bind.is_unspecified() {
+            let addresses = if !self.spec.bind.is_unspecified() {
+                self.spec.bind.to_string()
+            } else if advertise.is_empty() {
                 String::new()
             } else {
-                self.spec.bind.to_string()
+                advertise
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect::<Vec<_>>()
+                    .join(",")
             };
             let service = ServiceInfo::new(
                 "_nvstream._tcp.local.",
@@ -97,7 +137,7 @@ impl DaemonBackend for MdnsBackend {
                 self.spec.http_port,
                 None,
             )?;
-            let service = if self.spec.bind.is_unspecified() {
+            let service = if self.spec.bind.is_unspecified() && advertise.is_empty() {
                 service.enable_addr_auto()
             } else {
                 service
@@ -493,6 +533,43 @@ mod tests {
         assert_eq!(
             Some(filter_addresses("172.31.225.121".parse().unwrap(), raw)),
             ips(&["172.31.225.121"])
+        );
+    }
+
+    #[test]
+    fn advertise_prefers_physical_and_falls_back_when_there_is_none() {
+        let all: Vec<IpAddr> = vec![
+            "192.168.1.5".parse().unwrap(),
+            "100.64.0.5".parse().unwrap(),
+            "2001:db8::5".parse().unwrap(),
+        ];
+        let physical: Vec<IpAddr> = vec!["192.168.1.5".parse().unwrap(), "2001:db8::5".parse().unwrap()];
+        // Physical addresses win over the overlay one.
+        assert_eq!(
+            pick_advertise("::".parse().unwrap(), &physical, &all),
+            vec![
+                "192.168.1.5".parse::<IpAddr>().unwrap(),
+                "2001:db8::5".parse().unwrap()
+            ]
+        );
+        // An IPv4 bind keeps IPv6 physical addresses out.
+        assert_eq!(
+            pick_advertise("0.0.0.0".parse().unwrap(), &physical, &all),
+            vec!["192.168.1.5".parse::<IpAddr>().unwrap()]
+        );
+        // No physical adapter: everything, as before.
+        assert_eq!(
+            pick_advertise("::".parse().unwrap(), &[], &all),
+            vec![
+                "100.64.0.5".parse::<IpAddr>().unwrap(),
+                "192.168.1.5".parse().unwrap(),
+                "2001:db8::5".parse().unwrap()
+            ]
+        );
+        // An explicit bind still narrows to itself.
+        assert_eq!(
+            pick_advertise("100.64.0.5".parse().unwrap(), &physical, &all),
+            vec!["100.64.0.5".parse::<IpAddr>().unwrap()]
         );
     }
 }

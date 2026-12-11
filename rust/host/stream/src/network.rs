@@ -177,9 +177,17 @@ pub fn this_pc_address() -> Option<IpAddr> {
             let probe = UdpSocket::bind((IpAddr::from([0u16; 8]), 0)).ok()?;
             probe.connect(("2001:4860:4860::8888", 9)).ok()?;
             let address = probe.local_addr().ok()?.ip();
+            // On a machine whose default route leaves by a VPN/tunnel adapter, this probe
+            // would pick the tunnel's address and offer it to a browser on the LAN, which
+            // can never reach it there. Skip the probe then (no address beats a tunnel
+            // one); the tradeoff is that a browser on this PC over loopback on an isolated
+            // IPv6 LAN keeps failing in Firefox, which makes no loopback candidate pair.
+            // `routed_same_link` is false exactly for the tunnel/virtual routes (and when
+            // the route cannot be read), so only an on-link source is offered.
             let usable = !address.is_loopback()
                 && !address.is_unspecified()
-                && !matches!(address, IpAddr::V6(ip) if ip.is_unicast_link_local());
+                && !matches!(address, IpAddr::V6(ip) if ip.is_unicast_link_local())
+                && butterpollo_win_io::net::routed_same_link(SocketAddr::new(address, 9));
             usable.then_some(address)
         })
 }
@@ -399,12 +407,18 @@ fn pc_name() -> Option<String> {
     Some(NAME.get_or_init(|| name).clone())
 }
 
+/// Set by [`bind_address`] when `address_family = ipv6`: a `::` bind then takes
+/// IPv6 only ([`socket`]). `both` binds the same `::` dual-stack.
+static ONLY_V6: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 pub fn bind_address(config: &Config, override_address: Option<IpAddr>) -> Result<IpAddr> {
     if let Some(address) = override_address {
+        ONLY_V6.store(false, Ordering::Relaxed);
         return Ok(address);
     }
     let configured = config.get("bind_address", "");
     if !configured.is_empty() {
+        ONLY_V6.store(false, Ordering::Relaxed);
         // A value that is no address at all (an interface name) would keep
         // the host, and the console to fix it, down: this PC only until it is
         // corrected. A valid address that is not up yet, as at boot, is kept:
@@ -425,8 +439,19 @@ pub fn bind_address(config: &Config, override_address: Option<IpAddr>) -> Result
         );
     }
     match config.get("address_family", "ipv4") {
-        "both" => Ok(IpAddr::from([0u16; 8])),
+        "both" => {
+            ONLY_V6.store(false, Ordering::Relaxed);
+            Ok(IpAddr::from([0u16; 8]))
+        }
+        // IPv6 only: the same `::` bind, taken IPv6-only in `socket`. The
+        // settings catalog offers no such option yet; a hand-edited config gets
+        // it here instead of silently listening on IPv4 only.
+        "ipv6" => {
+            ONLY_V6.store(true, Ordering::Relaxed);
+            Ok(IpAddr::from([0u16; 8]))
+        }
         other => {
+            ONLY_V6.store(false, Ordering::Relaxed);
             butterpollo_config::config::fallback("address_family", other, "ipv4");
             Ok(IpAddr::from([0, 0, 0, 0]))
         }
@@ -436,7 +461,10 @@ pub fn bind_address(config: &Config, override_address: Option<IpAddr>) -> Result
 fn socket(address: SocketAddr, kind: Type) -> Result<Socket> {
     let socket = Socket::new(Domain::for_address(address), kind, None)?;
     if address.is_ipv6() {
-        socket.set_only_v6(false)?;
+        // `address_family = ipv6` binds `::` IPv6-only; every other IPv6 bind
+        // (dual-stack `both`, a specific address) keeps v4-mapped clients.
+        let only_v6 = address.ip().is_unspecified() && ONLY_V6.load(Ordering::Relaxed);
+        socket.set_only_v6(only_v6)?;
     }
     socket.bind(&address.into())?;
     socket.set_nonblocking(true)?;

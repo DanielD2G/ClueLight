@@ -44,9 +44,39 @@ pub fn local_mac(address: std::net::IpAddr) -> Result<String> {
     ))
 }
 
+/// Whether an adapter type is a LAN one: Ethernet (6) or IEEE 802.11 Wi-Fi (71), the
+/// types [`lan_interfaces`] lists. Tunnel, virtual, PPP and cellular adapters are not:
+/// the same exclusion [`routed_same_link`] applies when it tells an on-link peer from a
+/// point-to-point default route.
+fn is_lan_if_type(if_type: u32) -> bool {
+    matches!(if_type, 6 | 71)
+}
+
+/// Whether an adapter is a physical LAN adapter worth advertising over mDNS: a LAN
+/// type ([`is_lan_if_type`]) whose NDIS entry says hardware. A TAP, ZeroTier or Hyper-V
+/// adapter also reports Ethernet but is not hardware.
+fn is_physical_lan(if_type: u32, hardware: bool) -> bool {
+    is_lan_if_type(if_type) && hardware
+}
+
 /// The unicast addresses of interfaces that are up, without loopback and
 /// link-local ones.
 pub fn unicast_addresses() -> Result<Vec<IpAddr>> {
+    collect_unicast_addresses(false)
+}
+
+/// The unicast addresses worth advertising over mDNS: physical Ethernet/Wi-Fi
+/// adapters only ([`is_physical_lan`]). Overlay and tunnel addresses (Tailscale
+/// 100.x, WireGuard, PPP, Docker bridges) stay out, so a client on the LAN picks the
+/// LAN address; a client that only reaches this PC through the overlay still finds
+/// the host by that LAN address when it is on the same LAN, and by an explicit
+/// address a user adds by hand otherwise. Empty when this PC has no physical
+/// adapter: the caller falls back to [`unicast_addresses`].
+pub fn advertise_addresses() -> Result<Vec<IpAddr>> {
+    collect_unicast_addresses(true)
+}
+
+fn collect_unicast_addresses(physical_only: bool) -> Result<Vec<IpAddr>> {
     use windows::Win32::{
         Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS},
         NetworkManagement::IpHelper::*,
@@ -81,6 +111,18 @@ pub fn unicast_addresses() -> Result<Vec<IpAddr>> {
         unsafe {
             let mut adapter = first;
             while let Some(row) = adapter.as_ref() {
+                if physical_only {
+                    let mut interface = MIB_IF_ROW2 {
+                        InterfaceLuid: row.Luid,
+                        ..Default::default()
+                    };
+                    let hardware = GetIfEntry2(&mut interface).0 == 0
+                        && interface.InterfaceAndOperStatusFlags._bitfield & 1 != 0;
+                    if !is_physical_lan(row.IfType, hardware) {
+                        adapter = row.Next;
+                        continue;
+                    }
+                }
                 let mut unicast = if row.OperStatus.0 == 1 {
                     row.FirstUnicastAddress
                 } else {
@@ -149,8 +191,15 @@ pub fn default_gateways() -> Result<Vec<IpAddr>> {
                 AF_INET6 => Some(IpAddr::from(hop.Ipv6.sin6_addr.u.Byte).to_canonical()),
                 _ => None,
             };
-            if let Some(address) = address.filter(|address| !address.is_unspecified()) {
-                gateways.push(address);
+            match address {
+                Some(address) if !address.is_unspecified() => gateways.push(address),
+                // A PPPoE default route has no next hop to name: the peer is the
+                // gateway, reachable over the link itself. Keep the unspecified
+                // hop as the candidate for PPP interfaces only, so a PC whose
+                // only way out is PPPoE still has a route to ask; every other
+                // unspecified hop is a point-to-point tunnel's, not a router's.
+                Some(address) if is_ppp_interface(row.InterfaceLuid) => gateways.push(address),
+                _ => {}
             }
         }
         FreeMibTable(table.cast());
@@ -262,7 +311,9 @@ pub fn hyper_v_adapter(description: &str) -> bool {
 
 /// Active Ethernet/Wi-Fi IPv4 addresses with what tells their interfaces apart: Hyper-V, WSL and
 /// some VPN adapters (TAP, ZeroTier) also identify as Ethernet. Physical first, then private
-/// addresses first.
+/// addresses first. A PPP adapter (PPPoE) joins only while it holds a default route, so a PC
+/// whose only way out is PPPoE still has an uplink to search from; [`LanInterface::uplink`]
+/// stays false for it, so any Ethernet/Wi-Fi uplink still wins.
 pub fn lan_interfaces() -> Result<Vec<LanInterface>> {
     use windows::Win32::{
         Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_SUCCESS},
@@ -302,7 +353,13 @@ pub fn lan_interfaces() -> Result<Vec<LanInterface>> {
         unsafe {
             let mut adapter = first;
             while let Some(row) = adapter.as_ref() {
-                if row.OperStatus.0 == 1 && matches!(row.IfType, 6 | 71) {
+                if row.OperStatus.0 == 1
+                    && (is_lan_if_type(row.IfType)
+                        // A PPP adapter (23: PPPoE) counts only while it holds a
+                        // default route, which is how the gateway list knows it;
+                        // a PPP link without one is no LAN uplink.
+                        || (row.IfType == 23 && !row.FirstGatewayAddress.is_null()))
+                {
                     let mut interface = MIB_IF_ROW2 {
                         InterfaceLuid: row.Luid,
                         ..Default::default()
@@ -588,6 +645,25 @@ pub fn routed_same_link(peer: SocketAddr) -> bool {
     }
 }
 
+/// Whether the interface named by `luid` is a PPP adapter (IF_TYPE_PPP, PPPoE):
+/// its default route names no next hop, because the peer is the gateway.
+fn is_ppp_interface(
+    luid: windows::Win32::NetworkManagement::Ndis::NET_LUID_LH,
+) -> bool {
+    use windows::Win32::NetworkManagement::IpHelper::{
+        GetIfEntry2Ex, IF_TYPE_PPP, MIB_IF_ROW2, MibIfEntryNormalWithoutStatistics,
+    };
+    let mut row = MIB_IF_ROW2 {
+        InterfaceLuid: luid,
+        ..Default::default()
+    };
+    // SAFETY: `row` is a live local the call fills before its type is read on success.
+    unsafe {
+        GetIfEntry2Ex(MibIfEntryNormalWithoutStatistics, &mut row).0 == 0
+            && row.Type == IF_TYPE_PPP
+    }
+}
+
 /// Whether a route's next hop is unspecified: the destination is on-link.
 fn next_hop_unspecified(next: &windows::Win32::Networking::WinSock::SOCKADDR_INET) -> bool {
     use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6};
@@ -644,5 +720,27 @@ pub fn routed_mtu(peer: SocketAddr) -> Option<u32> {
             return None;
         }
         Some(row.NlMtu)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_hardware_ethernet_and_wifi_adapters_are_advertised() {
+        // 6: Ethernet, 71: IEEE 802.11 — physical ones advertise.
+        assert!(is_physical_lan(6, true));
+        assert!(is_physical_lan(71, true));
+        // The same types without the hardware bit (TAP, ZeroTier, Hyper-V) do not.
+        assert!(!is_physical_lan(6, false));
+        assert!(!is_physical_lan(71, false));
+        // Tunnel (131), virtual (53), PPP (23) and cellular (243, 244) never do.
+        for if_type in [131, 53, 23, 243, 244, 24] {
+            assert!(!is_physical_lan(if_type, true), "type {if_type}");
+            assert!(!is_physical_lan(if_type, false), "type {if_type}");
+        }
+        assert!(is_lan_if_type(6) && is_lan_if_type(71));
+        assert!(!is_lan_if_type(23) && !is_lan_if_type(131));
     }
 }
