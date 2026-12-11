@@ -92,14 +92,17 @@ struct Entry {
     #[serde(default, skip_serializing_if = "is_false")]
     stale: bool,
     /// Recorded for a Rubylight virtual display: the driver removes it with
-    /// its host, so an absent virtual entry expires at the next recovery
-    /// instead of being kept for a display that will never return as-is.
+    /// its host, so an absent virtual entry expires on its second
+    /// consecutive absence instead of being kept for a display that will
+    /// never return as-is.
     #[serde(default, skip_serializing_if = "is_false")]
     virtual_display: bool,
     /// Unix-epoch millis when recovery first found this display absent from
     /// every available target. A physical entry absent this long
     /// ([`restore::ABSENT_EXPIRY_GRACE`]) is quarantined aside and dropped,
-    /// so a display unplugged for good cannot pend recovery forever.
+    /// so a display unplugged for good cannot pend recovery forever; a
+    /// virtual entry expires at the next recovery that still finds it
+    /// absent (see [`restore::expired_absent`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     absent_since_unix_ms: Option<u64>,
 }
