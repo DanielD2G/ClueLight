@@ -46,7 +46,7 @@ pub use runtime::available;
 use runtime::*;
 
 /// Choose PyroWave GPU pipeline depth (`1` or `2`): high-throughput or
-/// high-refresh streams (`>= 180 fps`, `>= 4K100` pixel rate, or `>= 1.5 Gbps`)
+/// high-refresh streams (`>= 180 fps`, `>= 4K60` pixel rate, or `>= 1.5 Gbps`)
 /// overlap D3D12 compute conversion of frame N+1 with Vulkan wavelet encoding of
 /// frame N when the SDK exports `pyrowave_encoder_set_frame_context`, unless
 /// `lowest_latency` requests strictly single-frame depth.
@@ -61,9 +61,9 @@ pub(crate) fn pipeline_depth(
     let pixel_rate = u64::from(config.width)
         .saturating_mul(u64::from(config.height))
         .saturating_mul(u64::from(config.fps_millihz()));
-    const PIXEL_RATE_FLOOR: u64 = 3840 * 2160 * 100 * 1000;
+    const PIXEL_RATE_4K60_FLOOR: u64 = 3840 * 2160 * 60 * 1000;
     if config.fps_millihz() >= 180_000
-        || pixel_rate >= PIXEL_RATE_FLOOR
+        || pixel_rate >= PIXEL_RATE_4K60_FLOOR
         || config.bitrate_kbps >= 1_500_000
     {
         MAX_DEPTH

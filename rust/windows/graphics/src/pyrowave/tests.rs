@@ -449,10 +449,23 @@ fn pipeline_depth_scales_only_for_high_throughput_or_high_refresh_streams() {
         width: 3840,
         height: 2160,
         fps: 120,
-        ..base
+        ..base.clone()
     };
     assert_eq!(pipeline_depth(&uhd120, false, true), MAX_DEPTH);
     assert_eq!(pipeline_depth(&uhd120, true, true), 1);
+
+    // The overlapping depth starts at 4K60: 4K59 stays single-frame.
+    let uhd60 = Negotiated {
+        width: 3840,
+        height: 2160,
+        fps: 60,
+        ..base.clone()
+    };
+    assert_eq!(pipeline_depth(&uhd60, false, true), MAX_DEPTH);
+    assert_eq!(pipeline_depth(&uhd60, true, true), 1);
+    assert_eq!(pipeline_depth(&uhd60, false, false), 1);
+    let uhd59 = Negotiated { fps: 59, ..uhd60 };
+    assert_eq!(pipeline_depth(&uhd59, false, true), 1);
 }
 
 #[test]
