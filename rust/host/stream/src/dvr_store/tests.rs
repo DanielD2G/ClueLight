@@ -271,18 +271,20 @@ fn room_making_rechecks_after_eviction_instead_of_trusting_the_plan() {
         &clip("20260101-100000-manual-0003", 3, ClipKind::Manual),
         400,
     );
-    // The oldest replay cannot be deleted (read-only): the plan counts its bytes freed, the
-    // re-list after evicting must not — 400 manual + 400 stuck + 300 incoming exceeds 1000.
+    // The oldest replay cannot be deleted (held open with no sharing, so its delete fails):
+    // a read-only attribute does not reliably block deletion, so it cannot stand in for an
+    // undeletable clip. The plan counts its bytes freed, the re-list after evicting must
+    // not — 400 manual + 400 stuck + 300 incoming exceeds 1000.
+    use std::os::windows::fs::OpenOptionsExt;
     let stuck = video_path(dir, "20260101-100000-replay-0001");
-    let mut permissions = std::fs::metadata(&stuck).unwrap().permissions();
-    permissions.set_readonly(true);
-    std::fs::set_permissions(&stuck, permissions).unwrap();
+    let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(&stuck)
+        .unwrap();
     let store = DvrStore::default();
     let result = store.make_room(dir, 300, 300, 1_000, &[]);
-    let mut permissions = std::fs::metadata(&stuck).unwrap().permissions();
-    #[allow(clippy::permissions_set_readonly_false)]
-    permissions.set_readonly(false);
-    std::fs::set_permissions(&stuck, permissions).unwrap();
+    drop(held);
     assert_eq!(result, Err(quota::Refusal::QuotaExceeded));
     assert!(stuck.exists());
 }
