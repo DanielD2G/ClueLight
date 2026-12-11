@@ -476,12 +476,12 @@ fn key_repeat_delay_follows_vibepollo() {
     );
 }
 #[test]
-fn the_absolute_left_release_delay_is_fixed_at_ten_milliseconds() {
+fn the_absolute_left_release_delay_is_fixed_at_two_milliseconds() {
     assert_eq!(
         Policy::resolve(&Config::default())
             .unwrap()
             .left_release_delay,
-        Duration::from_millis(10)
+        Duration::from_millis(2)
     );
 }
 #[test]

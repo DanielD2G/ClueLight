@@ -307,7 +307,7 @@ impl Policy {
                 ms => Some(Duration::from_millis(ms.min(60000) as u64)),
             },
             repeat_period,
-            left_release_delay: Duration::from_millis(10),
+            left_release_delay: Duration::from_millis(2),
             back_button_timeout: None,
             back_grips: BACK_GRIP_KEYS.map(|key| grip_target(key, config.get(key, "none"))),
             steam_deck: deck_pad(config.get("steam_deck_controller", "auto")),
