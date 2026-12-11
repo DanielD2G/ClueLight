@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   import BrandMark from '../components/BrandMark.svelte';
   import Button from '../components/Button.svelte';
   import Field from '../components/Field.svelte';
@@ -53,13 +55,13 @@
   <div class="column">
     <div class="brand">
       <BrandMark size={40} />
-      <span>Rubylight</span>
+      <span>{PRODUCT}</span>
     </div>
 
     <section class="card" aria-labelledby="setup-title">
       <header class="head">
         <p class="eyebrow">First-time setup</p>
-        <h1 id="setup-title">Set up Rubylight</h1>
+        <h1 id="setup-title">Set up {PRODUCT}</h1>
         <p class="lead">Create the console sign-in for your PC, then pair a phone, handheld, TV or laptop in seconds.</p>
       </header>
 

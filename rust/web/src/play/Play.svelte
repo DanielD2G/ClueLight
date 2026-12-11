@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   // The play page (docs/webrtc.md, "Play in a TV browser"): its own small build under /play/ on
   // the guest port, for TV, console and car browsers. It pairs once with a PIN the PC's console
   // confirms, lists the PC's games for a remote, the arrow keys or a pad, and plays one full
@@ -204,7 +206,7 @@
   /** Says why the page cannot play; a refused socket asks the page's own address why. */
   async function failed(error: unknown) {
     if (gone) return;
-    console.error('Rubylight:', error);
+    console.error(`${PRODUCT}:`, error);
     let text = errorText(error);
     if (error instanceof RefusedError) {
       const answer = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' }).then(
@@ -215,9 +217,9 @@
         answer === 403
           ? 'This PC lets browsers play on its local network and Tailscale only.'
           : answer === 404
-            ? 'Playing in the browser is off on this PC: turn on the WebRTC server in the Rubylight console.'
+            ? `Playing in the browser is off on this PC: turn on the WebRTC server in the ${PRODUCT} console.`
             : answer === 0
-              ? 'The PC does not answer. Check that Rubylight is running.'
+              ? `The PC does not answer. Check that ${PRODUCT} is running.`
               : 'The PC refused this page’s connection.';
     }
     libraryRun++;
@@ -692,7 +694,7 @@
   {#if !live}
     <header class="top">
       <BrandMark size={40} />
-      <span class="host">{host || 'Rubylight'}</span>
+      <span class="host">{host || PRODUCT}</span>
       {#if phase === 'library' && choice}
         {#if codecs.length > 1}
           <button class="chip" data-nav onclick={nextPicture} aria-label="Picture: {codecName(choice.codec)}, {choice.height}p, {choice.fps} fps. Press for the next codec.">

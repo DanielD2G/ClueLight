@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   // The command palette (Ctrl+K or ⌘K, and Search in the bar): one search over pages, host actions,
   // diagnostics, games, devices and settings, on the console's Dialog. A combobox: the field keeps focus,
   // the arrows move through the results, Enter opens or runs one. Games and devices load each time it
@@ -130,9 +132,9 @@
         failed('Restart failed', error);
         return;
       }
-      notify('Rubylight is restarting.');
-      if (await backAfterRestart()) notify('Rubylight restarted.', 'ok');
-      else notify('Rubylight is taking longer than usual to restart. Refresh if it does not come back.', 'danger');
+      notify(`${PRODUCT} is restarting.`);
+      if (await backAfterRestart()) notify(`${PRODUCT} restarted.`, 'ok');
+      else notify(`${PRODUCT} is taking longer than usual to restart. Refresh if it does not come back.`, 'danger');
     } else if (action === 'sync') {
       await sync();
     } else if (action === 'stop') {

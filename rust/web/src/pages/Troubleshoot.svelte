@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   import Button from '../components/Button.svelte';
   import PageHeader from '../components/PageHeader.svelte';
   import CoopHelpPanel from '../components/maintenance/CoopHelpPanel.svelte';
@@ -18,7 +20,7 @@
   <PageHeader title="Troubleshoot" subtitle="Restart, displays, co-op, crash reports and settings backup.">
     {#snippet actions()}<Button href="/logs" icon="logs">View logs</Button>{/snippet}
   </PageHeader>
-  <Section title="Rubylight" anchor="host" quiet>
+  <Section title={PRODUCT} anchor="host" quiet>
     <HostPanel />
   </Section>
   <Section title="Displays and Windows session" anchor="displays" quiet>

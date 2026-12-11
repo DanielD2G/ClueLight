@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   import { onMount } from 'svelte';
   import Banner from '../components/Banner.svelte';
   import Button from '../components/Button.svelte';
@@ -173,7 +175,7 @@
     const count = pending.size;
     const ok = await confirm({
       title: 'Discard unsaved changes?',
-      message: `${count} unsaved ${count === 1 ? 'change is' : 'changes are'} lost. Rubylight keeps its current settings.`,
+      message: `${count} unsaved ${count === 1 ? 'change is' : 'changes are'} lost. ${PRODUCT} keeps its current settings.`,
       confirm: 'Discard',
       danger: true,
     });
@@ -197,7 +199,7 @@
       }
       const needsRestart = result.restart_required !== false;
       if (needsRestart) saved = true;
-      else notify(saved ? 'Settings saved. Restart Rubylight for earlier changes to apply.' : 'Settings saved.', 'ok');
+      else notify(saved ? `Settings saved. Restart ${PRODUCT} for earlier changes to apply.` : 'Settings saved.', 'ok');
       if (result.warning) notify(result.warning, 'warn', 8000);
       void load();
     } catch (error) {
@@ -209,8 +211,8 @@
 
   async function restart() {
     const ok = await confirm({
-      title: 'Restart Rubylight?',
-      message: 'Streams in progress disconnect. This console reconnects by itself when Rubylight is back.',
+      title: `Restart ${PRODUCT}?`,
+      message: `Streams in progress disconnect. This console reconnects by itself when ${PRODUCT} is back.`,
       confirm: 'Restart',
     });
     if (!ok) return;
@@ -218,7 +220,7 @@
     try {
       await api.host.restart();
       saved = false;
-      notify('Rubylight is restarting. This console reconnects when Rubylight is back.', 'info', 8000);
+      notify(`${PRODUCT} is restarting. This console reconnects when ${PRODUCT} is back.`, 'info', 8000);
     } catch (error) {
       failed('Restart failed', error);
     } finally {

@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   /**
    * The play page's pairing screen: the PIN this browser made, one digit to a cell and large
    * enough to read from the couch, with the three steps to take at the PC.
@@ -13,7 +15,7 @@
     <p class="eyebrow">First visit</p>
     <h1 id="pair-title">Pair with your PC</h1>
     <ol class="steps">
-      <li><span>Open the Rubylight console on your PC.</span></li>
+      <li><span>Open the {PRODUCT} console on your PC.</span></li>
       <li><span>Go to <strong>Devices</strong>.</span></li>
       <li><span>Enter this PIN.</span></li>
     </ol>

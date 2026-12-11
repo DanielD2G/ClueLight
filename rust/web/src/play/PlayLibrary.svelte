@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   /**
    * The play page's library: the PC's games as covers, with the one in focus named large above
    * the grid and its cover lighting the page behind it.
@@ -45,7 +47,7 @@
       <p class="state" role="status">Loading games…</p>
     {:else if !focused}
       <h1>No games yet</h1>
-      <p class="state">Add them in the Rubylight console on your PC.</p>
+      <p class="state">Add them in the {PRODUCT} console on your PC.</p>
     {:else}
       <p class="state" class:running={focused.running}>
         {#if focused.running}<span class="dot" aria-hidden="true"></span>Running on the PC{:else}Ready to play{/if}

@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   /**
    * The play page's launch curtain: shown while the host starts the game and negotiates the
    * WebRTC picture, and as a compact solid status pill while quitting. Solid media tokens only,
@@ -27,7 +29,7 @@
     <div class="card">
       <div class="brand">
         <BrandMark size={48} />
-        <span>{host || 'Rubylight'}</span>
+        <span>{host || PRODUCT}</span>
       </div>
       <h2>{title || 'Starting game'}</h2>
       {#if picture}<p class="spec">{picture}</p>{/if}

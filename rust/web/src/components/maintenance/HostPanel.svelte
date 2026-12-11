@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../../lib/cluehost';
   import { onDestroy } from 'svelte';
   import StatusPill from '../StatusPill.svelte';
   import Button from '../Button.svelte';
@@ -31,7 +33,7 @@
     action = null;
     if (back) {
       phase = 'running';
-      notify('Rubylight restarted.', 'ok');
+      notify(`${PRODUCT} restarted.`, 'ok');
     } else if (alive) {
       phase = 'late';
     }
@@ -40,9 +42,9 @@
   async function quit() {
     if (action || phase === 'stopped') return;
     const ok = await confirm({
-      title: 'Quit Rubylight?',
+      title: `Quit ${PRODUCT}?`,
       message:
-        'Streaming stops and this console goes offline.\n\nWhen Rubylight runs as a service, Windows restarts it after a crash but not after Quit. It stays stopped until you start the service again or restart the PC.',
+        `Streaming stops and this console goes offline.\n\nWhen ${PRODUCT} runs as a service, Windows restarts it after a crash but not after Quit. It stays stopped until you start the service again or restart the PC.`,
       confirm: 'Quit',
       danger: true,
     });
@@ -59,7 +61,7 @@
   }
 </script>
 
-<Panel title="Rubylight" level={3}>
+<Panel title={PRODUCT} level={3}>
   {#snippet actions()}
     {#if phase === 'stopped'}
       <StatusPill status="error" label="Stopped" />
@@ -73,14 +75,14 @@
   {/snippet}
   <div class="stack">
     {#if phase === 'restarting'}
-      <p class="notice" role="status">Restarting. This console reconnects when Rubylight is back.</p>
+      <p class="notice" role="status">Restarting. This console reconnects when {PRODUCT} is back.</p>
     {:else if phase === 'late'}
-      <p class="notice warn" role="alert">Rubylight has not come back after 90 seconds. Check the PC, then reload this page.</p>
+      <p class="notice warn" role="alert">{PRODUCT} has not come back after 90 seconds. Check the PC, then reload this page.</p>
     {:else if phase === 'stopped'}
-      <p class="notice danger" role="status">Rubylight has stopped. This console is offline until Rubylight starts again.</p>
+      <p class="notice danger" role="status">{PRODUCT} has stopped. This console is offline until {PRODUCT} starts again.</p>
     {/if}
     <div class="line">
-      <p class="muted note">Restart ends streams and applies settings that need it. Quit stops Rubylight until it is started again.</p>
+      <p class="muted note">Restart ends streams and applies settings that need it. Quit stops {PRODUCT} until it is started again.</p>
       <div class="row">
         <Button icon="refresh" busy={action === 'restart'} disabled={phase === 'stopped' || action !== null} onclick={restart}>Restart</Button>
         <Button variant="danger" icon="power" busy={action === 'quit'} disabled={phase === 'stopped' || action !== null} onclick={quit}>Quit</Button>

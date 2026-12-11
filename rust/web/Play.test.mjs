@@ -1,3 +1,4 @@
+// ClueHost: the console names the product ClueHost (src/lib/cluehost.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -370,7 +371,7 @@ test('the library names the game in focus and gives every game a tile a remote r
   assert.match(body, />FH</);
   body = render(Library, { props: { apps: [], covers: {}, loading: false, onstart() {} } }).body;
   assert.match(body, /No games yet/);
-  assert.match(body, /Add them in the Rubylight console/);
+  assert.match(body, /Add them in the ClueHost console/);
   body = render(Library, { props: { apps: [], covers: {}, loading: true, onstart() {} } }).body;
   assert.match(body, /Loading games…/);
 });

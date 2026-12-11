@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   // The frame for the pages shown before the console: sign in, first-run setup
   // and "cannot connect". The brand above one centred card, on the page colour
   // with a soft ruby glow at the top.
@@ -10,7 +12,7 @@
 
 <div class="auth">
   <div class="column">
-    <div class="brand"><BrandMark size={40} /><span>Rubylight</span></div>
+    <div class="brand"><BrandMark size={40} /><span>{PRODUCT}</span></div>
     <div class="card">{@render children()}</div>
     {#if footer}<div class="footer">{@render footer()}</div>{/if}
   </div>

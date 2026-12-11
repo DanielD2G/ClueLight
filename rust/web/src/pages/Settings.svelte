@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   import { onMount, tick } from 'svelte';
   import Button from '../components/Button.svelte';
   import Disclosure from '../components/Disclosure.svelte';
@@ -342,7 +344,7 @@
       }
       const needsRestart = result.restart_required !== false;
       if (needsRestart) saved = true;
-      else notify(saved ? 'Settings saved. Restart Rubylight for earlier changes to apply.' : 'Settings saved.', 'ok');
+      else notify(saved ? `Settings saved. Restart ${PRODUCT} for earlier changes to apply.` : 'Settings saved.', 'ok');
       if (result.warning) notify(result.warning, 'warn', 8000);
       void load();
     } catch (error) {
@@ -358,7 +360,7 @@
     try {
       await api.host.restart();
       saved = false;
-      notify('Rubylight is restarting. This console reconnects when it is back.', 'info', 8000);
+      notify(`${PRODUCT} is restarting. This console reconnects when it is back.`, 'info', 8000);
     } catch (error) {
       failed('Restart failed', error);
     } finally {

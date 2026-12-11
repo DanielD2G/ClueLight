@@ -490,8 +490,9 @@ impl DeviceGuests {
         butterpollo_win_io::tray::notify_guest_join(
             &notice_id,
             "Guest wants to join",
+            // ClueHost: the tray notice names the product.
             &format!(
-                "{name} wants to join the running game. Click to open Rubylight and let them in."
+                "{name} wants to join the running game. Click to open ClueHost and let them in."
             ),
         );
         struct GuestNoticeGuard(String);

@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from './lib/cluehost';
   import { onMount, tick } from 'svelte';
   import Icon from './components/Icon.svelte';
   import Button from './components/Button.svelte';
@@ -172,8 +174,8 @@
 
 {#snippet cannotConnect()}
   <AuthLayout>
-    <h1>Cannot connect to Rubylight</h1>
-    <p>The console retries automatically. Check that Rubylight is running on the host.</p>
+    <h1>Cannot connect to {PRODUCT}</h1>
+    <p>The console retries automatically. Check that {PRODUCT} is running on the host.</p>
     <p class="notice danger" role="alert">{session.error}</p>
     <Button variant="primary" onclick={checkSession}>Retry now</Button>
   </AuthLayout>
@@ -211,7 +213,7 @@
         <div class="brand-row">
           <a class="brand" href="/" use:link>
             <BrandMark size={32} />
-            <span>Rubylight</span>
+            <span>{PRODUCT}</span>
           </a>
           {#if compact}{@render search()}{/if}
           <button bind:this={menuButton} class="menu" aria-label="Menu" aria-controls="main-navigation" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}>

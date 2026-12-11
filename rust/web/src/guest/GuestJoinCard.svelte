@@ -10,6 +10,8 @@
 </script>
 
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   /**
    * The guest page's join card, alone on the stage until the picture plays: the name the host
    * will see, a calm wait while the host is not streaming, and a plain sentence when the stream
@@ -56,7 +58,7 @@
 
 <section class="card" aria-labelledby="guest-title">
   <div class="brand">
-    <span class="brand-name"><BrandMark size={28} /><span>Rubylight</span></span>
+    <span class="brand-name"><BrandMark size={28} /><span>{PRODUCT}</span></span>
     {#if phase !== 'incomplete'}
       <Badge tone={permission && permission !== 'view' ? 'accent' : 'neutral'}>
         {permission ? (PERMISSION_TEXT[permission] ?? permission) : 'Live guest stream'}

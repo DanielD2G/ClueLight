@@ -1,3 +1,4 @@
+// ClueHost: the console names the product ClueHost (src/lib/cluehost.ts).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -39,7 +40,7 @@ test('Troubleshoot holds the recovery Help had, in the order of the page map, un
   const page = await source('pages/Troubleshoot.svelte');
   assert.match(page, /<PageHeader title="Troubleshoot" subtitle="Restart, displays, co-op, crash reports and settings backup\.">/);
   // The host anchor links may point at stays, on the section so it adds no extra gap.
-  assert.match(page, /<Section title="Rubylight" anchor="host" quiet>/);
+  assert.match(page, /<Section title=\{PRODUCT\} anchor="host" quiet>/);
   assert.doesNotMatch(page, /<div id="host"><\/div>/);
   inOrder(page, ['<HostPanel', '<DisplaysPanel', '<WindowsSessionPanel', '<CoopHelpPanel', '<CrashPanel', '<BackupPanel']);
   assert.match(page, /<Section title="Settings backup" anchor="backup" quiet>/);

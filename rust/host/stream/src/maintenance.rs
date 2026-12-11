@@ -138,7 +138,8 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 tracing::info!(current, latest = ?latest, "release check succeeded");
                 if tell && latest.is_none() {
                     butterpollo_win_io::tray::notify(
-                        "Rubylight is up to date",
+                        // ClueHost: the tray notice names the product.
+                        "ClueHost is up to date",
                         &format!("Version {current} is the latest."),
                     );
                 }
@@ -209,7 +210,8 @@ fn announce(h: &Shared, version: &str) -> bool {
 }
 fn notify_update(version: &str) {
     butterpollo_win_io::tray::notify(
-        "Rubylight update",
+        // ClueHost: the tray notice names the product.
+        "ClueHost update",
         &format!(
             "Version {} is available. See Maintenance in the console.",
             version.trim_start_matches('v')

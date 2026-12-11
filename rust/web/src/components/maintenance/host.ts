@@ -1,4 +1,6 @@
 // Restarting Rubylight, from Troubleshoot's Rubylight panel and from the quick switcher (Ctrl+K).
+// ClueHost: the product name (lib/cluehost.ts).
+import { PRODUCT } from '../../lib/cluehost';
 import { confirm } from '../../lib/feedback.svelte';
 import { refreshMetadata } from '../../lib/session.svelte';
 import { sleep } from './util';
@@ -6,8 +8,8 @@ import { sleep } from './util';
 /** Asks before a restart: streams in progress end. */
 export function confirmRestart(): Promise<boolean> {
   return confirm({
-    title: 'Restart Rubylight?',
-    message: 'Streams in progress disconnect. This console reconnects by itself when Rubylight is back.',
+    title: `Restart ${PRODUCT}?`,
+    message: `Streams in progress disconnect. This console reconnects by itself when ${PRODUCT} is back.`,
     confirm: 'Restart',
   });
 }

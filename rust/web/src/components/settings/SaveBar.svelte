@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../../lib/cluehost';
   import Button from '../Button.svelte';
 
   let {
@@ -45,7 +47,7 @@
         <Button variant="primary" busy={saving} disabled={invalid > 0} onclick={onsave}>Save changes</Button>
       </div>
     {:else}
-      <p class="status" role="status">Saved. Some changes apply after Rubylight restarts.</p>
+      <p class="status" role="status">Saved. Some changes apply after {PRODUCT} restarts.</p>
       <div class="actions">
         <Button icon="refresh" busy={restarting} onclick={onrestart}>Restart now</Button>
         <Button variant="ghost" icon="x" title="Dismiss" onclick={ondismiss}>

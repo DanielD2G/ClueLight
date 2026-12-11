@@ -1,3 +1,4 @@
+// ClueHost: the console names the product ClueHost (src/lib/cluehost.ts).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -209,7 +210,7 @@ test('restart notice follows the host answer and stays latched across later live
   for (const name of ['pages/Settings.svelte', 'pages/SettingsHome.svelte']) {
     assert.match(
       await source(name),
-      /const needsRestart = result\.restart_required !== false;\r?\n\s*if \(needsRestart\) saved = true;\r?\n\s*else notify\(saved \? 'Settings saved\. Restart Rubylight for earlier changes to apply\.' : 'Settings saved\.', 'ok'\);/,
+      /const needsRestart = result\.restart_required !== false;\r?\n\s*if \(needsRestart\) saved = true;\r?\n\s*else notify\(saved \? `Settings saved\. Restart \$\{PRODUCT\} for earlier changes to apply\.` : 'Settings saved\.', 'ok'\);/,
       name,
     );
   }

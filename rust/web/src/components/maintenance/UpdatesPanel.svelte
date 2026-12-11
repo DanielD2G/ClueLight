@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../../lib/cluehost';
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
@@ -62,7 +64,7 @@
     if (acting) return;
     if (action === 'installNow' && !(await confirm({
       title: 'Install now and end streams?',
-      message: 'Active streams will disconnect and games started from Moonlight will close. Save your game progress before continuing. Rubylight will restart after installation.',
+      message: `Active streams will disconnect and games started from Moonlight will close. Save your game progress before continuing. ${PRODUCT} will restart after installation.`,
       confirm: 'Install now',
       danger: true,
     }))) return;
@@ -98,10 +100,10 @@
           {#if latest}<span class="num">{latest.tag_name}</span>
             {#if latest.prerelease}<Badge>Pre-release</Badge>{/if}
             {#if latest.published_at}<span class="muted"> · {localTime(latest.published_at)}</span>{/if}
-          {:else}<span class="muted">{updates.checked_at ? 'No releases found for your update settings' : updates.previous_check_at ? 'Not checked since Rubylight started' : 'Not checked yet'}</span>{/if}
+          {:else}<span class="muted">{updates.checked_at ? 'No releases found for your update settings' : updates.previous_check_at ? `Not checked since ${PRODUCT} started` : 'Not checked yet'}</span>{/if}
         </dd>
       </dl>
-      {#if updates.check_failed}<p class="notice warn" role="alert">The last check failed. {updates.check_error || 'Check that this PC can reach GitHub.'}{updates.next_check_at != null ? ' Rubylight tries again automatically.' : ''}</p>{/if}
+      {#if updates.check_failed}<p class="notice warn" role="alert">The last check failed. {updates.check_error || 'Check that this PC can reach GitHub.'}{updates.next_check_at != null ? ` ${PRODUCT} tries again automatically.` : ''}</p>{/if}
       {#if loadError}<p class="notice warn" role="alert">Could not refresh update status: {loadError}</p>{/if}
       {#if (updates.phase === 'waiting' || updates.phase === 'ready') && updates.now && updates.waiting_for}
         <p class="notice" role="status">{updates.queued_version} installs when that stream ends: {updates.waiting_for} Install now doesn’t wait and ends it.</p>
@@ -113,7 +115,7 @@
         <p class="notice" role="status">Downloading {updates.queued_version}: {progress}%</p>
         <progress max="100" value={progress} aria-label="Update download">{progress}%</progress>
       {:else if updates.phase === 'installing'}
-        <p class="notice" role="status">{reconnecting ? 'Rubylight is restarting. Reconnecting…' : 'Installing the update. Rubylight will restart shortly…'}</p>
+        <p class="notice" role="status">{reconnecting ? `${PRODUCT} is restarting. Reconnecting…` : `Installing the update. ${PRODUCT} will restart shortly…`}</p>
       {:else if updates.phase === 'failed'}
         <p class="notice warn" role="alert">{updates.error}</p>
       {/if}
@@ -145,7 +147,7 @@
         </dl>
         {#if !updates.install_supported}<p class="notice">In-app installation requires the installed Windows service. Use the release page for portable builds.</p>{/if}
         <Disclosure variant="inline" title="How installing works">
-          <p class="about"><strong>Install when idle</strong> waits for streams, pending connections and running apps to stop, then installs after one minute of idle time. <strong>Install now</strong> installs right away: the stream ends, games started from Moonlight close, and you can connect again once Rubylight has restarted. Settings and paired devices stay in place.</p>
+          <p class="about"><strong>Install when idle</strong> waits for streams, pending connections and running apps to stop, then installs after one minute of idle time. <strong>Install now</strong> installs right away: the stream ends, games started from Moonlight close, and you can connect again once {PRODUCT} has restarted. Settings and paired devices stay in place.</p>
         </Disclosure>
         {#if latest && notes}<Disclosure variant="inline" title="Release notes for {latest.name || latest.tag_name}"><pre class="notes">{notes}</pre></Disclosure>{/if}
         <div class="row small">

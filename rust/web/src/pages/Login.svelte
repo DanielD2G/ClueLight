@@ -1,4 +1,6 @@
 <script lang="ts">
+  // ClueHost: the product name (lib/cluehost.ts).
+  import { PRODUCT } from '../lib/cluehost';
   import { onMount } from 'svelte';
   import Button from '../components/Button.svelte';
   import AuthLayout from '../components/AuthLayout.svelte';
@@ -45,7 +47,7 @@
 <AuthLayout>
   <form onsubmit={submit}>
     <h1>Sign in</h1>
-    <p class="muted">Rubylight's username and password on this PC. A profile imported from another streaming app keeps its sign-in.</p>
+    <p class="muted">{PRODUCT}'s username and password on this PC. A profile imported from another streaming app keeps its sign-in.</p>
     <Field label="Username" id="username">
       <input id="username" name="username" class="input" autocomplete="username" required />
     </Field>

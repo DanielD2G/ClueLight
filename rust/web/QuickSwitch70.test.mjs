@@ -1,3 +1,4 @@
+// ClueHost: the console names the product ClueHost (src/lib/cluehost.ts).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
@@ -36,7 +37,7 @@ test('with nothing typed: recent entries, top games and devices, everyday pages,
   assert.deepEqual(labels(groups, 'devices'), ['Pixel 9', 'Living room TV', 'Old tablet']);
   assert.deepEqual(labels(groups, 'pages'), ['Home', 'Games', 'Devices', 'Settings', 'Help']);
   assert.deepEqual(labels(groups, 'actions'),
-    ['Pair a device', 'Sync games now', 'Restore displays', 'Use the light theme', 'Use the dark theme', 'Restart Rubylight']);
+    ['Pair a device', 'Sync games now', 'Restore displays', 'Use the light theme', 'Use the dark theme', 'Restart ClueHost']);
   assert.deepEqual(labels(groups, 'diagnostics'), ['Troubleshoot', 'Sessions', 'Logs', 'Download support bundle']);
   const withRecentAndRunning = lib.palette('', found, { ...idle, runningApp: 'Portal 2', recentIds: ['game:steam-620', 'page:/logs'] });
   assert.equal(withRecentAndRunning[0].title, 'Recent');

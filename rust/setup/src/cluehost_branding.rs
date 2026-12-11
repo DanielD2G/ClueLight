@@ -119,6 +119,44 @@ fn setup_names_the_product_cluehost() {
     assert_eq!(crate::cluehost_identity::PRODUCT, "ClueHost");
 }
 
+/// The host's tray notices: they name the product too, so an upstream merge that brings
+/// "Rubylight" back to one is caught here (the host crate's own tests need libclang to build).
+#[test]
+fn the_hosts_tray_notices_name_cluehost() {
+    let stream = Path::new(env!("CARGO_MANIFEST_DIR")).join("../host/stream/src");
+    let mut notices = 0;
+    let mut found = Vec::new();
+    for name in ["maintenance.rs", "multiclient.rs"] {
+        let text = std::fs::read_to_string(stream.join(name)).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        for (start, line) in lines.iter().enumerate() {
+            if !line.contains("tray::notify") {
+                continue;
+            }
+            notices += 1;
+            for (offset, call) in lines[start..].iter().enumerate() {
+                if !call.trim_start().starts_with("//")
+                    && literals(call).into_iter().any(names_the_product)
+                {
+                    found.push(format!("{name}:{}: {}", start + offset + 1, call.trim()));
+                }
+                if call.trim() == ");" {
+                    break;
+                }
+            }
+        }
+    }
+    assert!(
+        notices >= 3,
+        "found {notices} tray notices; the test no longer finds them"
+    );
+    assert!(
+        found.is_empty(),
+        "these tray notices name the product Rubylight; say ClueHost:\n{}",
+        found.join("\n")
+    );
+}
+
 #[test]
 fn only_the_product_word_counts() {
     for product in [
