@@ -19,7 +19,10 @@ A zip that does not match its SHA256SUMS always fails.
 import argparse, collections, hashlib, io, json, os, pathlib, re, sys, urllib.request, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-REPOSITORY = 'RamazanKara/Rubylight'
+# ClueHost: no ClueHost release carries this service yet, and stock Rubylight's must never be
+# shipped in its place (its service uses stock's profile folder). With no repository, a package
+# ships the fresh build unless --releases names a list.
+REPOSITORY = None
 SERVICE = 'butterpollo-service.exe'
 ZIP = re.compile(r'-windows-x64\.zip$')
 
@@ -195,6 +198,10 @@ def main(argv=None):
     version = args.service_version or manifest_version(ROOT / 'rust/service/Cargo.toml')
     release = args.release or manifest_version(ROOT / 'Cargo.toml')
     fresh = sha256(args.exe.read_bytes())
+    # ClueHost: see REPOSITORY.
+    if args.repository is None and not args.releases:
+        print(f'no release source: shipping the fresh build of service {version}')
+        return 0
     try:
         if args.releases:
             releases = json.loads(args.releases.read_text(encoding='utf-8-sig'))

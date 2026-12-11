@@ -644,8 +644,9 @@ class PreviousService(unittest.TestCase):
         stderr = io.StringIO()
         with mock.patch.object(self.tool, 'fetch_releases', fetch), mock.patch.object(self.tool, 'download', download), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
+            # ClueHost: previous_service.py has no default repository (see its REPOSITORY).
             code = self.tool.main(['--exe', str(exe), '--cache', str(self.root / 'cache'), '--service-version', '1.0.0',
-                                   '--release', '3.3.0', *extra])
+                                   '--release', '3.3.0', '--repository', 'owner/repo', *extra])
         return code, exe.read_bytes(), stderr.getvalue()
 
     def test_a_package_takes_the_checked_service_of_the_previous_release(self):
@@ -679,6 +680,16 @@ class PreviousService(unittest.TestCase):
         self.assertIn('BUTTERPOLLO_RELEASES_JSON=', steps['List releases'])
         self.assertNotIn('GH_TOKEN', steps['Build and package Rust'])
         self.assertLess(workflow.index('- name: List releases'), workflow.index('- name: Build and package Rust'))
+
+    def test_without_a_repository_the_fresh_build_ships(self):
+        # ClueHost: never stock Rubylight's service, whose releases are not ClueHost's.
+        exe = self.root / 'butterpollo-service.exe'
+        exe.write_bytes(version_resource('1.0.0', b'fresh'))
+        def fetch(repository):
+            raise AssertionError(f'fetched {repository}')
+        with mock.patch.object(self.tool, 'fetch_releases', fetch), contextlib.redirect_stdout(io.StringIO()):
+            code = self.tool.main(['--exe', str(exe), '--cache', str(self.root / 'cache'), '--required'])
+        self.assertEqual((code, exe.read_bytes()), (0, version_resource('1.0.0', b'fresh')))
 
     def test_a_release_list_read_before_is_used(self):
         old = version_resource('1.0.0', b'old')
