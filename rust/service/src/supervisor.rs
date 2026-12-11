@@ -129,9 +129,9 @@ impl HeartbeatWatch {
             self.unchanged_since = Some(now);
             return false;
         }
-        let unchanged = self
-            .unchanged_since
-            .is_some_and(|since| now.duration_since(since) > Duration::from_millis(HEARTBEAT_STALE_MS));
+        let unchanged = self.unchanged_since.is_some_and(|since| {
+            now.duration_since(since) > Duration::from_millis(HEARTBEAT_STALE_MS)
+        });
         unchanged && now_ms.saturating_sub(beat) > HEARTBEAT_STALE_MS
     }
 }
@@ -461,11 +461,7 @@ fn supervise() -> Result<()> {
                             retry_at = Instant::now() + delay.max(Duration::from_secs(5))
                         }
                         None => {
-                            record_restart_limit(
-                                &config,
-                                restart.failures.len(),
-                                "host launch",
-                            );
+                            record_restart_limit(&config, restart.failures.len(), "host launch");
                             stop.store(true, Ordering::Release);
                             break;
                         }
