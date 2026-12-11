@@ -642,8 +642,9 @@ fn arrival_feedback_turns_the_ledger_on_and_a_client_bitrate_turns_it_off() {
     assert!(!s.congestion_active());
 }
 
-/// An armed controller (offered 0x5547, e.g. at the default adaptive-bitrate
-/// setting) applies nothing until the client's first valid report arrives:
+/// An armed controller (offered 0x5547 under `delay`, or in shadow mode —
+/// never at the default adaptive-bitrate setting) applies nothing until the
+/// client's first valid report arrives:
 /// no limit, no pace, no send ledger. A client that never sends feedback —
 /// stock Moonlight — streams exactly as with no controller, while the
 /// first valid report arms the ledger and the gate opens.
@@ -674,8 +675,10 @@ fn an_armed_congestion_controller_applies_nothing_until_feedback_arrives() {
     assert_eq!(s.bitrate.load(Ordering::Acquire), 20_000);
     assert_eq!(s.adaptive_pacing_bps(50_000_000), 50_000_000);
     assert!(!s.transport_sent.live());
-    // An invalid report does not open the gate either.
+    // An invalid report does not open the gate either, and does not turn
+    // the send ledger on.
     assert!(!s.record_transport_feedback(&[0; 3]));
+    assert!(!s.transport_sent.live());
     assert_eq!(s.congestion_snapshot()["feedback_seen"], false);
     let (change, applied) = s.tick_congestion(Instant::now(), Duration::from_millis(10));
     assert!(change.is_none() && applied.is_none());

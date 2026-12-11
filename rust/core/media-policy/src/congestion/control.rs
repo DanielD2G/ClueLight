@@ -385,22 +385,42 @@ impl Control {
     /// One 0x5547 payload at host time `now_us`, joined with `ledger`. Returns whether it was
     /// a valid report.
     pub fn on_report(&mut self, ledger: &SendLedger, now_us: u64, payload: &[u8]) -> bool {
-        let Some(cc) = self.cc.as_mut() else {
-            return false;
-        };
         let Some(report) = TransportFeedback::decode(payload) else {
             return false;
         };
-        if self
-            .last_seq
-            .is_some_and(|prev| report.seq == prev || report.seq.wrapping_sub(prev) >= 0x8000_0000)
-        {
+        self.on_report_parsed(ledger, now_us, &report, payload.len())
+    }
+
+    /// Whether an already-decoded report would be accepted: the controller is
+    /// running and the report's sequence is newer than the last accepted one.
+    /// Lets the caller validate before turning the send ledger on, so a
+    /// malformed or stale report never starts recording.
+    pub fn accepts(&self, report: &TransportFeedback) -> bool {
+        self.cc.is_some()
+            && !self.last_seq.is_some_and(|prev| {
+                report.seq == prev || report.seq.wrapping_sub(prev) >= 0x8000_0000
+            })
+    }
+
+    /// [`Self::on_report`] for an already-decoded report; `payload_len` is the
+    /// encoded report's size, counted as feedback bytes.
+    pub fn on_report_parsed(
+        &mut self,
+        ledger: &SendLedger,
+        now_us: u64,
+        report: &TransportFeedback,
+        payload_len: usize,
+    ) -> bool {
+        if !self.accepts(report) {
             return false;
         }
+        let Some(cc) = self.cc.as_mut() else {
+            return false;
+        };
         self.last_seq = Some(report.seq);
         self.feedback_seen = true;
         let base = self.clock.unwrap(report.base_arrival_us);
-        let skipped = self.continuity.skipped(&report);
+        let skipped = self.continuity.skipped(report);
         self.buffer.clear();
         let mut unmatched = 0;
         for (id, offset) in report.packets() {
@@ -422,7 +442,7 @@ impl Control {
                 late: report.late,
                 skipped,
             },
-            payload.len(),
+            payload_len,
         );
         true
     }

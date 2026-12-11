@@ -226,7 +226,7 @@ The second line appears only when the host offers something, and stock clients i
 | `0x5546` | Frame Warp HUD mask | `frame_warp::Mask` | host to client | with `0x5543` | `FrameWarpProtocol` |
 | `0x5549` | Frame Warp meta | `frame_warp_v2::FrameWarpV2Meta` | host to client | with `0x5543` | `FrameWarpProtocol` |
 | `0x554A` | Stream DVR | `stream_dvr::Message` (`Request`, `HostState`, `ClipResult`) | both | always (whether the replay buffer runs is in `HostState`) | `StreamDvrVersion` |
-| `0x5547` | Transport feedback | `transport_feedback::TransportFeedback` | client to host | while `bitrate_adaptation` is `delay` (not the default) | none |
+| `0x5547` | Transport feedback | `transport_feedback::TransportFeedback` | client to host | while `bitrate_adaptation` is `delay`, or while the host runs the measure-only congestion A/B (neither is the default; the default setting does not arm it) | none |
 | `0x554B` | Quick Suspend | `quick_suspend::ClientRequest`, `quick_suspend::HostState` | both | while `quick_suspend` is `manual` (not the default) | `QuickSuspendVersion` |
 | `0x5548` | Launch curtain | `launch_curtain::CurtainState` | host to client | on a stream whose launch sent `rlLaunchCurtain=1`, while `launch_curtain` is on (not the default) | `LaunchCurtainVersion` |
 

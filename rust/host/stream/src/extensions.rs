@@ -697,14 +697,15 @@ mod tests {
         }
     }
 
-    /// Arrival feedback is offered while congestion control is on or armed
-    /// at the default adaptive-bitrate setting (it applies nothing until a
-    /// report arrives); an explicit `on` keeps it off, and a saved
-    /// `host_adaptive_bitrate`, which is retired, changes nothing.
+    /// Arrival feedback is offered only while congestion control is explicitly
+    /// on (`delay`; it applies nothing until a valid report arrives). The
+    /// default unset adaptive-bitrate setting does NOT arm it, pending the
+    /// A/B recorded in `docs/status.md`; an explicit `on` keeps it off, and a
+    /// saved `host_adaptive_bitrate`, which is retired, changes nothing.
     #[test]
     fn transport_feedback_follows_congestion_control() {
         for (text, offered) in [
-            ("", true),
+            ("", false),
             ("congestion_control = true\n", true),
             (
                 "congestion_control = true\nhost_adaptive_bitrate = true\n",
@@ -720,6 +721,30 @@ mod tests {
         ] {
             let config = Config::parse(text).unwrap();
             assert_eq!(transport_feedback(&config), offered, "{text}");
+        }
+    }
+
+    /// The wired-LAN FEC default needs a measured wired hint: an unmeasured
+    /// client (no link hint, no wireless flag — stock Moonlight, or a tunnel
+    /// address that looks local) is unknown, not wired, and keeps the
+    /// configured share, as do wireless, PyroWave and explicitly configured
+    /// streams.
+    #[test]
+    fn wired_lan_fec_default_needs_a_measured_wired_hint() {
+        for ((codec, link_mbps, wireless, explicit), expected) in [
+            ((1, 1000, false, false), true),
+            ((0, 1000, false, false), true),
+            ((2, 1000, false, false), true),
+            ((1, 0, false, false), false),
+            ((1, 1000, true, false), false),
+            ((1, 1000, false, true), false),
+            ((3, 1000, false, false), false),
+        ] {
+            assert_eq!(
+                crate::stream::wired_lan_fec_default(codec, link_mbps, wireless, explicit),
+                expected,
+                "codec {codec}, link_mbps {link_mbps}, wireless {wireless}, explicit {explicit}"
+            );
         }
     }
 

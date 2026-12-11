@@ -602,7 +602,16 @@ fn wired_lan_default_lowers_ordinary_fec_but_keeps_the_recovery_floor() {
     let start = Instant::now();
 
     // Host FEC on a wired LAN default: 10 % ordinary, 20 % recovery floor.
-    let wired = Session::new(launch("wired-fec", Role::Stream), Negotiated::default());
+    // The host layer passes the default only for a measured wired hint, so
+    // this fixture carries one.
+    let wired = Session::new(
+        launch("wired-fec", Role::Stream),
+        Negotiated {
+            pyrowave_client_link_mbps: 1000,
+            ..Default::default()
+        },
+    );
+    assert_eq!(wired.client_link_mbps(), 1000);
     assert_eq!(
         wired.configure_fec_choice_link_aware(FecChoice::Host, 20, 50, true),
         10
@@ -629,12 +638,29 @@ fn wired_lan_default_lowers_ordinary_fec_but_keeps_the_recovery_floor() {
     );
     assert_eq!(explicit.fec_ceiling(), 30);
 
+    // An unmeasured client (no link hint and no wireless flag, as stock
+    // Moonlight sends) is unknown, not wired: the host layer passes the
+    // default off for it and the configured share stands on every frame.
+    let unmeasured = Session::new(
+        launch("unmeasured-fec", Role::Stream),
+        Negotiated::default(),
+    );
+    assert_eq!(unmeasured.client_link_mbps(), 0);
+    assert_eq!(
+        unmeasured.configure_fec_choice_link_aware(FecChoice::Host, 20, 50, false),
+        20
+    );
+    assert_eq!(unmeasured.frame_fec_percent(false), 20);
+    assert_eq!(unmeasured.frame_fec_percent(true), 20);
+    assert_eq!(unmeasured.fec_ceiling(), 20);
+
     // Statistical FEC (`rlFecPercentage=auto`) on a wired LAN: ordinary
     // frames start at the wired default and can still rise to the cap on
     // loss, recovery frames never drop below the configured share.
     let stream = Negotiated {
         packet_size: 1024,
         fps: 60,
+        pyrowave_client_link_mbps: 1000,
         ..Default::default()
     };
     let auto = Session::new(launch("auto-wired-fec", Role::Stream), stream);
@@ -690,6 +716,7 @@ fn host_adaptive_fec_decays_back_to_the_wired_default_share() {
     let stream = Negotiated {
         codec: 1,
         moonlight_features: butterpollo_media_policy::rtsp::FEC_STATUS_FEATURE,
+        pyrowave_client_link_mbps: 1000,
         ..Default::default()
     };
     let s = Session::new(launch("stock-adaptive-wired-fec", Role::Stream), stream);
