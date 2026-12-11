@@ -284,7 +284,7 @@ pub fn build_launch(
         // Its input is refused like a device's without the permission.
         client.perm &= butterpollo_session::mic::ONLY_PERMISSION;
     }
-    Launch {
+    let mut launch = Launch {
         id: uuid::Uuid::new_v4().to_string(),
         client,
         peer,
@@ -332,7 +332,10 @@ pub fn build_launch(
         nucleus: None,
         held: None,
         warnings: Default::default(),
-    }
+    };
+    // ClueHost: a launch mode decides the PC's displays.
+    crate::launch_modes::apply_launch_options(app_id, &mut launch.options);
+    launch
 }
 pub(super) fn replace_launch_app(
     h: &Shared,

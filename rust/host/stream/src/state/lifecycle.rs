@@ -540,11 +540,14 @@ impl Host {
         let apps_stamp = file_stamp(&apps_path);
         let mut apps: Vec<App> =
             serde_json::from_value(app_document.get("apps").cloned().unwrap_or(json!([])))?;
+        // ClueHost: the launch modes keep their fixed IDs, outside Rubylight's ID assignment.
+        crate::launch_modes::withdraw(&mut apps);
         butterpollo_session::catalog::assign(
             &mut apps,
             &mut aliases,
             assets.parent().unwrap_or(&assets),
         )?;
+        crate::launch_modes::publish(&mut apps);
         crate::host_warnings::network_covers(&warnings, &apps);
         butterpollo_session::state::write_json(&aliases_path, &aliases)?;
         let web_sessions = web_sessions::load(
@@ -593,6 +596,8 @@ impl Host {
             }
         }
         crate::privacy_curtain::PrivacyCurtain::recover_on_startup(&directory);
+        // ClueHost: undo an Xbox mode session the host died in, before any session starts.
+        crate::launch_modes::recover_xbox_mode();
         let maintain_wake = Arc::new(tokio::sync::Notify::new());
         let device_guests = crate::multiclient::DeviceGuests::default();
         // A launch or a stream that starts ends the maintenance loop's idle wait and wakes the

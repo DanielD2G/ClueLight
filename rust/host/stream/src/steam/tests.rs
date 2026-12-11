@@ -87,11 +87,23 @@ fn steam_sync_converts_local_covers_persists_apps_and_is_idempotent() {
         &Config::parse("steam_enabled=true\nsteam_sync_all_installed=true").unwrap(),
     );
     let original = f.host.apps.read().unwrap().len();
+    // ClueHost: the launch modes are in memory only, never in apps.json.
+    let modes = f
+        .host
+        .apps
+        .read()
+        .unwrap()
+        .iter()
+        .filter(|app| crate::launch_modes::of(app).is_some())
+        .count();
     let first = sync_games(&f.host, &settings, &games).unwrap();
     assert!(first.changed);
     assert_eq!((first.games, first.importable), (1, 1));
     let saved = butterpollo_session::state::load_json(&f.host.apps_path, json!({})).unwrap();
-    assert_eq!(saved["apps"].as_array().unwrap().len(), original + 1);
+    assert_eq!(
+        saved["apps"].as_array().unwrap().len(),
+        original - modes + 1
+    );
     let app = saved["apps"]
         .as_array()
         .unwrap()

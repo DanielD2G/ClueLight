@@ -19,6 +19,8 @@ pub mod internet_play;
 pub mod invites;
 pub mod launch_curtain;
 pub mod launch_focus;
+// ClueHost: Desktop, Second screen, Mirror and Xbox mode as built-in apps.
+pub mod launch_modes;
 pub mod launcher_watch;
 pub mod library;
 pub mod locale;
