@@ -437,7 +437,7 @@ pub(super) fn audio_wait(
 /// When packet `index` of a pass that read `packets` packets at once may go
 /// out without bursting the socket: the pass start plus one packet interval
 /// per earlier packet. None for an ordinary pass of one or two packets, and
-/// none when the burst spans more than 150 ms (audio that old is not paced
+/// none when the burst spans more than 25 ms (audio that old is not paced
 /// back to life; the positions already name where it belongs).
 pub(super) fn burst_send_at(
     pass_start: Instant,
@@ -447,7 +447,7 @@ pub(super) fn burst_send_at(
 ) -> Option<Instant> {
     let span_ok = interval
         .checked_mul((packets - 1) as u32)
-        .is_some_and(|span| span <= Duration::from_millis(150));
+        .is_some_and(|span| span <= Duration::from_millis(25));
     if packets < 3 || !span_ok {
         return None;
     }

@@ -1031,18 +1031,22 @@ mod tests {
     fn a_stall_burst_is_paced_at_the_packet_interval_only_for_short_bursts() {
         let start = Instant::now();
         let interval = Duration::from_millis(10);
-        assert_eq!(burst_send_at(start, interval, 0, 5), Some(start));
+        assert_eq!(burst_send_at(start, interval, 0, 3), Some(start));
         assert_eq!(
-            burst_send_at(start, interval, 2, 5),
+            burst_send_at(start, interval, 2, 3),
             Some(start + Duration::from_millis(20))
         );
         // An ordinary one- or two-packet pass is never delayed.
         assert_eq!(burst_send_at(start, interval, 1, 2), None);
-        // A burst spanning more than 150 ms is sent as it comes.
-        assert_eq!(burst_send_at(start, interval, 19, 20), None);
+        // A burst spanning more than 25 ms is sent as it comes.
+        assert_eq!(burst_send_at(start, interval, 3, 4), None);
         assert_eq!(
-            burst_send_at(start, Duration::from_millis(32), 3, 4),
-            Some(start + Duration::from_millis(96))
+            burst_send_at(start, Duration::from_millis(8), 3, 4),
+            Some(start + Duration::from_millis(24))
+        );
+        assert_eq!(
+            burst_send_at(start, Duration::from_millis(32), 2, 3),
+            None
         );
     }
 }
