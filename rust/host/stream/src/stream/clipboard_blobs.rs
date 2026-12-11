@@ -433,10 +433,20 @@ fn staging_is_live(dir: &Path) -> bool {
         .contains(dir)
 }
 
+fn staging_is_stale(meta: &fs::Metadata, now: SystemTime) -> bool {
+    meta.modified()
+        .ok()
+        .and_then(|modified| now.duration_since(modified).ok())
+        .is_some_and(|age| age > STALE_STAGING_AGE)
+}
+
 /// Sweeps stale leaves under other sessions' staging directories (never the
 /// session about to stage, never a live guard's leaf, never a link), and any
-/// session directory left empty. A live session's directory is never removed
-/// from under it: `remove_dir` fails while its leaves are there.
+/// stale session directory left empty. A fresh empty session directory is
+/// left alone: a concurrent creation may have ensured it but not yet placed
+/// its leaf, and removing it would fail that leaf's creation with NotFound.
+/// A live session's directory is never removed from under it: `remove_dir`
+/// fails while its leaves are there.
 fn sweep_stale_staging_at(root: &Path, keep_session_dir: &Path, now: SystemTime) {
     let Ok(sessions) = fs::read_dir(root) else {
         return;
@@ -452,6 +462,7 @@ fn sweep_stale_staging_at(root: &Path, keep_session_dir: &Path, now: SystemTime)
         if is_reparse_or_symlink(&meta) || !meta.is_dir() {
             continue;
         }
+        let session_stale = staging_is_stale(&meta, now);
         if let Ok(leaves) = fs::read_dir(&session_path) {
             for leaf in leaves.flatten() {
                 let path = leaf.path();
@@ -464,17 +475,14 @@ fn sweep_stale_staging_at(root: &Path, keep_session_dir: &Path, now: SystemTime)
                 if is_reparse_or_symlink(&meta) || !meta.is_dir() {
                     continue;
                 }
-                let stale = meta
-                    .modified()
-                    .ok()
-                    .and_then(|modified| now.duration_since(modified).ok())
-                    .is_some_and(|age| age > STALE_STAGING_AGE);
-                if stale {
+                if staging_is_stale(&meta, now) {
                     let _ = fs::remove_dir_all(&path);
                 }
             }
         }
-        let _ = fs::remove_dir(&session_path);
+        if session_stale {
+            let _ = fs::remove_dir(&session_path);
+        }
     }
 }
 
@@ -550,12 +558,23 @@ impl StagingGuard {
         });
         ensure_real_dir(&session_dir)?;
         // Arm-time sweep of the other sessions' staging: leaves a stopped host
-        // left behind, and their empty session directories.
+        // left behind, and their stale empty session directories.
         sweep_stale_staging_at(&root, &session_dir, SystemTime::now());
         // Unique random suffix prevents re-receiving the same `offer_id` from staging into
         // the active directory and then having the old `StagingGuard::drop` delete the new files.
         let leaf = session_dir.join(format!("{offer_id}-{}", &random_hex_64()[..16]));
-        fs::create_dir(&leaf)?;
+        // A concurrent sweep or drop may remove an empty `session_dir` (a stale
+        // directory being reused here, or the last leaf of a replaced guard in
+        // this same session) between the ensure above and this create; re-ensure
+        // and retry on the resulting NotFound instead of failing the receive.
+        for attempt in 0..3 {
+            ensure_real_dir(&session_dir)?;
+            match fs::create_dir(&leaf) {
+                Ok(()) => break,
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound && attempt < 2 => {}
+                Err(err) => return Err(err.into()),
+            }
+        }
         let meta = fs::symlink_metadata(&leaf)?;
         if is_reparse_or_symlink(&meta) || !meta.is_dir() {
             bail!("refusing symlink or reparse point in clipboard staging leaf");
@@ -940,7 +959,8 @@ mod tests {
         let stale_leaf = other_session.join("stale-leaf");
         let live_leaf = other_session.join("live-leaf");
         let current_leaf = keep_session.join("current-leaf");
-        for dir in [&stale_leaf, &live_leaf, &current_leaf] {
+        let empty_session = root.join("empty");
+        for dir in [&stale_leaf, &live_leaf, &current_leaf, &empty_session] {
             fs::create_dir_all(dir).unwrap();
         }
         LIVE_STAGING.lock().unwrap().insert(live_leaf.clone());
@@ -950,12 +970,21 @@ mod tests {
             stale_leaf.exists() && live_leaf.exists() && current_leaf.exists(),
             "fresh leaves stay"
         );
+        assert!(
+            empty_session.exists(),
+            "a fresh empty session directory stays: a concurrent creation may \
+             have ensured it but not yet placed its leaf"
+        );
         sweep_stale_staging_at(
             &root,
             &keep_session,
             now + Duration::from_secs(25 * 60 * 60),
         );
         assert!(!stale_leaf.exists(), "an unheld stale leaf is swept");
+        assert!(
+            !empty_session.exists(),
+            "a stale empty session directory is swept"
+        );
         assert!(live_leaf.exists(), "a live guard's leaf is never swept");
         assert!(current_leaf.exists(), "the current session is never swept");
         LIVE_STAGING.lock().unwrap().remove(&live_leaf);
