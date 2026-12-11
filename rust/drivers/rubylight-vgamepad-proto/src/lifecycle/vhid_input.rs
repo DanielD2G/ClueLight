@@ -1230,6 +1230,7 @@ impl super::DeviceState {
     pub fn vhid_submit_finish(
         &mut self,
         kind: VhidKind,
+        vhf: VhfHandleToken,
         submitted: bool,
     ) -> Option<VhfHandleToken> {
         let stopping = self.stopping;
@@ -1243,7 +1244,8 @@ impl super::DeviceState {
         if submitted {
             return None;
         }
-        if self.vhid.header(kind).accepts_vhf_callbacks(stopping, powered) {
+        let hdr = self.vhid.header(kind);
+        if hdr.accepts_vhf_callbacks(stopping, powered) && hdr.vhf == Some(vhf) {
             let token = self.vhid.header_mut(kind).vhf.take();
             self.vhid.reset_kind(kind);
             token

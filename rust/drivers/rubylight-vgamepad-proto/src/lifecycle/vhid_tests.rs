@@ -243,7 +243,7 @@ fn keyboard_nkro_modifiers_consumer_leds_and_disconnect_release() {
         state.vhid.keyboard.hdr.queue.in_flight.data[1 + (0xE0 / 8)],
         1
     );
-    state.vhid_submit_finish(VhidKind::Keyboard, true);
+    state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, true);
 
     // While VHF isn't ready yet, press A -> queued, released on next ready.
     assert!(
@@ -259,7 +259,7 @@ fn keyboard_nkro_modifiers_consumer_leds_and_disconnect_release() {
         state.vhid.keyboard.hdr.queue.in_flight.data[1 + (0xE0 / 8)],
         1
     );
-    state.vhid_submit_finish(VhidKind::Keyboard, true);
+    state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, true);
     assert!(state.vhid_on_ready(VhidKind::Keyboard).is_none());
 
     // Consumer Mute press.
@@ -272,7 +272,7 @@ fn keyboard_nkro_modifiers_consumer_leds_and_disconnect_release() {
         state.vhid.keyboard.hdr.queue.in_flight.data[..2],
         [CONSUMER_REPORT_ID, 0x01]
     );
-    state.vhid_submit_finish(VhidKind::Keyboard, true);
+    state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, true);
     assert!(state.vhid_on_ready(VhidKind::Keyboard).is_none());
 
     // LED output report accepted.
@@ -297,14 +297,14 @@ fn keyboard_nkro_modifiers_consumer_leds_and_disconnect_release() {
             .iter()
             .all(|&b| b == 0)
     );
-    state.vhid_submit_finish(VhidKind::Keyboard, true);
+    state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, true);
     let rel2 = state.vhid_on_ready(VhidKind::Keyboard).unwrap();
     assert_eq!(rel2.report_id, CONSUMER_REPORT_ID);
     assert_eq!(
         state.vhid.keyboard.hdr.queue.in_flight.data[..2],
         [CONSUMER_REPORT_ID, 0]
     );
-    state.vhid_submit_finish(VhidKind::Keyboard, true);
+    state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, true);
     assert!(!state.vhid.keyboard.any_held());
 
     // Press another key then simulate abrupt handle close (file cleanup): keys must clear and handle returned for VhfDelete.
@@ -312,7 +312,7 @@ fn keyboard_nkro_modifiers_consumer_leds_and_disconnect_release() {
     let _ = state
         .vhid_submit_keyboard(10, &VhidKeyboardSubmitRequest::key(0x05, true))
         .unwrap();
-    state.vhid_submit_finish(VhidKind::Keyboard, true);
+    state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, true);
     assert!(state.vhid.keyboard.any_held());
     let handle = state.vhid_begin_close_owned(10, VhidKind::Keyboard);
     assert_eq!(handle, Some(0x1001));
@@ -332,7 +332,7 @@ fn failed_write_retires_the_child_so_the_next_open_recreates_it() {
     // The write to the child fails (removed or never started): the slot retires and hands
     // back the handle for deletion instead of re-readying a dead queue.
     assert_eq!(
-        state.vhid_submit_finish(VhidKind::Keyboard, false),
+        state.vhid_submit_finish(VhidKind::Keyboard, 0x1001, false),
         Some(0x1001)
     );
     assert_eq!(state.vhid.keyboard.hdr.state, SlotState::Empty);
@@ -361,7 +361,7 @@ fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
         &state.vhid.mouse.hdr.queue.in_flight.data[..8],
         &[1, 0, 5, 0, 0xFD, 0xFF, 0, 0]
     );
-    state.vhid_submit_finish(VhidKind::Mouse, true);
+    state.vhid_submit_finish(VhidKind::Mouse, 0x2002, true);
 
     assert!(
         state
@@ -381,7 +381,7 @@ fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
         &state.vhid.mouse.hdr.queue.in_flight.data[..8],
         &[1, 0, 12, 0, 3, 0, 0, 0]
     );
-    state.vhid_submit_finish(VhidKind::Mouse, true);
+    state.vhid_submit_finish(VhidKind::Mouse, 0x2002, true);
     assert!(state.vhid_on_ready(VhidKind::Mouse).is_none());
 
     // Resolution multiplier feature report enables 8x smooth scrolling (15 delta = 1 step).
@@ -404,7 +404,7 @@ fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
         .unwrap();
     assert_eq!(sw.report_id, MOUSE_RELATIVE_REPORT_ID);
     assert_eq!(state.vhid.mouse.hdr.queue.in_flight.data[6], 1);
-    state.vhid_submit_finish(VhidKind::Mouse, true);
+    state.vhid_submit_finish(VhidKind::Mouse, 0x2002, true);
     assert!(state.vhid_on_ready(VhidKind::Mouse).is_none());
 
     // Absolute report.
@@ -417,7 +417,7 @@ fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
         &state.vhid.mouse.hdr.queue.in_flight.data[..6],
         &[2, 0, 0x00, 0x40, 0x00, 0x20]
     );
-    state.vhid_submit_finish(VhidKind::Mouse, true);
+    state.vhid_submit_finish(VhidKind::Mouse, 0x2002, true);
     assert!(state.vhid_on_ready(VhidKind::Mouse).is_none());
 
     // Cursor wake MUST queue two distinct, non-coalesced (+1, 0) and (-1, 0) reports.
@@ -433,7 +433,7 @@ fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
         ]),
         1
     );
-    state.vhid_submit_finish(VhidKind::Mouse, true);
+    state.vhid_submit_finish(VhidKind::Mouse, 0x2002, true);
     let w2 = state.vhid_on_ready(VhidKind::Mouse).unwrap();
     assert_eq!(w2.report_id, MOUSE_RELATIVE_REPORT_ID);
     assert_eq!(
@@ -443,7 +443,7 @@ fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
         ]),
         -1
     );
-    state.vhid_submit_finish(VhidKind::Mouse, true);
+    state.vhid_submit_finish(VhidKind::Mouse, 0x2002, true);
 }
 
 #[test]
@@ -511,7 +511,7 @@ fn precision_touchpad_feature_handshake_and_contact_lifecycle() {
     assert_eq!(t1.length as usize, PTP_TOUCH_REPORT_BYTES);
     assert_eq!(state.vhid.touchpad.hdr.queue.in_flight.data[1], 0b11); // confident + tip + slot 0
     assert_eq!(state.vhid.touchpad.hdr.queue.in_flight.data[28], 1); // contact count
-    state.vhid_submit_finish(VhidKind::Touchpad, true);
+    state.vhid_submit_finish(VhidKind::Touchpad, 0x3003, true);
     assert!(state.vhid_on_ready(VhidKind::Touchpad).is_none());
 
     // Release all lifts the finger with tip=0, confidence=0.
@@ -530,7 +530,7 @@ fn precision_touchpad_feature_handshake_and_contact_lifecycle() {
         ]),
         201
     );
-    state.vhid_submit_finish(VhidKind::Touchpad, true);
+    state.vhid_submit_finish(VhidKind::Touchpad, 0x3003, true);
 
     // Function switch disables surface -> contacts suppressed.
     assert_eq!(
