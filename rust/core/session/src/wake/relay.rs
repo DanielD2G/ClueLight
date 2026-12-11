@@ -196,7 +196,7 @@ pub fn lan_assignment_address(peer: IpAddr, adapters: &[Adapter]) -> Option<IpAd
                 .iter()
                 .any(|own| matches!(own.to_canonical(), IpAddr::V6(v) if v6_on_same_site(peer, v)))
         })?;
-    if let Some((own, prefix)) = adapter.ipv4.iter().find(|(own, prefix)| {
+    if let Some((own, _prefix)) = adapter.ipv4.iter().find(|(own, prefix)| {
         (8..=30).contains(prefix) && (own.is_private() || own.is_link_local())
     }) {
         return Some(IpAddr::V4(*own));
@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(
             lan_assignment_address(
                 "::ffff:192.168.1.10".parse().unwrap(),
-                &[v4_adapter.clone()]
+                std::slice::from_ref(&v4_adapter)
             ),
             Some(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 30)))
         );
