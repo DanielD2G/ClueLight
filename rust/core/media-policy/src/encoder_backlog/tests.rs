@@ -394,6 +394,33 @@ fn bitrate_increases_coalesce_below_five_percent_until_the_interval_elapses() {
 }
 
 #[test]
+fn resetting_decreases_coalesce_below_twenty_percent_until_the_interval_elapses() {
+    let applied = 20_000;
+    assert!(bitrate_decrease_due(applied, applied, Duration::ZERO, true));
+    assert!(!bitrate_decrease_due(applied, 19_000, Duration::ZERO, true));
+    assert!(!bitrate_decrease_due(
+        applied,
+        19_000,
+        Duration::from_millis(249),
+        true
+    ));
+    assert!(
+        bitrate_decrease_due(applied, 16_000, Duration::ZERO, true),
+        "exactly 20% is due"
+    );
+    assert!(bitrate_decrease_due(
+        applied,
+        19_000,
+        Duration::from_millis(250),
+        true
+    ));
+    assert!(bitrate_decrease_due(applied, 15_000, Duration::ZERO, true));
+    // In-place (dynamic bitrate) decreases never wait for the interval.
+    assert!(bitrate_decrease_due(applied, 19_999, Duration::ZERO, false));
+    assert!(bitrate_decrease_due(0, 0, Duration::ZERO, true));
+}
+
+#[test]
 fn repeat_frames_defer_while_encoder_is_busy_unless_recovering() {
     assert!(defer_repeat_for_busy_encoder(true, false, true));
     assert!(!defer_repeat_for_busy_encoder(true, true, true));

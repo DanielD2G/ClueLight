@@ -188,8 +188,9 @@ impl Session {
         // AIMD recovery grows the wanted rate a little per tick, and every
         // ask is a reconfigure. Coalesce small increases: one lands at 5%
         // over the applied rate or 250 ms after the last applied change.
-        // Decreases always go through at once. A deferred increase is not
-        // latched, so a later frame applies it once it is due.
+        // Decreases always go through at once on the in-place path below. A
+        // deferred increase is not latched, so a later frame applies it once
+        // it is due.
         if bitrate > self.stream.bitrate_kbps
             && !butterpollo_media_policy::encoder_backlog::bitrate_increase_due(
                 self.stream.bitrate_kbps,
@@ -197,6 +198,23 @@ impl Session {
                 self.bitrate_changed_at.map_or(Duration::MAX, |at| {
                     Instant::now().saturating_duration_since(at)
                 }),
+            )
+        {
+            return Ok(self.deferred(with_cap, false));
+        }
+        let reset = !self.dynamic_bitrate;
+        // Without in-place dynamic bitrate every change drains the encoder
+        // and forces an IDR, so coalesce small decreases symmetrically: a
+        // drop of 20% or one 250 ms after the last applied change lands at
+        // once; a smaller drop inside that window waits for a later frame.
+        if bitrate < self.stream.bitrate_kbps
+            && !butterpollo_media_policy::encoder_backlog::bitrate_decrease_due(
+                self.stream.bitrate_kbps,
+                bitrate,
+                self.bitrate_changed_at.map_or(Duration::MAX, |at| {
+                    Instant::now().saturating_duration_since(at)
+                }),
+                reset,
             )
         {
             return Ok(self.deferred(with_cap, false));
@@ -239,7 +257,6 @@ impl Session {
             })
             .flatten();
         let capped_vbv = planned_cap.map(|(_, _, vbv)| vbv);
-        let reset = !self.dynamic_bitrate;
         let mut cap_result = Ok(());
         let mut applied_cap = capped_vbv.is_some();
         if let Err(error) = self.reconfigure(

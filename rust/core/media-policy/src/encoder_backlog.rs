@@ -54,6 +54,24 @@ pub fn bitrate_increase_due(
         || u64::from(requested_kbps - applied_kbps) * 20 >= u64::from(applied_kbps.max(1))
 }
 
+/// Whether a bitrate decrease needs an encoder reset now. Only the resetting
+/// path (a driver without in-place dynamic bitrate) coalesces: every apply
+/// drains the encoder and forces an IDR there, and AIMD backoff can ask for
+/// less every frame. A drop of 20% or more, or one
+/// [`BITRATE_INCREASE_MIN_INTERVAL`] after the last applied change, goes
+/// through at once; smaller drops inside that window are deferred.
+pub fn bitrate_decrease_due(
+    applied_kbps: u32,
+    requested_kbps: u32,
+    since_applied: Duration,
+    reset: bool,
+) -> bool {
+    requested_kbps >= applied_kbps
+        || !reset
+        || since_applied >= BITRATE_INCREASE_MIN_INTERVAL
+        || u64::from(applied_kbps - requested_kbps) * 5 >= u64::from(applied_kbps.max(1))
+}
+
 /// One picture encoding and another queued or being sent.
 pub const DEFAULT_LIMIT: usize = 2;
 /// The native AMF adapter's existing bound on retained input surfaces.

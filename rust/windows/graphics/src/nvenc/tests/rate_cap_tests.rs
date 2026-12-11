@@ -564,6 +564,66 @@ fn reencoded_scene_cut_overshoot_tightens_vbv_and_coalesces_with_apply_bitrate()
 }
 
 #[test]
+fn resetting_bitrate_decreases_coalesce_small_drops_inside_the_interval() -> Result<()> {
+    reset();
+    state(|d| d.no_dynamic_bitrate = true);
+    let stream = Negotiated {
+        bitrate_kbps: 20_000,
+        ..Default::default()
+    };
+    let mut encoder = session(&stream, ApiVersion(13, 0))?;
+    assert!(!encoder.dynamic_bitrate);
+    let reconfigures = state(|d| d.reconfigure_count);
+
+    // Under 20% right after a change: deferred, no driver reset.
+    encoder.bitrate_changed_at = Some(Instant::now());
+    assert!(matches!(
+        encoder.apply_bitrate(18_000, false)?,
+        BitrateOutcome::Deferred
+    ));
+    assert_eq!(state(|d| d.reconfigure_count), reconfigures);
+    assert_eq!(encoder.stream.bitrate_kbps, 20_000);
+
+    // A 20% drop is due at once and resets with a forced IDR.
+    encoder.bitrate_changed_at = Some(Instant::now());
+    assert!(matches!(
+        encoder.apply_bitrate(16_000, false)?,
+        BitrateOutcome::Applied
+    ));
+    assert_eq!(state(|d| d.reconfigure_count), reconfigures + 1);
+    assert_eq!(encoder.stream.bitrate_kbps, 16_000);
+    assert!(encoder.force_idr);
+
+    // The interval end lets a smaller drop through.
+    encoder.bitrate_changed_at = Some(Instant::now() - Duration::from_millis(250));
+    assert!(matches!(
+        encoder.apply_bitrate(15_000, false)?,
+        BitrateOutcome::Applied
+    ));
+    assert_eq!(state(|d| d.reconfigure_count), reconfigures + 2);
+    assert_eq!(encoder.stream.bitrate_kbps, 15_000);
+    drop(encoder);
+    assert_clean();
+
+    // Dynamic bitrate reconfigures a decrease in place, without a reset.
+    reset();
+    let mut encoder = session(&stream, ApiVersion(13, 0))?;
+    assert!(encoder.dynamic_bitrate);
+    encoder.force_idr = false;
+    let reconfigures = state(|d| d.reconfigure_count);
+    encoder.bitrate_changed_at = Some(Instant::now());
+    assert!(matches!(
+        encoder.apply_bitrate(18_000, false)?,
+        BitrateOutcome::Applied
+    ));
+    assert_eq!(state(|d| d.reconfigure_count), reconfigures + 1);
+    assert!(!encoder.force_idr);
+    drop(encoder);
+    assert_clean();
+    Ok(())
+}
+
+#[test]
 fn a_frame_cap_failure_is_reported_as_one_on_deferred_and_latched_paths() -> Result<()> {
     // Equal bitrate: only the frame cap is applied, and its failure is a
     // cap failure.
