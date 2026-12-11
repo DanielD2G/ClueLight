@@ -816,3 +816,22 @@ fn should_poll_skips_idle_checks_without_api_key_until_key_or_config_changes() {
     store_key(&f.host, Some(KEY)).unwrap();
     assert!(should_poll(&f.host));
 }
+
+// ClueHost: the built-in launch modes are no games, and never looked up (crate::launch_modes).
+#[test]
+fn a_library_holding_the_four_launch_modes_asks_nothing_for_them() {
+    let f = Fixture::new();
+    with_key(&f);
+    {
+        let mut apps = f.host.apps.write().unwrap();
+        crate::launch_modes::withdraw(&mut apps);
+        for mut mode in crate::launch_modes::every_mode_app() {
+            // Even without the covers they carry.
+            mode.extra.remove("image-path");
+            apps.push(mode);
+        }
+    }
+    let fake = steamgriddb(true);
+    watch_with(&f.host, &fake);
+    assert!(fake.paths().is_empty(), "{:?}", fake.paths());
+}

@@ -55,6 +55,8 @@ pub(super) fn handle(h: &Shared, method: &str, path: &str, data: &Value) -> anyh
                     .insert("uuid".into(), json!(uuid::Uuid::new_v4().to_string()));
             }
             let uuid = app.extra["uuid"].clone();
+            // ClueHost: a built-in launch mode is not the console's to change.
+            butterpollo_stream::launch_modes::refuse_change(uuid.as_str().unwrap_or_default())?;
             let mut apps = h.apps.write().unwrap();
             let mut next = apps.clone();
             butterpollo_stream::neural::keep_key(
@@ -108,6 +110,10 @@ pub(super) fn handle(h: &Shared, method: &str, path: &str, data: &Value) -> anyh
                     .collect::<anyhow::Result<_>>()?,
                 None => vec![text("uuid")],
             };
+            // ClueHost: a built-in launch mode is not the console's to delete.
+            for id in &ids {
+                butterpollo_stream::launch_modes::refuse_change(id)?;
+            }
             let deleted = delete_apps(h, &ids)?;
             json!({"status":true,"deleted":deleted.count,"kept":deleted.kept})
         }

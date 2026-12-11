@@ -80,6 +80,18 @@ impl Mode {
         }
     }
 
+    /// The mode's cover, a file of the package's `assets` folder (`rust/assets/package`):
+    /// Rubylight's own for Desktop, ClueHost's in the same style for the others. With a cover
+    /// set, nothing looks one up for it (`steamgriddb.rs` also skips the modes outright).
+    pub const fn cover(self) -> &'static str {
+        match self {
+            Mode::Desktop => "desktop.png",
+            Mode::SecondScreen => "cluehost-second-screen.png",
+            Mode::Mirror => "cluehost-mirror.png",
+            Mode::Xbox => "cluehost-xbox-mode.png",
+        }
+    }
+
     /// What the mode does to the PC's displays, as a `hostDisplay` launch value.
     pub const fn host_display(self) -> &'static str {
         match self {
@@ -117,9 +129,7 @@ impl Mode {
                 extra.insert("virtual-display-mode".into(), json!("disabled"));
             }
         }
-        if self == Mode::Desktop {
-            extra.insert("image-path".into(), json!("desktop.png"));
-        }
+        extra.insert("image-path".into(), json!(self.cover()));
         let prep = match (self, helper) {
             (Mode::Xbox, Some(helper)) => {
                 let helper = helper.display();
@@ -142,6 +152,30 @@ impl Mode {
             extra,
         }
     }
+}
+
+/// Refuses a change the console asks for to a built-in launch mode, named by its uuid or ID:
+/// a mode is not part of `apps.json`, so an edit or a delete would only last until the next
+/// reload put the mode back as it was.
+pub fn refuse_change(key: &str) -> anyhow::Result<()> {
+    let key = key.trim();
+    let mode = Mode::from_uuid(key).or_else(|| key.parse().ok().and_then(Mode::from_id));
+    match mode {
+        Some(mode) => anyhow::bail!(
+            "{} is one of ClueHost's built-in launch modes and cannot be changed or deleted.",
+            mode.name()
+        ),
+        None => Ok(()),
+    }
+}
+
+/// The four modes as apps, Xbox mode included, for other modules' tests.
+#[cfg(test)]
+pub(crate) fn every_mode_app() -> Vec<App> {
+    Mode::ALL
+        .into_iter()
+        .map(|mode| mode.app(Some(Path::new(XBOX_HELPER))))
+        .collect()
 }
 
 /// The mode an app of the library is, by its reserved UUID.
@@ -451,6 +485,46 @@ mod tests {
             "disabled"
         );
         assert!(desktop.prep.is_empty());
+    }
+
+    #[test]
+    fn the_console_may_not_change_or_delete_a_mode() {
+        for mode in Mode::ALL {
+            let by_uuid = refuse_change(&mode.uuid().to_uppercase()).unwrap_err();
+            assert!(by_uuid.to_string().starts_with(mode.name()), "{by_uuid}");
+            assert!(refuse_change(&mode.id().to_string()).is_err());
+        }
+        assert!(refuse_change("0f6c2a54-6a3f-4b38-9a3e-5d2f0c1b7e11").is_ok());
+        assert!(refuse_change("12345").is_ok());
+        assert!(refuse_change("").is_ok());
+        // The console's edit and delete ask first.
+        let console = include_str!("../../web/src/web/apps.rs").replace("\r\n", "\n");
+        let post = console
+            .split("(\"POST\", \"/api/apps\") =>")
+            .nth(1)
+            .unwrap();
+        let post = post.split("h.apps.write()").next().unwrap();
+        assert!(post.contains("launch_modes::refuse_change("));
+        let delete = console
+            .split("(\"POST\", \"/api/apps/delete\") =>")
+            .nth(1)
+            .unwrap();
+        let delete = delete.split("delete_apps(h, &ids)").next().unwrap();
+        assert!(delete.contains("launch_modes::refuse_change("));
+    }
+
+    #[test]
+    fn every_mode_has_its_own_cover_in_the_package() {
+        let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/package");
+        let mut covers: Vec<&str> = Mode::ALL.iter().map(|mode| mode.cover()).collect();
+        for mode in Mode::ALL {
+            assert_eq!(mode.app(None).extra["image-path"], mode.cover());
+            let cover = std::fs::read(package.join(mode.cover())).unwrap();
+            assert!(cover.starts_with(b"\x89PNG\r\n\x1a\n"), "{}", mode.cover());
+        }
+        covers.sort();
+        covers.dedup();
+        assert_eq!(covers.len(), Mode::ALL.len());
     }
 
     #[test]
