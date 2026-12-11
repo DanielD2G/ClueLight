@@ -27,9 +27,29 @@ pub struct DisplayAwake {
     previous: EXECUTION_STATE,
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
+/// Whether this process runs in the active physical console session. A display-required
+/// request from a Remote Desktop session would hold the console user's monitor on for the
+/// whole stream (#265), so capture only asks for it in the console session. Query failure
+/// fails open (the request behaves as before).
+fn in_console_session() -> bool {
+    // SAFETY: plain queries by value, no pointers to borrowed data beyond the out-param.
+    unsafe {
+        let mut session = 0u32;
+        if windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(GetCurrentProcessId(), &mut session).is_err() {
+            return true;
+        }
+        session == windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId()
+    }
+}
+
 impl DisplayAwake {
     pub fn enter() -> Result<Self> {
-        let required = ES_CONTINUOUS | ES_DISPLAY_REQUIRED;
+        let required = ES_CONTINUOUS
+            | if in_console_session() {
+                ES_DISPLAY_REQUIRED
+            } else {
+                EXECUTION_STATE(0)
+            };
         // SAFETY: SetThreadExecutionState takes only flags by value and affects only this thread.
         let previous = unsafe { SetThreadExecutionState(required) };
         anyhow::ensure!(

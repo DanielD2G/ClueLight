@@ -819,6 +819,12 @@ impl Media {
 /// The display-required power request a video stream holds; a refusal is
 /// logged and the stream goes on.
 fn stream_display_power() -> Option<butterpollo_win_io::wake::PowerRequest> {
+    // In a Remote Desktop (non-console) session the physical monitor belongs to the console
+    // user: a display-required request from this process would hold it on for the whole
+    // stream (#265). The console session's own streams keep the request as before.
+    if !butterpollo_win_io::process::is_console_session_for_virtual_hid_quiet() {
+        return None;
+    }
     butterpollo_win_io::wake::PowerRequest::display_required("Rubylight is streaming this PC")
         .inspect_err(|error| {
             tracing::warn!(error = %format!("{error:#}"), "the console display may switch off during the stream");
