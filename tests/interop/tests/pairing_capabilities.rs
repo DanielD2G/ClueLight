@@ -362,7 +362,6 @@ fn expected(feature: Feature) -> Availability {
         | Feature::AppUuids
         | Feature::LaunchByUuid
         | Feature::FractionalRefresh
-        | Feature::HostVrr
         | Feature::RuntimeBitrate
         | Feature::PyroWaveBandwidthProbe
         | Feature::NetworkPath
@@ -392,6 +391,10 @@ fn expected(feature: Feature) -> Availability {
         // Keyboard follows focus, the device's layout and pen barrel roll are on by default.
         Feature::TextInput | Feature::ClientKeyboardLayout | Feature::PenBarrelRoll | Feature::ControllerIdentity => Supported,
         Feature::ServerCommands => Unsupported(Some(Reason::NoCommands)),
+        // VRR applies only to a virtual display, and this fixture has no supported one
+        // (no driver, or off before Windows 11), so it falls with `VirtualDisplay` below
+        // as plain absent, not with that feature's reason.
+        Feature::HostVrr => Unsupported(None),
         // Display modes are the virtual display's. Before Windows 11 (CI's Server 2022)
         // the default mode is disabled, so the host says it is off, not missing a driver.
         Feature::VirtualDisplay
