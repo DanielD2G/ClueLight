@@ -938,9 +938,14 @@ fn stopping_a_recording_the_writer_cut_short_answers_failed_not_saved() {
     };
     let mut worker = Worker::new(f.host.clone(), Weak::new(), shared, limits);
     assert_eq!(worker.start_recording(), Ok(()));
-    // Exactly to the second fragment's flush (frame 120), then no more pictures: a later
+    // Exactly to the second fragment's flush (frame 122), then no more pictures: a later
     // frame would see the writer's error and auto-stop the recording before the stop below.
-    for i in 0..=120u64 {
+    // A fragment flushes when a frame's pts is at least 2,000,000us past the first buffered
+    // frame's: frame 0 (0us) flushes fragment 1 at frame 61 (61*33_333 = 2,033,313us; frame
+    // 60 is only 1,999,980us past it), leaving frame 61 first in fragment 2, which flushes at
+    // frame 122 by the same span. Frame 120 is only 1,966,647us past frame 61, so stopping
+    // there queues no second fragment for the writer to refuse.
+    for i in 0..=122u64 {
         let pts_us = i * 33_333;
         let frame = if i == 0 {
             h264_idr(pts_us, true)
@@ -956,7 +961,7 @@ fn stopping_a_recording_the_writer_cut_short_answers_failed_not_saved() {
     }
     // Wait until the writer thread has refused the second fragment, without any tick: the
     // recording is still up here, so this stop is the one that must not answer Saved.
-    for _ in 0..200 {
+    for _ in 0..500 {
         if worker
             .recording
             .as_ref()
@@ -970,7 +975,9 @@ fn stopping_a_recording_the_writer_cut_short_answers_failed_not_saved() {
         worker
             .recording
             .as_ref()
-            .is_some_and(|r| r.error() == Some(Reason::QuotaExceeded))
+            .is_some_and(|r| r.error() == Some(Reason::QuotaExceeded)),
+        "writer error should be QuotaExceeded, got {:?}",
+        worker.recording.as_ref().map(|r| r.error())
     );
     let (tx, rx) = sync_channel(1);
     worker.stop_recording(Some(Reply::Api(tx)));
