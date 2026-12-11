@@ -56,6 +56,13 @@ fn precise_waits_end_on_the_signal_or_at_the_deadline() -> Result<()> {
     let start = Instant::now();
     assert!(timer.until_or_signal_precise(start + Duration::from_secs(2), &signal)?);
     assert!(start.elapsed() < Duration::from_secs(1));
+    // An already-expired precise wait returns at once, reporting a signal
+    // that was already published.
+    signal.reset()?;
+    let expired = Instant::now() - Duration::from_millis(1);
+    assert!(!timer.until_or_signal_precise(expired, &signal)?);
+    signal.set()?;
+    assert!(timer.until_or_signal_precise(expired, &signal)?);
     Ok(())
 }
 #[test]

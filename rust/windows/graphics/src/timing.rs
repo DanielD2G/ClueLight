@@ -216,9 +216,25 @@ impl Timer {
         self.1.store(paced_lead(lead_us, late), Ordering::Relaxed);
         Ok(false)
     }
-    /// Frame claims remain interruptible throughout their timer wait.
+    /// Frame claims remain interruptible throughout their timer wait, and the
+    /// last 400 µs spin on the monotonic QPC clock until `deadline` instead of
+    /// waiting out Windows' 500–1000 µs timer overshoot. A signal arriving in
+    /// the tail still ends the claim.
     pub fn until_or_signal_precise(&self, deadline: Instant, signal: &Signal) -> Result<bool> {
-        self.until_or_signal(deadline, signal)
+        const SPIN_LEAD: Duration = Duration::from_micros(400);
+        if let Some(wake) = deadline.checked_sub(SPIN_LEAD)
+            && Instant::now() < wake
+            && self.until_or_signal(wake, signal)?
+        {
+            return Ok(true);
+        }
+        while Instant::now() < deadline {
+            if signal.is_set() {
+                return Ok(true);
+            }
+            std::hint::spin_loop();
+        }
+        Ok(signal.is_set())
     }
     /// Wait for capture or the precise encoder/static-frame deadline, without
     /// a coarse condition-variable timeout or a polling/spinning thread.
