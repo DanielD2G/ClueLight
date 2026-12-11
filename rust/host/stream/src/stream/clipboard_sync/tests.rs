@@ -660,7 +660,7 @@ fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
     // timeout. Writing the offer must return at once anyway.
     let started = Instant::now();
     watch
-        .write(Item::Files(offer), Some(outbox), Some(wake))
+        .write(Item::Files(offer), Some(outbox.clone()), Some(wake))
         .unwrap();
     assert!(
         started.elapsed() < Duration::from_secs(5),
@@ -670,6 +670,27 @@ fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
     // A text copy behind it is written without waiting for the files.
     watch.write(Item::Text("after".into()), None, None).unwrap();
     assert_eq!(fake.read().unwrap(), "after");
+    // Wait until the download thread has registered its chunk ticket and put
+    // the chunk request in the outbox: cancelling before that lands while the
+    // thread is still staging the files on disk, and nothing would ever wake
+    // the wait it is about to start.
+    let requested_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let requested = outbox
+            .frames
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|frame| frame.kind == KIND_FILE_CHUNK_REQ);
+        if requested || watch.pending_files.is_none() || Instant::now() >= requested_deadline {
+            assert!(
+                requested || watch.pending_files.is_none(),
+                "the download thread never requested a chunk"
+            );
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
     // Cancelling the device's tickets (as a disconnect does) ends the download;
     // applying it must not overwrite the newer text copy.
     CLIPBOARD_BLOBS.cancel_device_tickets("test-device");
@@ -680,7 +701,7 @@ fn a_slow_file_offer_does_not_hold_up_the_next_copy() {
     }
     assert!(
         watch.pending_files.is_none(),
-        "the cancelled download finished"
+        "the cancelled download did not finish"
     );
     assert_eq!(fake.read().unwrap(), "after", "the newer copy stands");
 }
