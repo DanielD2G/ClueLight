@@ -66,6 +66,7 @@
   --ring-focus: 0 0 0 2px var(--focus);
   --ring-hollow: inset 0 0 0 1.5px var(--muted);
   --ring-media: inset 0 0 0 1px var(--media-line);
+  --ring-media-focus: inset 0 0 0 3px var(--media-focus);
   --mark-accent: inset 3px 0 0 var(--accent);
   --mark-danger: inset 3px 0 0 var(--danger);
   --mark-tab: inset 0 -3px 0 var(--accent);
