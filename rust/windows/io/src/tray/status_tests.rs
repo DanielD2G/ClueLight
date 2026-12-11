@@ -27,7 +27,7 @@ fn the_status_colours_are_the_70_tokens() {
     assert_eq!(Status::Streaming.color(), token(&css, "--media-ok"));
     assert_eq!(Status::Attention.color(), token(&css, "--media-warn"));
     assert_eq!(Status::Error.color(), token(&css, "--media-danger"));
-    // ClueLight: the navy of ClueHost's mark.
+    // ClueLight: the navy of ClueLight's mark.
     assert_eq!(BRAND, [0x0f, 0x17, 0x20]);
 }
 

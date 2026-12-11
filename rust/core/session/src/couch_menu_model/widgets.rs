@@ -230,8 +230,8 @@ pub(super) fn chevron(canvas: &mut Canvas, [cx, cy]: [f32; 2], u: f32, right: bo
     canvas.capsule([tail, cy + half_h], [tip, cy], stroke, colour);
 }
 
-// ClueLight: ClueHost's mark (its app icon, docs/readme/icons/app.svg) in place of the "R".
-/// The ClueHost badge: a navy rounded square of `size` at (`x`, `y`) with ClueHost's blue
+// ClueLight: ClueLight's mark (its app icon, docs/readme/icons/app.svg in DanielD2G/ClueHost) in place of the "R".
+/// The ClueLight badge: a navy rounded square of `size` at (`x`, `y`) with ClueLight's blue
 /// window glyph (a frame, a title bar rule and a sidebar rule), on whole pixels so it stays
 /// crisp.
 pub(super) fn badge(canvas: &mut Canvas, [x, y]: [f32; 2], size: f32) {

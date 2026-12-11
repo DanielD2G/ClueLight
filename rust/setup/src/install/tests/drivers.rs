@@ -1,5 +1,5 @@
 //! Tests for virtual display, gamepad and USBip driver setup and repair.
-// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
 use super::super::*;
 
 #[test]
@@ -131,7 +131,7 @@ fn a_failed_rubylight_gamepad_install_becomes_a_setup_note() {
     assert_eq!(
         notes,
         [
-            "The virtual gamepad driver could not be set up: pnputil /add-driver failed with exit code 5 The ClueHost service tries again within a day, or run \"butterpollo-setup.exe --repair-drivers --now\" in an administrator shell; the setup log has the details."
+            "The virtual gamepad driver could not be set up: pnputil /add-driver failed with exit code 5 The ClueLight service tries again within a day, or run \"butterpollo-setup.exe --repair-drivers --now\" in an administrator shell; the setup log has the details."
         ]
     );
     assert!(!libvirtualdisplay_replaced(false, true, false));
@@ -191,7 +191,7 @@ fn a_failed_rubylight_display_install_becomes_a_setup_note() {
     assert_eq!(
         notes,
         [
-            "The Rubylight display driver could not be set up: pnputil /add-driver failed with exit code 5 The ClueHost service tries again within a day, or run \"butterpollo-setup.exe --repair-drivers --now\" in an administrator shell; the setup log has the details."
+            "The Rubylight display driver could not be set up: pnputil /add-driver failed with exit code 5 The ClueLight service tries again within a day, or run \"butterpollo-setup.exe --repair-drivers --now\" in an administrator shell; the setup log has the details."
         ]
     );
     let mut notes = Vec::new();

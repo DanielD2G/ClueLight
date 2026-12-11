@@ -1,5 +1,5 @@
 //! Package staging, installation file copying, service switching and Windows registration.
-// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use crate::{
     detect::{self, UNINSTALL},
     log::line,
@@ -111,7 +111,7 @@ pub(super) fn unpack(
     created: bool,
     progress: &Progress,
 ) -> Result<(Staging, Vec<payload::Entry>)> {
-    progress.set("Unpacking ClueHost…");
+    progress.set("Unpacking ClueLight…");
     let staging = prepare_staging(install, created)?;
     payload.extract(staging.path())?;
     let entries = payload::verify(staging.path())?;

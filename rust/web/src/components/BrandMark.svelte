@@ -5,7 +5,7 @@
   let { size = 32 }: { size?: number } = $props();
 </script>
 
-<!-- ClueLight: ClueHost's mark, its app icon (docs/readme/icons/app.svg) at 32 units: a window
+<!-- ClueLight: ClueLight's mark, its app icon (docs/readme/icons/app.svg in DanielD2G/ClueHost) at 32 units: a window
      glyph on a navy square with a faint outline, in the tokens cluelight-theme.css sets. -->
 <svg class="brand-mark" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
   <rect x="0.5" y="0.5" width="31" height="31" rx="8" fill="var(--brand)" stroke="var(--brand-ink)" stroke-opacity="0.45" />

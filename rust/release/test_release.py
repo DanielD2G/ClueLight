@@ -682,7 +682,7 @@ class PreviousService(unittest.TestCase):
         self.assertLess(workflow.index('- name: List releases'), workflow.index('- name: Build and package Rust'))
 
     def test_without_a_repository_the_fresh_build_ships(self):
-        # ClueLight: never stock Rubylight's service, whose releases are not ClueHost's.
+        # ClueLight: never stock Rubylight's service, whose releases are not ClueLight's.
         exe = self.root / 'butterpollo-service.exe'
         exe.write_bytes(version_resource('1.0.0', b'fresh'))
         def fetch(repository):

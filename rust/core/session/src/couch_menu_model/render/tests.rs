@@ -168,7 +168,7 @@ fn couch_menu_render_draws_cards_switches_sliders_and_markers() {
     // The card's rounded corner blends from stage to card.
     let corner = colour(&frame, pad_x / 2 + 1, top(end) + 3);
     assert!(corner != STAGE && corner != CARD, "{corner:?}");
-    // ClueLight: the header badge is navy with ClueHost's blue window glyph, under it the rule.
+    // ClueLight: the header badge is navy with ClueLight's blue window glyph, under it the rule.
     assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 12), BRAND);
     assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 10), FOCUS);
     assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 1), BRAND);

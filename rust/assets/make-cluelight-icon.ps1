@@ -1,4 +1,4 @@
-# ClueLight: renders butterpollo.ico as ClueHost's mark, its app icon (docs/readme/icons/app.svg)
+# ClueLight: renders butterpollo.ico as ClueLight's mark, its app icon (docs/readme/icons/app.svg in DanielD2G/ClueHost)
 # in place of Rubylight's "R": a #1A9FFF window glyph on a navy square (#18293C to #0F1720) with
 # a faint #1A9FFF outline. Same geometry as the console's mark (web/src/components/BrandMark.svelte)
 # and the favicon, at the sizes Windows asks for. make-icon.ps1 is upstream's and still draws the

@@ -492,7 +492,7 @@ impl DeviceGuests {
             "Guest wants to join",
             // ClueLight: the tray notice names the product.
             &format!(
-                "{name} wants to join the running game. Click to open ClueHost and let them in."
+                "{name} wants to join the running game. Click to open ClueLight and let them in."
             ),
         );
         struct GuestNoticeGuard(String);

@@ -12,7 +12,7 @@
 //! rubylight-setup.exe --repair-drivers [--driver display|gamepad]... [--now]
 //!                       (the service runs it without --now)
 //! rubylight-setup.exe --repair [--quiet]
-// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 mod detect;
@@ -21,7 +21,7 @@ mod detect;
 mod encoder_gpu;
 mod finish_qr;
 mod gpu;
-// ClueLight: the product identity (names, folders, keys) a ClueHost build owns. Shared with
+// ClueLight: the product identity (names, folders, keys) a ClueLight build owns. Shared with
 // butterpollo-session, which uses the ones setup does not (the portable folder).
 #[allow(dead_code)]
 #[path = "../../core/session/src/cluelight_identity.rs"]
@@ -32,7 +32,7 @@ mod cluelight_drivers;
 mod cluehost_migration;
 // ClueLight: what the setup may stop, end or delete; never stock Rubylight's.
 mod cluelight_owner;
-// ClueLight: checks that setup's user-facing text names ClueHost.
+// ClueLight: checks that setup's user-facing text names ClueLight.
 #[cfg(test)]
 mod cluelight_branding;
 #[path = "../../core/session/src/host_service.rs"]
@@ -66,7 +66,7 @@ mod wmi;
 
 use std::path::PathBuf;
 
-const TITLE: &str = "ClueHost setup";
+const TITLE: &str = "ClueLight setup";
 
 #[derive(Default)]
 struct Arguments {
@@ -163,7 +163,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Arguments, 
     if parsed.side_by_side
         && (parsed.uninstall || parsed.update || parsed.repair_drivers || parsed.repair)
     {
-        return Err("--side-by-side only applies when installing; every other run follows how ClueHost was installed".into());
+        return Err("--side-by-side only applies when installing; every other run follows how ClueLight was installed".into());
     }
     if parsed.repair && (parsed.uninstall || parsed.update || parsed.repair_drivers) {
         return Err("--repair runs on its own".into());
@@ -176,7 +176,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Arguments, 
     }
     Ok(parsed)
 }
-// ClueLight: the side-by-side paragraph names ClueHost's services, not stock Rubylight's.
+// ClueLight: the side-by-side paragraph names ClueLight's services, not stock Rubylight's.
 const USAGE: &str = "rubylight-setup.exe [--quiet] [--install-dir <folder>] [--no-gamepad-driver] [--no-display-driver] [--usbip-driver | --no-usbip-driver] [--wake-on-lan | --no-wake-on-lan] [--no-start] [--end-streams] [--side-by-side]\n\
 rubylight-setup.exe --uninstall [--quiet] [--factory-reset] [--remove-drivers]\n\
 rubylight-setup.exe --repair-drivers [--driver display|gamepad]... [--now]\n\
@@ -186,7 +186,7 @@ rubylight-setup.exe --repair [--quiet]\n\n\
 A quiet setup refuses to install while Rubylight is streaming; --end-streams ends the stream instead, and the client can reconnect once setup has finished.\n\n\
 --usbip-driver installs the bundled Steam Deck and DualSense USB audio and haptics driver. It is optional, off by default, and its choice is kept for updates. --no-usbip-driver skips it without removing a shared driver.\n\n\
 --wake-on-lan turns on the wake settings of the wired network adapters, so a client can wake this PC from sleep. It is optional, off by default, and its choice is kept for updates. --no-wake-on-lan leaves the adapters as they are.\n\n\
-By default setup uninstalls Vibepollo, Apollo and Sunshine and imports their settings. --side-by-side keeps them instead: Rubylight installs alongside with its own service (ClueLightBeside), its own ports and new settings, and clients add this PC with the port setup reports. Updates, repairs and uninstalling keep to that. Without another host on this PC it installs the same way, so another host can follow. An installed ClueHost that runs as the ClueHost service is refused: uninstall it first. Setup does not turn a side-by-side installation into a replacing one; uninstall it and delete its settings first.\n\n\
+By default setup uninstalls Vibepollo, Apollo and Sunshine and imports their settings. --side-by-side keeps them instead: Rubylight installs alongside with its own service (ClueLightBeside), its own ports and new settings, and clients add this PC with the port setup reports. Updates, repairs and uninstalling keep to that. Without another host on this PC it installs the same way, so another host can follow. An installed ClueLight that runs as the ClueLight service is refused: uninstall it first. Setup does not turn a side-by-side installation into a replacing one; uninstall it and delete its settings first.\n\n\
 Rubylight needs an AMD Radeon GPU with its AMF video encoder or an NVIDIA GPU with its NVENC video encoder; setup explains and stops on any other PC. Intel graphics stay on Rubylight 2.6.x.\n\n\
 Exit codes: 0 done, 3010 done but Windows must restart, 1223 cancelled, 1 failed.";
 
@@ -243,7 +243,7 @@ fn main() {
                 if !args.quiet {
                     ui::message_box(
                         TITLE,
-                        &format!("Could not start ClueHost Setup as administrator: {error:#}"),
+                        &format!("Could not start ClueLight Setup as administrator: {error:#}"),
                     );
                 }
                 1
@@ -275,7 +275,7 @@ fn main() {
             // The console shows the update record, so it says why there.
             update::record_refusal(&install::profile(), None, &error);
         }
-        failed(args.quiet, "This PC cannot run ClueHost", &error)
+        failed(args.quiet, "This PC cannot run ClueLight", &error)
     } else if args.repair_drivers {
         // The service runs it unattended and quiet; a person sees progress
         // and the result.
@@ -305,7 +305,7 @@ fn main() {
                 let end_streams = args.end_streams;
                 let usbip_driver = usbip::selected(&install::profile(), args.usbip_driver);
                 let wake_on_lan = args.wake_on_lan;
-                match ui::progress(TITLE, "Updating ClueHost", true, move |progress| {
+                match ui::progress(TITLE, "Updating ClueLight", true, move |progress| {
                     let mut notes = Vec::new();
                     let mut restart_needed = false;
                     let folder = system::win32_path(&folder)?;
@@ -352,7 +352,7 @@ fn main() {
                 }) {
                     Ok(true) => 3010,
                     Ok(false) => 0,
-                    Err(error) => failed(true, "ClueHost could not be updated", &error),
+                    Err(error) => failed(true, "ClueLight could not be updated", &error),
                 }
             }
             _ => failed(
@@ -403,7 +403,7 @@ fn run_install(args: &Arguments) -> i32 {
     let mut end_streams = args.end_streams;
     let mut side_by_side = match found.side_by_side(args.side_by_side) {
         Ok(side_by_side) => side_by_side,
-        Err(error) => return failed(args.quiet, "ClueHost could not be installed", &error),
+        Err(error) => return failed(args.quiet, "ClueLight could not be installed", &error),
     };
     if !args.quiet {
         // A side-by-side installation is never converted without saying so.
@@ -411,10 +411,10 @@ fn run_install(args: &Arguments) -> i32 {
             let hosts = found.other_hosts();
             let names = detect::in_words(&hosts);
             let (heading, other) = if hosts.is_empty() {
-                ("ClueHost runs side by side".to_owned(), None)
+                ("ClueLight runs side by side".to_owned(), None)
             } else {
                 (
-                    format!("ClueHost runs alongside {names}"),
+                    format!("ClueLight runs alongside {names}"),
                     Some(format!("Replace {names}…")),
                 )
             };
@@ -422,8 +422,8 @@ fn run_install(args: &Arguments) -> i32 {
                 let choice = ui::ask(
                     TITLE,
                     &heading,
-                    "Setup updates ClueHost and keeps it side by side: other hosts and their drivers are not changed.",
-                    "Update ClueHost",
+                    "Setup updates ClueLight and keeps it side by side: other hosts and their drivers are not changed.",
+                    "Update ClueLight",
                     other.as_deref(),
                     None,
                 );
@@ -473,12 +473,12 @@ fn run_install(args: &Arguments) -> i32 {
             }
             let choice = ui::ask(
                 TITLE,
-                &format!("Install ClueHost {}", env!("CARGO_PKG_VERSION")),
+                &format!("Install ClueLight {}", env!("CARGO_PKG_VERSION")),
                 &text,
                 if args.usbip_driver.is_none() || args.wake_on_lan.is_none() {
                     "Next"
                 } else {
-                    "Install ClueHost"
+                    "Install ClueLight"
                 },
                 choosable.then_some("Change folder…"),
                 (!args.no_gamepad_driver).then_some((
@@ -488,13 +488,14 @@ fn run_install(args: &Arguments) -> i32 {
             );
             gamepad_driver = !args.no_gamepad_driver && choice.checked;
             if choice.other {
-                if let Some(picked) = ui::pick_folder("Choose where to install ClueHost", &folder) {
+                if let Some(picked) = ui::pick_folder("Choose where to install ClueLight", &folder)
+                {
                     if system::local_drive(&picked) {
                         folder = detect::chosen_folder(&picked);
                     } else {
                         ui::message_box(
                             TITLE,
-                            "Choose a folder on a drive of this PC. The ClueHost service cannot run from a network or removable drive.",
+                            "Choose a folder on a drive of this PC. The ClueLight service cannot run from a network or removable drive.",
                         );
                     }
                 }
@@ -510,11 +511,11 @@ fn run_install(args: &Arguments) -> i32 {
             let choice = ui::ask(
                 TITLE,
                 "Steam Deck and DualSense USB audio and haptics",
-                "The bundled usbip-win2 driver enables native Steam Deck controllers and DualSense USB audio for waveform haptics. A compatible client is required.\n\nInstalling it can reconnect USB devices and require a Windows restart. Setup never restarts Windows automatically. Existing USB/IP installations are kept, and this shared driver remains installed when ClueHost is removed.",
+                "The bundled usbip-win2 driver enables native Steam Deck controllers and DualSense USB audio for waveform haptics. A compatible client is required.\n\nInstalling it can reconnect USB devices and require a Windows restart. Setup never restarts Windows automatically. Existing USB/IP installations are kept, and this shared driver remains installed when ClueLight is removed.",
                 if args.wake_on_lan.is_none() {
                     "Next"
                 } else {
-                    "Install ClueHost"
+                    "Install ClueLight"
                 },
                 None,
                 Some(("Install USB audio and haptics support", usbip_driver)),
@@ -535,7 +536,7 @@ fn run_install(args: &Arguments) -> i32 {
                 TITLE,
                 "Wake this PC from a client",
                 &wake::question(&adapters),
-                "Install ClueHost",
+                "Install ClueLight",
                 None,
                 Some(("Turn on Wake-on-LAN", wake_on_lan)),
             );
@@ -554,7 +555,7 @@ fn run_install(args: &Arguments) -> i32 {
         end_streams,
         side_by_side,
     };
-    let result = ui::progress(TITLE, "Installing ClueHost", args.quiet, move |progress| {
+    let result = ui::progress(TITLE, "Installing ClueLight", args.quiet, move |progress| {
         install::install(&options, &progress)
     });
     match result {
@@ -604,7 +605,7 @@ fn run_install(args: &Arguments) -> i32 {
             if outcome.restart_needed { 3010 } else { 0 }
         }
         // install() has started again what it stopped.
-        Err(error) => failed(args.quiet, "ClueHost could not be installed", &error),
+        Err(error) => failed(args.quiet, "ClueLight could not be installed", &error),
     }
 }
 fn run_uninstall(args: &Arguments) -> i32 {
@@ -615,13 +616,13 @@ fn run_uninstall(args: &Arguments) -> i32 {
     if !args.quiet {
         let choice = ui::ask(
             TITLE,
-            "Remove ClueHost?",
+            "Remove ClueLight?",
             if detect::side_by_side() {
-                "Streaming stops and the ClueHost service is removed. Other hosts on this PC and the drivers they use are not changed."
+                "Streaming stops and the ClueLight service is removed. Other hosts on this PC and the drivers they use are not changed."
             } else {
-                "Streaming stops and the ClueHost service is removed. Drivers stay installed unless removal was requested; shared USBip always stays installed and can be removed separately in Windows Settings."
+                "Streaming stops and the ClueLight service is removed. Drivers stay installed unless removal was requested; shared USBip always stays installed and can be removed separately in Windows Settings."
             },
-            "Remove ClueHost",
+            "Remove ClueLight",
             None,
             Some((
                 "Also delete settings, paired devices and logs",
@@ -633,7 +634,7 @@ fn run_uninstall(args: &Arguments) -> i32 {
         }
         options.factory_reset = choice.checked;
     }
-    let result = ui::progress(TITLE, "Removing ClueHost", args.quiet, move |progress| {
+    let result = ui::progress(TITLE, "Removing ClueLight", args.quiet, move |progress| {
         uninstall::uninstall(&options, &progress)
     });
     match result {
@@ -641,7 +642,7 @@ fn run_uninstall(args: &Arguments) -> i32 {
             if !args.quiet {
                 ui::finished(
                     TITLE,
-                    "ClueHost was removed",
+                    "ClueLight was removed",
                     &removed.notes.join("\n\n"),
                     true,
                     None,
@@ -649,7 +650,7 @@ fn run_uninstall(args: &Arguments) -> i32 {
             }
             0
         }
-        Err(error) => failed(args.quiet, "ClueHost could not be removed", &error),
+        Err(error) => failed(args.quiet, "ClueLight could not be removed", &error),
     }
 }
 /// Apply the Wake-on-LAN settings after an install or update. A failure is a
@@ -659,7 +660,7 @@ fn wake_on_lan_notes(install: &std::path::Path, notes: &mut Vec<String>) {
         Ok(changes) if changes.is_empty() => log::line("Wake-on-LAN: already set up"),
         Ok(changes) => notes.push(format!("Wake-on-LAN is set up: {}.", changes.join("; "))),
         Err(error) => notes.push(format!(
-            "Wake-on-LAN could not be set up: {error:#}. The ClueHost console can try again."
+            "Wake-on-LAN could not be set up: {error:#}. The ClueLight console can try again."
         )),
     }
 }

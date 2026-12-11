@@ -19,7 +19,7 @@ A zip that does not match its SHA256SUMS always fails.
 import argparse, collections, hashlib, io, json, os, pathlib, re, sys, urllib.request, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-# ClueLight: no ClueHost release carries this service yet, and stock Rubylight's must never be
+# ClueLight: no ClueLight release carries this service yet, and stock Rubylight's must never be
 # shipped in its place (its service uses stock's profile folder). With no repository, a package
 # ships the fresh build unless --releases names a list.
 REPOSITORY = None

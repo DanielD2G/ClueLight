@@ -1,6 +1,6 @@
 //! In-place service updates. The verified package is staged before shutdown;
 //! changed files are backed up and restored if copying or startup fails.
-// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use crate::{detect, install, log::line, payload, system, ui::Progress};
 use anyhow::{Context, Result, bail};
 use serde_json::json;
@@ -41,7 +41,7 @@ pub fn run(
     };
     let _lock = lock;
     write_record(&result, &started(&install)).inspect_err(|_| remove_work(&work))?;
-    progress.set("Stopping ClueHost…");
+    progress.set("Stopping ClueLight…");
     stop_for_update(
         &result,
         || system::stop_service(service),
@@ -83,7 +83,7 @@ pub fn run(
             progress.set("Installing the update…");
             replace_package(&staged, &install, &entries)?;
             before_start();
-            progress.set("Checking that ClueHost starts…");
+            progress.set("Checking that ClueLight starts…");
             if start {
                 if system::start_service_unless_disabled(service)? {
                     install::wait_ready(install::probe(&profile), Some(env!("CARGO_PKG_VERSION")))?;
@@ -169,7 +169,7 @@ fn prepare(
     detect::scan().check_version()?;
     let install = std::fs::canonicalize(folder)?;
     let service =
-        system::service_program(detect::service()).context("ClueHost service is not installed")?;
+        system::service_program(detect::service()).context("ClueLight service is not installed")?;
     check_service_folder(&service, &install)?;
     // Both are the installed service's now: repair what earlier installers
     // left, or refuse.
@@ -210,7 +210,7 @@ fn prepare(
             .extract(&staged)?;
         let entries = payload::verify(&staged)?;
         let previous = payload::manifest(&install).context(
-            "The installed package has no readable manifest; run the ClueHost installer to repair it",
+            "The installed package has no readable manifest; run the ClueLight installer to repair it",
         )?;
         Ok((entries, previous))
     })();
@@ -338,7 +338,7 @@ fn replace_package(staged: &Path, install: &Path, entries: &[payload::Entry]) ->
 }
 
 /// Shown in the update record when the service was left disabled.
-pub const DISABLED_WARNING: &str = "The ClueHost service is disabled, as it was before, so it was not started. Set its startup type to Manual or Automatic in Services, then start it.";
+pub const DISABLED_WARNING: &str = "The ClueLight service is disabled, as it was before, so it was not started. Set its startup type to Manual or Automatic in Services, then start it.";
 fn finish_update(
     install: &Path,
     work: &Path,
@@ -455,7 +455,7 @@ fn check_service_folder(service: &Path, install: &Path) -> Result<()> {
         || std::fs::canonicalize(service.parent().context("service program has no folder")?)?
             != install
     {
-        bail!("The update folder does not belong to the installed ClueHost service");
+        bail!("The update folder does not belong to the installed ClueLight service");
     }
     Ok(())
 }

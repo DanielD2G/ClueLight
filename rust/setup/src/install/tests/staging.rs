@@ -1,6 +1,6 @@
 //! Tests for installation targets, service moves, legacy migration and package staging.
-// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
-// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
 use super::super::*;
 
 #[test]
@@ -173,7 +173,7 @@ fn updates_repair_a_user_owned_install_folder_only_under_trusted_parents() -> Re
     assert!(error.contains("must be owned by"), "{error}");
     assert!(
         error.contains(&format!(
-            "moves ClueHost to {}",
+            "moves ClueLight to {}",
             detect::default_folder().display()
         )),
         "{error}"

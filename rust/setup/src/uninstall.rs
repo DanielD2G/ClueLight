@@ -1,6 +1,6 @@
 //! Removing Rubylight. Settings and drivers stay unless asked otherwise,
 //! except Rubylight's own display driver.
-// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 mod files;
 
 use files::{profile_note, remove_leftover_folders, remove_package_with, remove_profile};
@@ -88,10 +88,10 @@ fn inside_canonical(path: &Path, folder: &Path) -> bool {
 /// removal itself went through.
 pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
     let Some(install) = install_location() else {
-        bail!("ClueHost is not installed on this PC");
+        bail!("ClueLight is not installed on this PC");
     };
     line(format!("uninstalling from {}", install.display()));
-    progress.set("Stopping ClueHost…");
+    progress.set("Stopping ClueLight…");
     let side_by_side = detect::side_by_side();
     let service = detect::service();
     let (stop, delete) = service_steps(system::service_program(service).as_deref(), &install);

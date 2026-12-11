@@ -1,7 +1,6 @@
 //! ClueLight: enter a device's pairing PIN from this PC, without the web console.
 //!
-//! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
-//! repository. It serves the named pipe `\\.\pipe\ClueHost.Pairing`, which ClueHost's
+//! ClueLight addition to Rubylight (2026-12-11); see `cluelight/docs/README.md`. It serves the named pipe `\\.\pipe\ClueHost.Pairing`, which ClueLight's
 //! `cluehostctl.exe pin <PIN>` talks to, so that a person or a test agent on this PC can pair a
 //! Moonlight device without the console's password.
 //!
@@ -76,7 +75,7 @@ pub struct PinReply {
 /// Serve the pipe for as long as the host runs.
 pub async fn serve(h: Shared) {
     if let Err(error) = run(h).await {
-        tracing::error!(error = %format!("{error:#}"), pipe = PIPE_NAME, "ClueHost's local pairing pipe stopped; cluehostctl pin will not reach the host");
+        tracing::error!(error = %format!("{error:#}"), pipe = PIPE_NAME, "ClueLight's local pairing pipe stopped; cluehostctl pin will not reach the host");
     }
 }
 

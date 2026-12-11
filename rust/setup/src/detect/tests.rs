@@ -1,4 +1,4 @@
-// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
 use super::*;
 fn product(name: &str, key: &str) -> Product {
     Product {
@@ -127,7 +127,7 @@ fn the_mode_follows_the_installation_then_the_request() {
     assert!(!normal.side_by_side(false).unwrap());
     let refused = format!("{:#}", normal.side_by_side(true).unwrap_err());
     assert!(refused.contains("Nothing has been changed"), "{refused}");
-    assert!(refused.contains("Uninstall ClueHost first"), "{refused}");
+    assert!(refused.contains("Uninstall ClueLight first"), "{refused}");
     let side = Found {
         service: host_service::SIDE_BY_SIDE,
         service_install: rubylight,
@@ -203,7 +203,7 @@ fn side_by_side_promises_no_change_and_no_replacement() {
 fn a_conversion_is_refused_with_the_way_to_do_it() {
     let text = conversion_refusal(&["Vibepollo".to_owned()]);
     assert!(text.contains("To replace Vibepollo"), "{text}");
-    assert!(text.contains("uninstall ClueHost"), "{text}");
+    assert!(text.contains("uninstall ClueLight"), "{text}");
     assert!(text.contains("Nothing has been changed"), "{text}");
 }
 #[test]
@@ -251,14 +251,14 @@ fn an_installation_that_cannot_stay_offers_program_files_instead() {
     };
     assert_eq!(install_dir(&found, None), installed);
     assert!(!folder_choosable(&found));
-    assert!(!summary(&found, &installed, false, false).contains("ClueHost moves out of"));
+    assert!(!summary(&found, &installed, false, false).contains("ClueLight moves out of"));
     found.relocate = Some("Games must be owned by Administrators".into());
     assert_eq!(install_dir(&found, None), default_folder());
     assert!(folder_choosable(&found));
     let text = summary(&found, &default_folder(), false, false);
     assert!(
         text.contains(&format!(
-            "ClueHost moves out of {}: its service runs as SYSTEM",
+            "ClueLight moves out of {}: its service runs as SYSTEM",
             installed.display()
         )),
         "{text}"

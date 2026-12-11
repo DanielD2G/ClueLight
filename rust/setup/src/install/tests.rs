@@ -1,5 +1,5 @@
 //! Tests for installation planning, side-by-side layout and host probing.
-// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
 mod drivers;
 mod profile;
 mod staging;
@@ -212,7 +212,7 @@ fn another_programs_rubylight_service_is_refused() {
         refused.contains(crate::host_service::SIDE_BY_SIDE),
         "{refused}"
     );
-    assert!(refused.contains("which is not ClueHost"), "{refused}");
+    assert!(refused.contains("which is not ClueLight"), "{refused}");
     assert!(refused.contains(r"C:\Other\other.exe"), "{refused}");
     assert!(refused.contains("Nothing has been changed"), "{refused}");
 }
@@ -420,7 +420,7 @@ fn the_new_profile_has_its_own_ports_and_name() {
     use butterpollo_config::config::Config;
     let conf = side_by_side_conf(48589, Some("GAMING-PC"));
     let config = Config::parse(&conf).unwrap();
-    assert_eq!(config.get("sunshine_name", ""), "GAMING-PC (ClueHost)");
+    assert_eq!(config.get("sunshine_name", ""), "GAMING-PC (ClueLight)");
     assert_eq!(config.webrtc_port(), 48619);
     assert_eq!(config.webrtc_media_port(), 48620);
     let unnamed = Config::parse(&side_by_side_conf(48589, Some(" "))).unwrap();
@@ -528,7 +528,7 @@ fn the_result_gives_the_address_with_its_port() {
     assert!(text.contains(crate::host_service::SIDE_BY_SIDE), "{text}");
     assert!(text.contains("add this PC as 192.168.4.12:48589"), "{text}");
     let alone = side_by_side_result(48590, "PC", &[]);
-    assert!(alone.contains("ClueHost runs as the"), "{alone}");
+    assert!(alone.contains("ClueLight runs as the"), "{alone}");
 }
 
 #[test]

@@ -1,7 +1,7 @@
 // ClueLight: the places a user sees on every visit (the page title, the header, sign-in,
 // first-run setup, browser play, and the restart, quit and update prompts) name the product
 // from src/lib/cluelight.ts. An upstream merge that brings "Rubylight" back to one of them fails
-// here. Other console text still says "Rubylight" on purpose (docs/rubylight-base.md).
+// here. Other console text still says "Rubylight" on purpose (cluelight/docs/branding.md).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -41,14 +41,14 @@ function code(text) {
     .join('\n');
 }
 
-test('the product name is ClueHost', async () => {
+test('the product name is ClueLight', async () => {
   const source = await read('src/lib/cluelight.ts');
-  assert.equal(/export const PRODUCT = '([^']+)';/.exec(source)?.[1], 'ClueHost');
+  assert.equal(/export const PRODUCT = '([^']+)';/.exec(source)?.[1], 'ClueLight');
 });
 
-test('the page title names ClueHost', async () => {
+test('the page title names ClueLight', async () => {
   const html = await read('index.html');
-  assert.match(html, /<title>ClueHost<\/title>/);
+  assert.match(html, /<title>ClueLight<\/title>/);
   assert.doesNotMatch(code(html), /Rubylight/);
 });
 

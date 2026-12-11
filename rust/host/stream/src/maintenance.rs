@@ -91,7 +91,7 @@ pub fn trigger_update(h: &Shared, tell: bool) {
             if !crate::cluelight_updates::available() {
                 if tell {
                     butterpollo_win_io::tray::notify(
-                        "ClueHost updates",
+                        "ClueLight updates",
                         &format!("{}.", crate::cluelight_updates::UNAVAILABLE),
                     );
                 }
@@ -147,7 +147,7 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 if tell && latest.is_none() && crate::cluelight_updates::available() {
                     butterpollo_win_io::tray::notify(
                         // ClueLight: the tray notice names the product.
-                        "ClueHost is up to date",
+                        "ClueLight is up to date",
                         &format!("Version {current} is the latest."),
                     );
                 }
@@ -219,7 +219,7 @@ fn announce(h: &Shared, version: &str) -> bool {
 fn notify_update(version: &str) {
     butterpollo_win_io::tray::notify(
         // ClueLight: the tray notice names the product.
-        "ClueHost update",
+        "ClueLight update",
         &format!(
             "Version {} is available. See Maintenance in the console.",
             version.trim_start_matches('v')

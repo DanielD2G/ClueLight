@@ -1,7 +1,7 @@
 //! Rubylight host stream runtime: Moonlight HTTP/RTSP/ENet servers, session lifecycle,
 //! capture/encode/audio/input workers, and hardware/process orchestration.
 pub mod auto_lock;
-// ClueLight: a ClueHost build never checks upstream Rubylight releases for updates.
+// ClueLight: a ClueLight build never checks upstream Rubylight releases for updates.
 pub mod cluelight_updates;
 pub mod continue_here;
 pub mod controller_sessions;

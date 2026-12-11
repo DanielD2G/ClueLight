@@ -127,14 +127,14 @@ fn a_failed_launch_shows_while_its_app_still_runs() {
 #[test]
 fn idle_tooltip_says_ready_and_custom_summaries_win() {
     // ClueLight: the tray names the product.
-    assert_eq!(tooltip_text(None, Status::Idle, None), "ClueHost — Ready");
+    assert_eq!(tooltip_text(None, Status::Idle, None), "ClueLight — Ready");
     assert_eq!(
         tooltip_text(None, Status::Streaming, None),
-        "ClueHost — Streaming Desktop"
+        "ClueLight — Streaming Desktop"
     );
     assert_eq!(
         tooltip_text(None, Status::Streaming, Some("Skybound")),
-        "ClueHost — Streaming Skybound"
+        "ClueLight — Streaming Skybound"
     );
     assert_eq!(
         tooltip_text(
@@ -142,7 +142,7 @@ fn idle_tooltip_says_ready_and_custom_summaries_win() {
             Status::Streaming,
             Some("Skybound")
         ),
-        "ClueHost — Skybound on Handheld"
+        "ClueLight — Skybound on Handheld"
     );
     enable_dark_menus(false);
 }

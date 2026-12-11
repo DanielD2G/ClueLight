@@ -585,7 +585,7 @@ async fn update_reads_for_any_paired_device_and_installs_only_with_host_control_
     s.stream_as(s.client.clone());
     let reply = s.post("/update/install").await;
     reply.assert_error(409, "update_unavailable");
-    // ClueLight: without a release source the updater gives ClueHost's reason first
+    // ClueLight: without a release source the updater gives ClueLight's reason first
     // (butterpollo_stream::cluelight_updates); with one, Rubylight's service check.
     let unavailable = if butterpollo_stream::cluelight_updates::available() {
         "Install Rubylight as a Windows service to use in-app updates.".to_owned()

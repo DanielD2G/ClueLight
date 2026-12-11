@@ -27,11 +27,11 @@ const POLL_INTERVAL_MS: u32 = 33;
 const WM_DISMISS_POPUP: u32 = WM_APP + 21;
 
 // 7.0 dark media palette (GDI COLORREF is 0x00BBGGRR).
-// ClueLight: ClueHost's Graphite surfaces and blue (rust/web/src/styles/cluelight-theme.css).
+// ClueLight: ClueLight's Graphite surfaces and blue (rust/web/src/styles/cluelight-theme.css).
 const BG_BACKDROP: u32 = 0x000D_0B0A; // #0a0b0d
 const BG_CARD: u32 = 0x0017_1412; // #121417
 const BG_BUTTON: u32 = 0x0022_1D1A; // #1a1d22
-const BG_BUTTON_FOCUS: u32 = 0x00C0_6C0A; // #0a6cc0 (ClueHost blue, 5.4:1 under white text)
+const BG_BUTTON_FOCUS: u32 = 0x00C0_6C0A; // #0a6cc0 (ClueLight blue, 5.4:1 under white text)
 const BG_APPROVE: u32 = 0x0052_8C28; // #288c52
 const BG_APPROVE_DISABLED: u32 = 0x0026_211D; // muted
 const BG_DENY: u32 = 0x0033_2438; // subtle danger

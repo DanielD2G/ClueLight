@@ -13,7 +13,7 @@ pub mod browse;
 pub mod catalog;
 pub mod client_warnings;
 pub mod clipboard_image;
-// ClueLight: the product identity (names, folders, keys) a ClueHost build owns.
+// ClueLight: the product identity (names, folders, keys) a ClueLight build owns.
 pub mod cluelight_identity;
 pub mod config_ext;
 pub mod connection_commands;
