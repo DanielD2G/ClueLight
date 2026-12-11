@@ -36,8 +36,9 @@ use butterpollo_media_policy::audio_passthrough::Codec;
 #[cfg(test)]
 use config::{apply_overrides, sets_peak};
 pub use config::{
-    cap_stream_resolution, device_config, effective_config, effective_hdr_calibration, launch_app,
-    launch_hdr_calibration, launched_through_steam, plays_host_audio, report_stream_resolution_cap,
+    cap_stream_resolution, device_config, effective_config, effective_hdr_calibration,
+    fec_percentage, launch_app, launch_hdr_calibration, launched_through_steam, plays_host_audio,
+    report_stream_resolution_cap,
 };
 #[cfg(test)]
 use control::{
@@ -577,7 +578,7 @@ pub(in crate::stream) fn restart_roamed_session(h: &Shared, s: &Session) {
 /// frame (`fec_percentage`, PyroWave included unless it keeps a share of its
 /// own), unless the client chose its own with `rlFecPercentage`.
 fn configure_video_fec(s: &Session, c: &Config) -> Result<()> {
-    let requested_fec = c.integer("fec_percentage", 20);
+    let requested_fec = config::fec_percentage(c);
     // A conventional codec's FEC stops at 80, the share the bitrate budget
     // reserves (`stream_policy`): a hand-edited `fec_percentage` above it
     // streams at 80, said here as there. PyroWave keeps its own share (255).

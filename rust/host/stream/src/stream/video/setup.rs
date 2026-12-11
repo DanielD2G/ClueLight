@@ -433,8 +433,7 @@ impl SessionThread<'_> {
                 encrypted,
                 s.launch.peer,
             ),
-            fec_percent: c
-                .integer("fec_percentage", 20)
+            fec_percent: crate::stream::config::fec_percentage(c)
                 .clamp(0, if s.config.codec == 3 { 255 } else { 80 }) as usize,
             min_fec: s.config.min_fec,
             key: if encrypted { Some(s.launch.key) } else { None },

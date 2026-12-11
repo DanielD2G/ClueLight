@@ -648,6 +648,9 @@ fn run_install(args: &Arguments) -> i32 {
             for note in &outcome.notes {
                 log::line(format!("note: {note}"));
             }
+            for warning in &outcome.warnings {
+                log::line(format!("warning: {warning}"));
+            }
             let side_by_side_text = outcome.side_by_side.then(|| {
                 install::side_by_side_result(
                     outcome.web_port,
@@ -677,6 +680,10 @@ fn run_install(args: &Arguments) -> i32 {
                 for note in &outcome.notes {
                     text.push_str("\n\n");
                     text.push_str(note);
+                }
+                for warning in &outcome.warnings {
+                    text.push_str("\n\n");
+                    text.push_str(warning);
                 }
                 // After the install committed: read-only, bounded, never an error.
                 finish_qr::show_if_interactive(args.quiet, !args.no_start, outcome.web_port, &text);

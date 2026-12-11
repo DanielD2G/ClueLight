@@ -131,6 +131,12 @@ pub fn plays_host_audio(config: &Config, launch: &Launch) -> bool {
         && (launch.host_audio || config.boolean("play_audio_on_pc", false))
 }
 
+/// The configured video FEC percentage (`fec_percentage`, default 20), before any
+/// codec ceiling: conventional codecs cap it at 80 and PyroWave keeps its own share.
+pub fn fec_percentage(config: &Config) -> i64 {
+    config.integer("fec_percentage", 20)
+}
+
 /// Tracks the pre-launch effective `(rtx_hdr, rtx_video)` values for launches that
 /// supplied client launch parameters (`rlRtxHdr` / `rlRtxVideo`), so a live host/app/device
 /// toggle made in the console during the stream wins over the stale launch-time parameter
