@@ -661,7 +661,8 @@ These components ship with their license texts beside them:
   text in client/app/src/main/assets/Figtree-OFL.txt.
 - dav1d (BSD-2-Clause), linked by the desktop FFmpeg builds: its COPYING is copied into
   desktop packages as licenses-dav1d/COPYING by
-  client/protocol/desktop-media/ffmpeg-decode-only.sh and macos-deps.sh.
+  client/protocol/desktop-media/ffmpeg-decode-only.sh, and as licenses/dav1d/COPYING by
+  client/protocol/desktop-media/macos-deps.sh.
 
 libvirtualgamepad (rubylight-vgamepad and rubylight-vgamepad-proto)
 

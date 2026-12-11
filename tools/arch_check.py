@@ -899,23 +899,39 @@ def find_unannotated_cfg_unix(text):
 
 
 def _hit_hashes(text, hits):
-    """SHA-256 prefix per hit line: hash of its whitespace-normalized text."""
+    """SHA-256 prefix per hit: normalized hit line plus following line.
+
+    The pin hashes the hit line and the next non-empty line after it
+    (normalized; omitted when there is none), so for a cfg attribute the
+    item signature below it is part of the pin. Byte-identical hit lines
+    on different items therefore pin distinctly, and moving an annotation
+    between identical lines no longer passes.
+    """
     lines = text.splitlines()
     hashes = []
     for line_no in hits:
         raw = lines[line_no - 1] if 1 <= line_no <= len(lines) else ''
-        hashes.append(hashlib.sha256(' '.join(raw.split()).encode('utf-8', errors='replace')).hexdigest()[:16])
+        parts = [' '.join(raw.split())]
+        for following in lines[line_no:]:
+            if following.strip():
+                parts.append(' '.join(following.split()))
+                break
+        hashes.append(hashlib.sha256('\n'.join(parts).encode('utf-8', errors='replace')).hexdigest()[:16])
     return hashes
 
 
 def _unpinned_lines(hits, hashes, allowed):
     """Hit line numbers not covered by a baseline entry (shrink-only).
 
-    `allowed` is a list of `_hit_hashes` pins matched as a multiset, or a
-    legacy integer count limit.
+    `allowed` is a list of `_hit_hashes` pins matched as a multiset. A
+    legacy integer count limit is an error: baselines must be re-pinned
+    with hash lists, never downgraded to a bare count.
     """
     if isinstance(allowed, int):
-        return hits[allowed:] if len(hits) > allowed else []
+        raise ValueError(
+            'legacy integer baseline entry: re-pin with _hit_hashes '
+            '(tools/arch_baselines.json entries must be hash lists)'
+        )
     remaining = collections.Counter(allowed or [])
     excess = []
     for line_no, digest in zip(hits, hashes):

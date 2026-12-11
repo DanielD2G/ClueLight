@@ -162,217 +162,217 @@
     ]
   },
   "raw_config_read": {
-    "rust/host/stream/src/stream/clipboard_blobs.rs": [
-      "2ddca36eb50ef6ad",
-      "53562f4aa02d3569"
-    ],
     "rust/host/stream/src/stream.rs": [
-      "10322b281f9e5590",
-      "12fb4dee7dc6db10",
-      "a7f9d1163814bd98"
+      "187e5d40a73d4b77",
+      "19cf8f5faf91a393",
+      "3594e6639b4c83a8"
+    ],
+    "rust/host/stream/src/stream/clipboard_blobs.rs": [
+      "adf41d35fcf2d1bf",
+      "e2e521691622c6e5"
     ],
     "rust/host/stream/src/stream/video/setup.rs": [
-      "1a2c0a58c259411f",
-      "2681729150c4efb1",
-      "29519c4356d46e07"
+      "8e33a9cb9e52588a",
+      "a0fe460cb9f15bd1",
+      "e4c5409c47d33ec2"
     ]
   },
   "rubylight_family_gating": {
     "allowed": {
       "client/app/src/main/java/com/limelight/nvstream/http/HostCapabilities.java": [
-        "942d65d1d01f6e79",
-        "f1eea23f84f3926a"
+        "b26e5aed0f5f4068",
+        "e66bd48b9cd6dc2c"
       ],
       "client/protocol/desktop-ui/src/host_page.rs": [
-        "bd9d427fff93e91e"
+        "5dba322ed4f60f1e"
       ],
       "client/protocol/policy/src/http/capabilities.rs": [
-        "cacc8fc49e4a5615"
+        "27e639adfa982b11"
       ]
     },
     "legacy": {
       "client/app/src/main/java/com/limelight/GameAdaptation.java": [
-        "e04923f3fb7b2cf6"
+        "cc0c4b79d93b87f9"
       ],
       "client/app/src/main/java/com/limelight/nvstream/http/ComputerDetails.java": [
-        "db639640386f0828"
+        "bcd8d4ecf5aaa850"
       ],
       "client/app/src/main/java/com/limelight/utils/WiredLink.java": [
-        "4f3c5be480bb0749"
+        "d3b3ec94903da7d5"
       ],
       "client/protocol/client/src/http/launch.rs": [
-        "2880689744413752",
-        "341a0e9eaeece88c",
-        "60bdb3cafc643b6b",
-        "f72345263f2b8a3a"
+        "2a561e7f91d1b418",
+        "4fa0b43f3f488e07",
+        "50acf6fc98563b46",
+        "72ebbb4cf879ba4b"
       ],
       "client/protocol/desktop-media/src/stream/connect.rs": [
-        "2d1467acd70eef87"
+        "927c229fde26f3ae"
       ],
       "client/protocol/desktop-media/src/stream/mod.rs": [
-        "a889dc52cca30834",
-        "ccc9aef5e8ba1ba9"
+        "00ef9d70a809cb52",
+        "f5389be131c5faf5"
       ]
     }
   },
   "unannotated_cfg_unix": {
     "client/protocol/desktop-media/src/media/tests.rs": [
-      "b16cf6648b232d33",
-      "cfcbf988a55720a2",
-      "cfd260a101cf35b7"
+      "9ac47239d6a438f8",
+      "a050560a9be87345",
+      "baa6ab51d3f3d65e"
     ],
     "client/protocol/desktop-media/src/pq_present_tests.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "1fd45f595a9218ac",
+      "34f167fa3b80da34",
+      "49f1c51151d10de5",
+      "6144639a366101df",
+      "7653c94e65eacaa6",
+      "972478cbf4cf6759",
+      "a2e19476f41d550e"
     ],
     "client/protocol/desktop-media/src/stream/color_probe.rs": [
-      "adda172e252ce1bc",
-      "adda172e252ce1bc",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "4df6e12475e6dccf",
+      "5b5e3760bcbaaf26",
+      "9779ea29130ac68a",
+      "baa6ab51d3f3d65e"
     ],
     "client/protocol/desktop-media/src/stream/gpu_planes.rs": [
-      "64bb9572980857ec",
-      "64bb9572980857ec",
-      "64bb9572980857ec",
-      "64bb9572980857ec",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "59c028930b0ef351",
+      "5c3e8bb960a82cae",
+      "606cf7a6c2670c63",
+      "803c7021a9c54c4a",
+      "92f20e91d8acc0ed",
+      "92fe64d50bae47bc",
+      "965806eb9d70b2bf",
+      "a7d37c1ea1637859",
+      "b6490215dc82127e",
+      "d8db2f81d7ec1606",
+      "df7c207091d39982",
+      "f55c164c539ccf46"
     ],
     "client/protocol/desktop-media/src/stream/gpu_planes/tests.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "64ce662f0e98bf2a",
+      "a2e19476f41d550e",
+      "a2e19476f41d550e",
+      "a2e19476f41d550e"
     ],
     "client/protocol/desktop-media/src/stream/mod.rs": [
-      "6f2c5bd1ade8c822",
-      "cfd260a101cf35b7"
+      "2b0b4ce55f47d969",
+      "c2ebe08c15f75937"
     ],
     "client/protocol/desktop-media/src/stream/packed444.rs": [
-      "cfcbf988a55720a2",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "521ab7eed407d5ad",
+      "804afde49180504e",
+      "a49a41cd04083b60",
+      "b9fd84a552bc5505",
+      "e4f761f3b3f6d822",
+      "f215bb3ea2c6b514"
     ],
     "client/protocol/desktop-media/src/stream/pipeline/tests.rs": [
-      "691bda2ab99cacb3",
-      "9fd0d040c4749189"
+      "192856e7ca41f702",
+      "418d3c387dd4d5cd"
     ],
     "client/protocol/desktop-media/src/stream/present.rs": [
-      "2868b2747fd4d2d0",
-      "2868b2747fd4d2d0",
-      "2868b2747fd4d2d0",
-      "2868b2747fd4d2d0",
-      "2868b2747fd4d2d0",
-      "64bb9572980857ec",
-      "adda172e252ce1bc",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "052663bdd7b2958b",
+      "0b6c3abd631f311c",
+      "146967b51cd800a6",
+      "19ef237320fbd4aa",
+      "31a14a03ade3d80c",
+      "36c02c94af3a758b",
+      "5d8995d30522a407",
+      "9771d6601de1b1c0",
+      "9970edeb2737e30a",
+      "a113b08d4eea5931",
+      "a1f1612c5806dd8b",
+      "a8fe9c2223fcd0d2",
+      "a99f284bf34de74f",
+      "b16385f99c2377bb",
+      "b99ffc86c5b5ad5b",
+      "bed405147398a6e1",
+      "beedc58379a7c3d6",
+      "bfcee4456c5987a8",
+      "c1c2c28052b4d6c3",
+      "c98d3fc3486ed58f",
+      "dedbde05feb00330",
+      "e80d2d254d1cd7e1",
+      "e9756c80c90ef218",
+      "ea9cf4d8e4ae0cef",
+      "f338aed4e7f5b7ad",
+      "f3933a58505f0d79",
+      "fd6c3da075887e8c"
     ],
     "client/protocol/desktop-media/src/stream/present/direct_draw.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "245f2a5310ac7643",
+      "25b592b3e621eb69",
+      "67fe08557c51d2c9",
+      "752bbe8026b1c035",
+      "e6312c649f8b0a70",
+      "f33ab25e1516055a"
     ],
     "client/protocol/desktop-media/src/stream/present/planes.rs": [
-      "6f2c5bd1ade8c822",
-      "adda172e252ce1bc",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "24c24e5a775410e4",
+      "2f281a41aaf6490e",
+      "3887b15bc34801d0",
+      "b8642b50a7ee4c97",
+      "bcbfd72d30e88700",
+      "eb668ba65dc07fc8"
     ],
     "client/protocol/desktop-media/src/stream/present/upload.rs": [
-      "cfcbf988a55720a2",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "042c5804d5f5a6a5",
+      "086574b6c5905205",
+      "1f31d61f8bc9888d",
+      "26b125e0870b0d43",
+      "48165d5de90204bc",
+      "8e99e18cb1c43c05",
+      "a7e1669de3faed9b",
+      "addf13c2d48d9762",
+      "d0aaa9bcdbebcc4a",
+      "d90a249c84043627",
+      "de5c9df2bf039e8e",
+      "ec335d9682cd7883"
     ],
     "client/protocol/desktop-media/src/stream/pyrowave_mode.rs": [
-      "cfd260a101cf35b7"
+      "c6294a02bbf1f58c"
     ],
     "client/protocol/desktop-media/src/stream/shader.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "0528faab63800828",
+      "afe3977749ff8843",
+      "bd3b21f64188193c"
     ],
     "client/protocol/desktop/src/app/launch.rs": [
-      "adda172e252ce1bc",
-      "cfcbf988a55720a2",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "40f44c6c9e70b9ce",
+      "4df6e12475e6dccf",
+      "56c4c4de424e88f8",
+      "baa6ab51d3f3d65e"
     ],
     "client/protocol/desktop/src/app/renderer.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "180654e7a2c723b1",
+      "a3d4879b5cc32913",
+      "b4364bab242c6c7c",
+      "b51adcae83f9accd"
     ],
     "client/protocol/desktop/src/cli/tests.rs": [
-      "cfd260a101cf35b7"
+      "a2e19476f41d550e"
     ],
     "client/protocol/desktop/src/link_channel.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "22c0033d4af40680",
+      "ef3d276fda67eb1c"
     ],
     "client/protocol/desktop/src/logpipe.rs": [
-      "cfd260a101cf35b7"
+      "bcdbd693efc665f4"
     ],
     "client/protocol/desktop/src/self_update.rs": [
-      "cfcbf988a55720a2",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "0833d2f2e62b0984",
+      "24ed4f912a122389",
+      "85332b038a6e89fc"
     ],
     "client/protocol/desktop/src/self_update/tests.rs": [
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7",
-      "cfd260a101cf35b7"
+      "baa6ab51d3f3d65e",
+      "baa6ab51d3f3d65e",
+      "baa6ab51d3f3d65e"
     ],
     "client/protocol/desktop/src/tests.rs": [
-      "cfd260a101cf35b7"
+      "6f1d7400e74d3c67"
     ]
   }
 }

@@ -38,6 +38,11 @@ def _lines(n, prefix='// pad\n'):
     return prefix * n
 
 
+def _pin(text, line_no):
+    """Baseline pin for one hit line, computed exactly as arch_check does."""
+    return arch_check._hit_hashes(text, [line_no])[0]
+
+
 class FileDiscoveryAndNoSizeLimitTests(unittest.TestCase):
     def test_large_files_have_no_size_limit_and_exclusions_hold(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -195,9 +200,15 @@ class RuleLintTests(unittest.TestCase):
     def test_raw_config_read_rule(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
+            baselined = (
+                '//! Baselined.\n'
+                'fn ok(c: &Config) {\n'
+                '    let _ = c.boolean("legacy_one", false);\n'
+                '}\n'
+            )
             _write_configs(root, baselines={
                 'missing_headers': {'rust': [], 'java_kt': []},
-                'raw_config_read': {'rust/host/stream/src/stream/baselined.rs': 1},
+                'raw_config_read': {'rust/host/stream/src/stream/baselined.rs': [_pin(baselined, 3)]},
                 'rubylight_family_gating': {'allowed': {}, 'legacy': {}},
                 'unannotated_cfg_unix': {},
             })
@@ -206,12 +217,7 @@ class RuleLintTests(unittest.TestCase):
                 'rust/host/stream/src/stream/tests.rs': '//! Test module.\nfn t(c: &Config) { let _ = c.boolean("a", false); }\n',
                 'rust/host/stream/src/stream/foo_tests.rs': '//! Test module.\nfn t(c: &Config) { let _ = c.integer("a", 1); }\n',
                 'rust/host/stream/src/stream/reconnect_tests/helper.rs': '//! Test helper.\nfn t(c: &Config) { let _ = c.get("a", "b"); }\n',
-                'rust/host/stream/src/stream/baselined.rs': (
-                    '//! Baselined.\n'
-                    'fn ok(c: &Config) {\n'
-                    '    let _ = c.boolean("legacy_one", false);\n'
-                    '}\n'
-                ),
+                'rust/host/stream/src/stream/baselined.rs': baselined,
                 'rust/host/stream/src/stream/clean.rs': (
                     '//! Clean production file.\n'
                     'fn clean(c: &Config, peers: &Mutex<Peers>, ciphers: &Ciphers, m: &HashMap<String, i32>, usb: &Usb) {\n'
@@ -293,18 +299,20 @@ class RuleLintTests(unittest.TestCase):
     def test_rubylight_family_gating_rule(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
+            host_page = '//! Label.\nfn lbl(f: Family) { match f { Family::Rubylight => {}, _ => {} } }\n'
+            launch = '//! Legacy.\nfn l(f: Family) -> bool { f == Family::Rubylight }\n'
             _write_configs(root, baselines={
                 'missing_headers': {'rust': [], 'java_kt': []},
                 'raw_config_read': {},
                 'rubylight_family_gating': {
-                    'allowed': {'client/protocol/desktop/src/host_page.rs': 1},
-                    'legacy': {'client/protocol/client/src/http/launch.rs': 1},
+                    'allowed': {'client/protocol/desktop/src/host_page.rs': [_pin(host_page, 2)]},
+                    'legacy': {'client/protocol/client/src/http/launch.rs': [_pin(launch, 2)]},
                 },
                 'unannotated_cfg_unix': {},
             })
             _write_files(root, {
-                'client/protocol/desktop/src/host_page.rs': '//! Label.\nfn lbl(f: Family) { match f { Family::Rubylight => {}, _ => {} } }\n',
-                'client/protocol/client/src/http/launch.rs': '//! Legacy.\nfn l(f: Family) -> bool { f == Family::Rubylight }\n',
+                'client/protocol/desktop/src/host_page.rs': host_page,
+                'client/protocol/client/src/http/launch.rs': launch,
                 'client/protocol/client/src/http/new_bad.rs': (
                     '//! New.\n'
                     '// Family::Rubylight in comment\n'
@@ -345,14 +353,15 @@ class RuleLintTests(unittest.TestCase):
     def test_unannotated_cfg_unix_rule(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
+            baselined = '//! Baselined.\n#[cfg(unix)]\nfn old() {}\n'
             _write_configs(root, baselines={
                 'missing_headers': {'rust': [], 'java_kt': []},
                 'raw_config_read': {},
                 'rubylight_family_gating': {'allowed': {}, 'legacy': {}},
-                'unannotated_cfg_unix': {'client/protocol/desktop/src/baselined.rs': 1},
+                'unannotated_cfg_unix': {'client/protocol/desktop/src/baselined.rs': [_pin(baselined, 2)]},
             })
             _write_files(root, {
-                'client/protocol/desktop/src/baselined.rs': '//! Baselined.\n#[cfg(unix)]\nfn old() {}\n',
+                'client/protocol/desktop/src/baselined.rs': baselined,
                 'client/protocol/desktop/src/good.rs': (
                     '//! Good.\n'
                     '// Linux and macOS both expose fd here.\n'
@@ -413,6 +422,58 @@ class RuleLintTests(unittest.TestCase):
                     ('client/protocol/desktop/src/bad.rs', 18, 'unannotated-cfg-unix'),
                 ],
             )
+
+
+class BaselinePinTests(unittest.TestCase):
+    def test_pin_covers_following_item_so_moved_annotation_fails(self):
+        # Regression: a pin hashed only the cfg line text, and identical
+        # #[cfg(unix)] lines are byte-identical across items, so moving the
+        # annotation from one item to another passed the baseline. The pin
+        # must include the following item signature line.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            rel = 'client/protocol/desktop/src/moved.rs'
+            before = (
+                '//! Moved.\n'
+                '#[cfg(unix)]\n'
+                'fn a() {}\n'
+                'fn b() {}\n'
+            )
+            after = (
+                '//! Moved.\n'
+                'fn a() {}\n'
+                '#[cfg(unix)]\n'
+                'fn b() {}\n'
+            )
+            _write_configs(root, baselines={
+                'missing_headers': {'rust': [], 'java_kt': []},
+                'raw_config_read': {},
+                'rubylight_family_gating': {'allowed': {}, 'legacy': {}},
+                'unannotated_cfg_unix': {rel: [_pin(before, 2)]},
+            })
+            _write_files(root, {rel: before})
+            self.assertEqual(arch_check.check_repo(root), [])
+            _write_files(root, {rel: after})
+            self.assertEqual(
+                [(p, line, rule) for p, line, rule, _ in arch_check.check_repo(root)],
+                [(rel, 3, 'unannotated-cfg-unix')],
+            )
+            # The two identical hit lines pin distinctly by following line.
+            self.assertNotEqual(_pin(before, 2), _pin(after, 3))
+
+    def test_legacy_integer_baseline_entry_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            rel = 'client/protocol/desktop/src/baselined.rs'
+            _write_configs(root, baselines={
+                'missing_headers': {'rust': [], 'java_kt': []},
+                'raw_config_read': {},
+                'rubylight_family_gating': {'allowed': {}, 'legacy': {}},
+                'unannotated_cfg_unix': {rel: 1},
+            })
+            _write_files(root, {rel: '//! Baselined.\n#[cfg(unix)]\nfn old() {}\n'})
+            with self.assertRaisesRegex(ValueError, 'legacy integer baseline'):
+                arch_check.check_repo(root)
 
 
 class CliAndDevIntegrationTests(unittest.TestCase):
