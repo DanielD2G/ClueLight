@@ -26,6 +26,10 @@ async fn link_notices_reach_only_a_client_that_asks() -> Result<()> {
     let h = Harness::new(10_000, 1).await?;
     let launch = h.launch(0, false).await?;
     let (session, client) = h.play(&launch).await?;
+    // The fixture client's heartbeat IDR requests are loss evidence to the
+    // live link-rate controller; quiet them (plain pings, as a real client
+    // sends) so only the notices noted below can reach the client.
+    client.quiet_heartbeat().await;
 
     // Nobody asked: a lowered bitrate is the host's business.
     session.link_notices.note(limited(75_000));

@@ -438,16 +438,30 @@ impl Fixture {
                         Instant::now(),
                     )
                 });
-                for packet in packetizer.encode_with_capture(
+                let wire_frame = packetizer.frame;
+                let packets = packetizer.encode_with_capture(
                     SYNTHETIC_IDR,
                     true,
                     false,
                     0,
                     0,
                     capture_start_us,
-                )? {
-                    media.video.send_to(&packet, peer)?;
+                )?;
+                let mut sent_packets = 0usize;
+                let mut sent_bytes = 0u64;
+                for packet in &packets {
+                    media.video.send_to(packet, peer)?;
                     s.stats.packets.fetch_add(1, Ordering::Relaxed);
+                    sent_packets += 1;
+                    sent_bytes += packet.len() as u64;
+                }
+                // As the production senders do (`video_send::transport`): the
+                // link-rate controller configured above reads what was sent.
+                // Without this it has the client's keyframe requests as loss
+                // evidence but no delivered rate to hold a cut against, so it
+                // steps the bitrate down on a healthy fixture stream.
+                if sent_packets > 0 {
+                    s.record_link_sent(wire_frame, sent_packets, sent_bytes);
                 }
                 s.stats.frames.fetch_add(1, Ordering::Relaxed);
                 // Record progress after the real control worker's loss

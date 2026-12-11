@@ -64,6 +64,10 @@ async fn rate_changes_reach_only_a_client_that_launched_asking() -> Result<()> {
     let describe = h.rtsp(&launch, 10, "DESCRIBE", "").await?;
     assert!(!describe.contains("0x553c"), "{describe}");
     let (session, client) = h.play(&launch).await?;
+    // The fixture client's heartbeat IDR requests are loss evidence to the
+    // live link-rate controller; quiet them (plain pings, as a real client
+    // sends) so the bitrate read below is the launch's, undisturbed.
+    client.quiet_heartbeat().await;
     let before = session.bitrate.load(Ordering::Acquire);
     client.send_control(RATE_CHANGE_MESSAGE_TYPE, &ask(1, before + 1000, 0));
     tokio::time::sleep(Duration::from_millis(300)).await;
