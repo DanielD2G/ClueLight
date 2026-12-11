@@ -410,6 +410,17 @@ pub fn pyrowave_batch_limit(bps: u64, packet: usize, ipv6: bool) -> usize {
     batch_payload_limit(bps, packet, ipv6, 65_507.min(packet.saturating_mul(64)))
 }
 
+/// [`pyrowave_batch_limit`] with an explicit per-packet wire overhead (a
+/// tunnelled peer's sealing included), for callers that already counted it.
+pub fn pyrowave_batch_limit_with_overhead(bps: u64, packet: usize, wire_overhead: usize) -> usize {
+    batch_payload_limit_with_overhead(
+        bps,
+        packet,
+        wire_overhead,
+        65_507.min(packet.saturating_mul(64)),
+    )
+}
+
 /// Stable wire allowance for adaptation. Records include their headers and
 /// critical parity in the encoder budget. Legacy containers can add one
 /// four-byte length per eight-byte record, plus transport framing. Charge
@@ -467,7 +478,17 @@ pub fn overhead(ipv6: bool) -> usize {
 /// further bounded by the user's payload limit. Always allow one datagram.
 /// Small batches protect downstream queues even when the host NIC is fast.
 pub fn batch_payload_limit(bps: u64, datagram: usize, ipv6: bool, maximum: usize) -> usize {
-    let wire_packet = datagram.saturating_add(overhead(ipv6)) as u64;
+    batch_payload_limit_with_overhead(bps, datagram, overhead(ipv6), maximum)
+}
+
+/// [`batch_payload_limit`] with an explicit per-packet wire overhead.
+pub fn batch_payload_limit_with_overhead(
+    bps: u64,
+    datagram: usize,
+    wire_overhead: usize,
+    maximum: usize,
+) -> usize {
+    let wire_packet = datagram.saturating_add(wire_overhead) as u64;
     let packets = (bps / 8000 / wire_packet).max(1);
     packets
         .saturating_mul(datagram as u64)

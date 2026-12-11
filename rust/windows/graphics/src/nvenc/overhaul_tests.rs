@@ -570,7 +570,10 @@ fn rate_control_hardens_ull_vbv_multipass_budget_and_in_place_reconfigure() -> R
 
         let slot = add_slot(&mut over, 0x401, false)?;
         over.submit(slot, None, true, Instant::now())?;
-        over.apply_bitrate(35_000, false)??;
+        assert!(matches!(
+            over.apply_bitrate(35_000, false)?,
+            BitrateOutcome::Applied
+        ));
         assert_eq!(over.pending.len(), 1);
         with_state(|d| {
             let (rec, rc_cfg) = d.reconfigured.unwrap();

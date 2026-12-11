@@ -520,7 +520,10 @@ fn reencoded_scene_cut_overshoot_tightens_vbv_and_coalesces_with_apply_bitrate()
     let two_frames = 548_750_u64;
 
     let _ = encoder.queue_frame_cap(target, two_frames);
-    encoder.apply_bitrate(219_500, true)??;
+    assert!(matches!(
+        encoder.apply_bitrate(219_500, true)?,
+        BitrateOutcome::Applied
+    ));
     encoder.cut_limit = Some(target);
 
     // Startup IDR fits.
@@ -541,7 +544,10 @@ fn reencoded_scene_cut_overshoot_tightens_vbv_and_coalesces_with_apply_bitrate()
 
     state(|d| d.reconfigure_count = 0);
     let _ = encoder.queue_frame_cap(target, two_frames);
-    encoder.apply_bitrate(200_000, true)??;
+    assert!(matches!(
+        encoder.apply_bitrate(200_000, true)?,
+        BitrateOutcome::Applied
+    ));
     state(|d| {
         assert_eq!(d.reconfigure_count, 1);
         let (_, cfg) = d.reconfigured.take().unwrap();
@@ -552,6 +558,59 @@ fn reencoded_scene_cut_overshoot_tightens_vbv_and_coalesces_with_apply_bitrate()
         );
         assert_eq!(cfg.rcParams.vbvInitialDelay, cfg.rcParams.vbvBufferSize);
     });
+    drop(encoder);
+    assert_clean();
+    Ok(())
+}
+
+#[test]
+fn a_frame_cap_failure_is_reported_as_one_on_deferred_and_latched_paths() -> Result<()> {
+    // Equal bitrate: only the frame cap is applied, and its failure is a
+    // cap failure.
+    reset();
+    let mut encoder = session(&Negotiated::default(), ApiVersion(13, 0))?;
+    let frame = u64::from(encoder.config.rcParams.vbvBufferSize).div_ceil(8);
+    let current = encoder.stream.bitrate_kbps;
+    let _ = encoder.queue_frame_cap(frame / 2, 0);
+    state(|d| d.reject_reconfigure = true);
+    assert!(matches!(
+        encoder.apply_bitrate(current, true)?,
+        BitrateOutcome::CapFailed(_)
+    ));
+    drop(encoder);
+    assert_clean();
+
+    // Latched bitrate: refusing the bitrate reports Refused once; a cap
+    // failure on the latched retry is CapFailed, not another refusal.
+    reset();
+    let mut encoder = session(&Negotiated::default(), ApiVersion(13, 0))?;
+    let frame = u64::from(encoder.config.rcParams.vbvBufferSize).div_ceil(8);
+    state(|d| d.reject_reconfigure = true);
+    assert!(matches!(
+        encoder.apply_bitrate(40_000, false)?,
+        BitrateOutcome::Refused(_)
+    ));
+    let _ = encoder.queue_frame_cap(frame / 2, 0);
+    assert!(matches!(
+        encoder.apply_bitrate(40_000, true)?,
+        BitrateOutcome::CapFailed(_)
+    ));
+    assert_eq!(encoder.stream.bitrate_kbps, current);
+    drop(encoder);
+    assert_clean();
+
+    // Coalesced small rise: deferred, and its cap failure is CapFailed.
+    reset();
+    let mut encoder = session(&Negotiated::default(), ApiVersion(13, 0))?;
+    let frame = u64::from(encoder.config.rcParams.vbvBufferSize).div_ceil(8);
+    encoder.bitrate(10_000)?;
+    let _ = encoder.queue_frame_cap(frame / 4, 0);
+    state(|d| d.reject_reconfigure = true);
+    assert!(matches!(
+        encoder.apply_bitrate(10_050, true)?,
+        BitrateOutcome::CapFailed(_)
+    ));
+    assert_eq!(encoder.stream.bitrate_kbps, 10_000);
     drop(encoder);
     assert_clean();
     Ok(())

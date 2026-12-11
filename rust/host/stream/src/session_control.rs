@@ -14,7 +14,7 @@
 //!
 //! Lock order: the session mutex is outermost. Nothing calls into it while
 //! holding `sessions`, `current_app` or `app_display`.
-use crate::state::Host;
+use crate::state::{Host, app_identity};
 use butterpollo_session::{
     native::{self, SessionSnapshot},
     session::Role,
@@ -72,14 +72,6 @@ fn teardown_wait() -> Duration {
 /// panic again, which would abort the host.
 pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The fields that say which launch a running app is: the app, its owning
-/// client and the per-launch generation. A new launch of even the same app
-/// by the same client gets a fresh generation, so equality means "the same
-/// app slot, untouched".
-fn app_identity(app: &crate::process::RunningApp) -> (u32, String, String) {
-    (app.id, app.owner.clone(), app.generation.clone())
 }
 
 /// How soon the journal writer retries a write or delete that failed.
@@ -431,7 +423,10 @@ impl Host {
                     "wedged stream teardown reaped, but the running app belongs to a live session; leaving it alone"
                 );
             } else {
-                self.stop_app(crate::state::AppStop::TeardownWedged);
+                // Guarded: stop_app rechecks this identity where it takes
+                // the app, after its settle, so a launch that replaced the
+                // app meanwhile is not stopped either.
+                self.stop_app_if(crate::state::AppStop::TeardownWedged, before.clone());
             }
         }
         crate::quick_suspend::tick(self);

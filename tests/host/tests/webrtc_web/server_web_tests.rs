@@ -211,7 +211,7 @@ async fn a_tv_pairs_through_the_console_pin_page_and_signs_in_with_its_secret() 
 }
 
 #[tokio::test]
-async fn a_wrong_proof_fails_but_the_connection_can_still_ask_to_pair() {
+async fn a_wrong_proof_spends_the_nonce_so_keyed_pairing_must_reconnect() {
     let server = Server::start();
     let (client_id, secret) = server.pair("TV").await;
     let (mut ws, nonce) = server.connect().await;
@@ -234,9 +234,22 @@ async fn a_wrong_proof_fails_but_the_connection_can_still_ask_to_pair() {
     // Nothing but pairing works before signing in.
     unknown.send(json!({"version":2,"type":"get-apps"})).await;
     assert_eq!(unknown.expect("error").await["code"], "not-authenticated");
+    // A keyed pairing attempt on this spent-nonce connection is refused before
+    // any PIN: the sealed reply is bound to the (already spent) challenge nonce,
+    // so the client must reconnect for a fresh one and pair again there.
     let (_key, message) = pairing_attempt("1234", "Other");
     unknown.send(message).await;
-    server.pending_request().await;
+    let refused = unknown.expect("error").await;
+    assert_eq!(refused["code"], "pairing-failed");
+    assert_eq!(refused["requestType"], "request-pairing");
+    assert!(
+        refused["message"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("Reconnect and pair again"),
+        "{refused}"
+    );
+    assert!(server.f.host.pins.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

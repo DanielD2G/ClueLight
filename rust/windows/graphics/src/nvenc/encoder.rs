@@ -686,18 +686,36 @@ impl Encoder {
         if !self.session.pending.is_empty() {
             self.session.collect()?;
         }
+        let clamped = bitrate.min(butterpollo_media_policy::rtsp::MAX_BITRATE_KBPS);
         match self.session.apply_bitrate(bitrate, true)? {
-            Ok(()) => {
+            BitrateOutcome::Applied => {
                 if !self.session.cap_refused && std::mem::take(&mut self.cap_warned) {
                     self.warnings.clear("encoder_frame_size");
                 }
-                let clamped = bitrate.min(butterpollo_media_policy::rtsp::MAX_BITRATE_KBPS);
                 if self.session.stream.bitrate_kbps == clamped {
                     self.warnings.clear("encoder_bitrate");
                 }
             }
-            Err(error) => {
-                let clamped = bitrate.min(butterpollo_media_policy::rtsp::MAX_BITRATE_KBPS);
+            BitrateOutcome::Deferred => {
+                // Latched or coalesced: the bitrate was already reported
+                // when it was refused or deferred; only a cap that holds
+                // again clears its warning.
+                if !self.session.cap_refused && std::mem::take(&mut self.cap_warned) {
+                    self.warnings.clear("encoder_frame_size");
+                }
+            }
+            BitrateOutcome::CapFailed(error) => {
+                // A frame-cap failure however the bitrate call went: say
+                // so, never as a bitrate refusal.
+                let bytes = self.session.frame_cap_target.unwrap_or(0);
+                self.cap_warned = true;
+                tracing::warn!(error = %format!("{error:#}"), bytes, "NVENC could not hold frames to the frame cap; keeping its one-frame VBV");
+                self.warnings.set("encoder_frame_size", &format!("NVENC could not lower its frame size limit to {bytes} bytes; large frames may leave without full FEC. Update the NVIDIA driver."));
+                if self.session.stream.bitrate_kbps == clamped {
+                    self.warnings.clear("encoder_bitrate");
+                }
+            }
+            BitrateOutcome::Refused(error) => {
                 if self.session.stream.bitrate_kbps != clamped {
                     // The bitrate itself was refused (and is latched in the
                     // session): say so, at the rate that stays in force, not
@@ -705,11 +723,6 @@ impl Encoder {
                     let applied = self.session.stream.bitrate_kbps;
                     tracing::warn!(error = %format!("{error:#}"), bitrate = clamped, applied, "NVENC refused a bitrate change; continuing at the previous bitrate");
                     self.warnings.set("encoder_bitrate", &format!("NVENC refused the requested bitrate {clamped} Kbps; the encoder keeps its previous rate of {applied} Kbps, so the displayed target is not the applied bitrate. Reconnect at the desired bitrate or update the NVIDIA driver."));
-                } else {
-                    let bytes = self.session.frame_cap_target.unwrap_or(0);
-                    self.cap_warned = true;
-                    tracing::warn!(error = %format!("{error:#}"), bytes, "NVENC could not hold frames to the frame cap; keeping its one-frame VBV");
-                    self.warnings.set("encoder_frame_size", &format!("NVENC could not lower its frame size limit to {bytes} bytes; large frames may leave without full FEC. Update the NVIDIA driver."));
                 }
             }
         }

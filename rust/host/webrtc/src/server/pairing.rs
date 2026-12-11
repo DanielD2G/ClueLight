@@ -118,6 +118,20 @@ impl Connection {
                 return;
             }
         };
+        // A sealed pairing reply is bound to this connection's challenge nonce.
+        // A nonce spent by a failed `authenticate` (right or wrong proof) can
+        // never seal one again on this connection, so a keyed request here is
+        // refused before any PIN: reconnecting mints a fresh challenge. An
+        // unkeyed request seals nothing and is unaffected.
+        if sealed_to.is_some() && self.challenge.nonce().is_none() {
+            tracing::info!(peer = %self.peer.address, "WebRTC pairing refused: this connection's challenge nonce is spent, so a sealed pairing reply cannot be bound to it");
+            out.push(Self::error(
+                ErrorCode::PairingFailed,
+                "request-pairing",
+                "Reconnect and pair again: this connection already used its challenge",
+            ));
+            return;
+        }
         let name = if name.trim().is_empty() {
             "WebRTC client"
         } else {

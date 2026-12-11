@@ -101,7 +101,7 @@ pub(super) fn run(
             let stride = block.slab.stride();
             let total_in_block = block.slab.len();
             let mut offset = 0;
-            let limit = batch_limit(bps, stride, ipv6);
+            let limit = batch_limit(bps, stride, wire_overhead);
             while offset < total_in_block {
                 if shared.stop.load(Ordering::Acquire)
                     || current.stopping()

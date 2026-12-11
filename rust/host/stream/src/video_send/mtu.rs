@@ -9,8 +9,9 @@ use std::net::{IpAddr, SocketAddr};
 /// path, so the host must size tunnelled packets to fit with this included.
 pub(crate) const TUNNEL_OVERHEAD: usize = 40;
 
-/// Outer IP+UDP header bytes on a punched path (IPv4).
-const TUNNEL_OUTER_OVERHEAD: usize = 28;
+/// Outer IP+UDP header bytes on a punched path, beyond the Ethernet framing
+/// `network_pacing::overhead` counts (66 IPv4 / 86 IPv6): 28 IPv4, 48 IPv6.
+const OUTER_OVERHEAD_BASE: usize = 38;
 
 /// Total outer IP packet budget for a stream to a tunnelled peer: under the
 /// 1500-byte paths punched tunnels commonly ride (and under PPPoE tunnels),
@@ -32,12 +33,13 @@ pub(crate) fn tunnel_capped_packet_size(
     encrypted: bool,
     peer: IpAddr,
 ) -> usize {
-    if !crate::network::tunnelled(SocketAddr::new(peer, 0)) {
+    if !crate::network::tunnelled_ip(peer) {
         return packet_size;
     }
     let envelope = if encrypted { 32 } else { 0 };
-    let room =
-        TUNNEL_MTU_BUDGET.saturating_sub(TUNNEL_OUTER_OVERHEAD + TUNNEL_OVERHEAD + 16 + envelope);
+    let outer = butterpollo_media_policy::network_pacing::overhead(peer.to_canonical().is_ipv6())
+        - OUTER_OVERHEAD_BASE;
+    let room = TUNNEL_MTU_BUDGET.saturating_sub(outer + TUNNEL_OVERHEAD + 16 + envelope);
     packet_size.min(room & !15)
 }
 

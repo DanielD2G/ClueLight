@@ -17,25 +17,31 @@ pub(super) fn restored<T>(pending: &mut Option<T>, result: Result<()>) -> Result
 }
 
 /// How long a physical display may be absent from every available target
-/// before its journal entry expires. Connected-but-off displays stay
-/// available targets and keep their entries indefinitely; only a display
-/// gone from all of them (unplugged for good) expires, after this grace.
+/// before its journal entry expires. A display still listed among the
+/// available targets keeps its entry; only one gone from all of them
+/// expires, after this grace. "Available" is driver-dependent: a
+/// powered-off HDMI display can drop its EDID, taking the DXGI enumeration
+/// path with it, and vanish from the available targets while staying
+/// cabled — connected-but-off does not always stay available.
 pub(super) const ABSENT_EXPIRY_GRACE: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// Whether an entry for a display absent from all available targets has
-/// expired: immediately for a Rubylight virtual display (its driver removes
-/// it with the host), after [`ABSENT_EXPIRY_GRACE`] for a physical one.
+/// expired. A Rubylight virtual display expires on its second consecutive
+/// absence (the first-seen stamp records the first; a single absence may
+/// be a transient enumeration miss, and once the stamp exists the host
+/// that owned the device is gone, so no time grace applies). A physical
+/// one expires after [`ABSENT_EXPIRY_GRACE`] from its stamp.
 pub(super) fn expired_absent(
     virtual_display: bool,
     absent_since_unix_ms: Option<u64>,
     now_unix_ms: u64,
 ) -> bool {
-    if virtual_display {
-        return true;
-    }
     let Some(since) = absent_since_unix_ms else {
         return false;
     };
+    if virtual_display {
+        return true;
+    }
     let grace_ms = u64::try_from(ABSENT_EXPIRY_GRACE.as_millis()).unwrap_or(u64::MAX);
     now_unix_ms.saturating_sub(since) >= grace_ms
 }
@@ -235,10 +241,14 @@ fn recover_inline(path: &Path, scope: RecoverScope) -> Result<()> {
     {
         let Some(m) = monitors.iter().find(|m| &m.device_id == id) else {
             // Absent from the active displays. Kept while it is still an
-            // available target (connected but off), and for a grace after
-            // it vanishes from all of them; expired entries are quarantined
-            // aside below, never silently dropped. A virtual display's
-            // entry expires at once: the driver took the device with it.
+            // available target, and for a grace after it vanishes from all
+            // of them; expired entries are quarantined aside below, never
+            // silently dropped. "Available" is driver-dependent — a
+            // powered-off HDMI display can drop its EDID/DXGI path and
+            // vanish from the targets while staying cabled. A virtual
+            // display's entry expires on its second consecutive absence:
+            // the stamp set on the first absence proves the driver took
+            // the device with it.
             if is_display_entry(entry)
                 && let Some(available) = &available_ids
                 && !available.contains(id)

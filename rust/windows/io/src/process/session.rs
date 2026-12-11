@@ -224,7 +224,7 @@ pub(crate) fn is_console_session_for_virtual_hid() -> bool {
 }
 
 /// Quiet variant of [`is_console_session_for_virtual_hid`] for capability queries.
-pub(crate) fn is_console_session_for_virtual_hid_quiet() -> bool {
+pub fn is_console_session_for_virtual_hid_quiet() -> bool {
     is_console_session_for_virtual_hid_with(
         current_session,
         console_session,

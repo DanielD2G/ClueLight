@@ -103,8 +103,38 @@ pub(crate) fn drop_displays_then_audio<D, A>(
     drop(audio);
 }
 
+/// The fields that say which launch a running app is: the app, its owning
+/// client and the per-launch generation. A new launch of even the same app
+/// by the same client gets a fresh generation, so equality means "the same
+/// app slot, untouched".
+pub(crate) type AppIdentity = (u32, String, String);
+
+pub(crate) fn app_identity(app: &crate::process::RunningApp) -> AppIdentity {
+    (app.id, app.owner.clone(), app.generation.clone())
+}
+
+/// Which running app a stop may end: any, or exactly the one identified when
+/// the stop was decided (a reaped wedged teardown must not stop a new
+/// launch's game that replaced it while the stop settled).
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum ExpectedApp {
+    Any,
+    Identity(Option<AppIdentity>),
+}
+
 impl Host {
     pub fn stop_app(&self, why: AppStop<'_>) {
+        self.stop_app_expected(why, ExpectedApp::Any);
+    }
+
+    /// [`stop_app`] that only ends the app still identified by `expected`,
+    /// rechecked where the app is taken, after the settle and party-audio
+    /// teardown that precede it. Returns whether the stop went ahead.
+    pub(crate) fn stop_app_if(&self, why: AppStop<'_>, expected: Option<AppIdentity>) -> bool {
+        self.stop_app_expected(why, ExpectedApp::Identity(expected))
+    }
+
+    fn stop_app_expected(&self, why: AppStop<'_>, expected: ExpectedApp) -> bool {
         // Shutdown's whole stop runs under main's wait: the audio route may hold
         // only the earlier of its own wait and the deadline main passed, which
         // already leaves main's margin for the route to go back.
@@ -123,7 +153,30 @@ impl Host {
         let teardown = self.session_teardown(crate::session_control::Scope::Game);
         // Stopping the app waits for it to exit, up to its exit timeout and
         // undo commands: never under the lock every serverinfo request takes.
-        let mut app = self.current_app.lock().unwrap().take();
+        // A guarded stop rechecks the app it meant to stop here, after the
+        // settle above: a new launch may have replaced it meanwhile, and
+        // stopping that game would kill the new launch's game.
+        let mut app = {
+            let mut slot = self.current_app.lock().unwrap();
+            let mismatch = match &expected {
+                ExpectedApp::Any => false,
+                ExpectedApp::Identity(want) => {
+                    want.as_ref() != slot.as_ref().map(app_identity).as_ref()
+                }
+            };
+            let taken = (!mismatch).then(|| slot.take()).flatten();
+            drop(slot);
+            if mismatch {
+                tracing::warn!(
+                    reason = why.reason(),
+                    "the running app changed before it could be stopped; leaving the new app alone"
+                );
+                drop(teardown);
+                self.device_guests.wake_sweeper();
+                return false;
+            }
+            taken
+        };
         // The launcher watch is over with the app it watched: its prompt
         // notice goes here rather than waiting for a tick to notice the app
         // slot is empty, which on a resting host never comes.
@@ -153,7 +206,7 @@ impl Host {
             }
             drop(teardown);
             self.device_guests.wake_sweeper();
-            return;
+            return true;
         }
         self.end_app(app, why);
         drop_displays_then_audio(
@@ -162,6 +215,7 @@ impl Host {
         );
         drop(teardown);
         self.device_guests.wake_sweeper();
+        true
     }
 
     /// Releases the app's audio route once its processes have stopped, or at
@@ -902,6 +956,45 @@ mod drop_outside_lock_tests {
         assert!(f.host.app_audio.lock().unwrap().is_some());
         *f.host.current_app.lock().unwrap() = None;
         f.host.reap_paused_display();
+        assert!(f.host.app_audio.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn a_guarded_stop_leaves_a_replaced_app_and_its_audio_alone() {
+        let f = crate::state::test_support::Fixture::new();
+        let mut running = crate::process::RunningApp::with_environment(
+            &butterpollo_session::state::App::desktop(),
+            Default::default(),
+        )
+        .unwrap();
+        running.owner = "owner".into();
+        running.generation = "new-launch".into();
+        let expected = app_identity(&running);
+        *f.host.app_audio.lock().unwrap() = Some(Arc::new(
+            butterpollo_win_io::audio_route::Route::detached(&f.host.directory),
+        ));
+        *f.host.current_app.lock().unwrap() = Some(running);
+        // The reaper decided on the previous launch's app: a new launch's
+        // app (same app and owner, fresh generation) is not stopped, and
+        // its audio route is not released under it.
+        let stale = (expected.0, expected.1.clone(), "old-launch".to_string());
+        assert!(!f.host.stop_app_if(AppStop::Test, Some(stale)));
+        assert_eq!(
+            f.host
+                .current_app
+                .lock()
+                .unwrap()
+                .as_ref()
+                .map(app_identity),
+            Some(expected.clone())
+        );
+        assert!(f.host.app_audio.lock().unwrap().is_some());
+        // Expecting no app does not stop one either.
+        assert!(!f.host.stop_app_if(AppStop::Test, None));
+        assert!(f.host.current_app.lock().unwrap().is_some());
+        // The app the stop was decided on is stopped, with its route.
+        assert!(f.host.stop_app_if(AppStop::Test, Some(expected)));
+        assert!(f.host.current_app.lock().unwrap().is_none());
         assert!(f.host.app_audio.lock().unwrap().is_none());
     }
 

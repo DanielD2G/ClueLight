@@ -59,6 +59,11 @@ pub fn tunnelled(peer: SocketAddr) -> bool {
     rubylight_traverse::peers::is_tunnelled(peer)
 }
 
+/// Whether any tunnelled peer uses `ip`, whatever its port (shared-address mode).
+pub fn tunnelled_ip(ip: IpAddr) -> bool {
+    rubylight_traverse::peers::is_tunnelled_ip(ip)
+}
+
 /// Whether a connection from `peer` is a program on this PC: over loopback, and not through an
 /// internet play tunnel.
 pub fn from_this_pc(peer: SocketAddr) -> bool {
@@ -251,7 +256,7 @@ pub fn web_reach(config: &Config) -> Reach {
 
 /// Carrier-grade NAT space, 100.64.0.0/10: Tailscale's addresses, and also the WAN side of a
 /// router behind an ISP's NAT, whose other customers connect from it.
-fn shared_address_space(address: IpAddr) -> bool {
+pub(crate) fn shared_address_space(address: IpAddr) -> bool {
     matches!(address.to_canonical(), IpAddr::V4(ip) if ip.octets()[0] == 100 && ip.octets()[1] & 0xc0 == 64)
 }
 

@@ -143,7 +143,11 @@ pub fn set_render_adapter(owner: u32, luid_low: u32, luid_high: i32) -> NTSTATUS
         return crate::STATUS_DEVICE_BUSY;
     };
     let packed = (i64::from(luid_high) << 32) | i64::from(luid_low);
-    let pin = *crate::registry::lock(&RENDER_PIN);
+    // Serialize check, DDI and record under the pin lock (held across the
+    // quick VOID DDI call) so two owners cannot record out of order versus
+    // the pin the OS actually took.
+    let mut held_pin = crate::registry::lock(&RENDER_PIN);
+    let pin = *held_pin;
     if let Some((held, by)) = pin
         && held != packed
         && by != owner
@@ -165,6 +169,6 @@ pub fn set_render_adapter(owner: u32, luid_low: u32, luid_high: i32) -> NTSTATUS
     // there is no status to propagate, so a pin the OS ignored surfaces later at capture
     // (`capture_luid`), not here. Record the pin we just asked for.
     unsafe { wdk_iddcx::IddCxAdapterSetRenderAdapter(adapter, &in_args) };
-    *crate::registry::lock(&RENDER_PIN) = Some((packed, owner));
+    *held_pin = Some((packed, owner));
     crate::STATUS_SUCCESS
 }

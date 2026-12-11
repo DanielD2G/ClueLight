@@ -163,7 +163,7 @@ fn vbv_initial_delay_matches_vbv_buffer_size_and_coalesces_rate_and_cap() -> Res
     state(|d| assert_eq!(d.reconfigure_count, 0));
 
     let cap_result = encoder.apply_bitrate(10_000, true)?;
-    assert!(cap_result.is_ok());
+    assert!(matches!(cap_result, BitrateOutcome::Applied));
     state(|d| {
         assert_eq!(
             d.reconfigure_count, 1,
@@ -177,7 +177,10 @@ fn vbv_initial_delay_matches_vbv_buffer_size_and_coalesces_rate_and_cap() -> Res
 
     // Repeating the same bitrate and cap produces zero further reconfigures.
     let _ = encoder.queue_frame_cap(new_cap, 0);
-    assert!(encoder.apply_bitrate(10_000, true)?.is_ok());
+    assert!(matches!(
+        encoder.apply_bitrate(10_000, true)?,
+        BitrateOutcome::Applied
+    ));
     state(|d| assert_eq!(d.reconfigure_count, 1));
 
     drop(encoder);

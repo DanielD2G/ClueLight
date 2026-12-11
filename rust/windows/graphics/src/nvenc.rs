@@ -240,6 +240,23 @@ struct Again {
     vbv_bytes: Option<u64>,
     scales_keyframe_cap: bool,
 }
+/// What a [`Session::apply_bitrate`] call did, so the encoder reports a
+/// frame-cap failure as one even when the bitrate was only deferred or
+/// latched, and never as a bitrate refusal.
+enum BitrateOutcome {
+    /// The requested bitrate is in force and the frame cap held (or none).
+    Applied,
+    /// A latched refusal or a coalesced rise: the previous call already
+    /// reported the bitrate, and the frame cap held (or none was asked).
+    Deferred,
+    /// The bitrate applied or was deferred, but the driver refused the
+    /// frame cap.
+    CapFailed(anyhow::Error),
+    /// The driver refused the bitrate change itself; the previous rate
+    /// stays in force (and this value is latched).
+    Refused(anyhow::Error),
+}
+
 struct Session {
     raw: *mut c_void,
     functions: NV_ENCODE_API_FUNCTION_LIST,
