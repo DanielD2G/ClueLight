@@ -639,7 +639,7 @@ desktop's microphone noise suppression and automatic gain
 cros-codecs
 
 Nightjar desktop's native bitstream layer (client/protocol/desktop-media/src/native_decode/)
-parses H.264 parameter sets and slice headers through cros-codecs 0.0.6
+parses H.264, HEVC and AV1 parameter sets and slice/frame headers through cros-codecs 0.0.6
 (https://github.com/google/crosvm/tree/main/media/libcros_codecs), the ChromeOS/CrosVM
 stateless codec parsers, used with default features only (no VA-API/V4L2 backend).
 Copyright 2022 The ChromiumOS Authors. BSD 3-Clause; the full notice ships with the crate

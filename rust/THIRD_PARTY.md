@@ -4,7 +4,7 @@ Rubylight is GPL-3.0-only. Its administration console is a Svelte application se
 
 Clipboard images are decoded and encoded with the `png` crate 0.18 (MIT OR Apache-2.0, image-rs contributors, https://github.com/image-rs/image-png) and the DEFLATE crates it brings: `fdeflate` (MIT OR Apache-2.0), `miniz_oxide` (MIT OR Zlib OR Apache-2.0), `adler2` (0BSD OR MIT OR Apache-2.0) and `simd-adler32` (MIT). It was chosen over the `image` crate, which would add decoders the host never uses; it is pure Rust and fuzzed upstream, and `butterpollo-core`'s `clipboard_image` bounds every image's dimensions and pixel count before it allocates them.
 
-Nightjar desktop's native bitstream layer (`client/protocol/desktop-media/src/native_decode/`, Phases 1–2 of `docs/designs/30-native-desktop-decoders.md`) parses H.264 parameter sets and slice headers through cros-codecs 0.0.6 (BSD-3-Clause, Copyright 2022 The ChromiumOS Authors, https://github.com/google/crosvm/tree/main/media/libcros_codecs), used with default features only so no VA-API/V4L2 backend code is linked. Its LICENSE ships with the crate; the recorded notice follows.
+Nightjar desktop's native bitstream layer (`client/protocol/desktop-media/src/native_decode/`, Phases 1–2 of `docs/designs/30-native-desktop-decoders.md`) parses H.264, HEVC and AV1 parameter sets and headers through cros-codecs 0.0.6 (BSD-3-Clause, Copyright 2022 The ChromiumOS Authors, https://github.com/google/crosvm/tree/main/media/libcros_codecs), used with default features only so no VA-API/V4L2 backend code is linked. Its LICENSE ships with the crate; the recorded notice follows.
 
 ```
 Copyright 2022 The ChromiumOS Authors
