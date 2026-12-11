@@ -48,7 +48,7 @@ pub(crate) fn tunnel_capped_packet_size(
 /// accounting must count for each packet actually on the outer wire.
 pub(crate) fn peer_wire_overhead(ipv6: bool, peer: SocketAddr) -> usize {
     butterpollo_media_policy::network_pacing::overhead(ipv6)
-        + if crate::network::tunnelled(peer) {
+        + if crate::network::tunnelled_ip(peer.ip()) {
             TUNNEL_OVERHEAD
         } else {
             0
