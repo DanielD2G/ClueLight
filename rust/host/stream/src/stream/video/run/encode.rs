@@ -18,6 +18,13 @@ pub(super) enum EncodeStep {
         presented_captured: Instant,
         last_submitted: Option<Instant>,
     },
+    /// The encoder shed this picture without accepting it (AMF queue full):
+    /// `output` holds earlier frames drained during the wait, but this
+    /// picture was not submitted, so it earns no claim or pacing credit.
+    Shed {
+        output: Vec<butterpollo_win_graphics::encoder::Encoded>,
+        begin: Instant,
+    },
     /// Cursor-only update on a static desktop whose pointer is drawn client-side: out-of-band
     /// cursor state was already noted, so GPU encode and packet transmission were skipped (#195).
     Skipped,
@@ -388,6 +395,11 @@ pub(super) fn encode_frame(
         image.as_ref()
     };
     progress.mark(crate::stall_watch::Phase::Encode);
+    // Every backend stamps its submission time only when it takes a frame
+    // (AMF's shed paths return the drained output of earlier frames without
+    // stamping), so an unchanged stamp after the call means this picture
+    // was shed, not accepted.
+    let submitted_before = active.last_submitted();
     let encode_trace_started = trace_send.then(Instant::now);
     let encoded = (|| -> Result<Vec<butterpollo_win_graphics::encoder::Encoded>> {
         #[cfg(debug_assertions)]
@@ -416,14 +428,21 @@ pub(super) fn encode_frame(
         );
     }
     match encoded {
-        Ok(output) => Ok(EncodeStep::Encoded {
-            output: recovery.output(output, Instant::now)?,
-            begin,
-            fresh,
-            recovering,
-            presented_captured: presented_image.captured,
-            last_submitted: active.last_submitted(),
-        }),
+        Ok(output) => {
+            let output = recovery.output(output, Instant::now)?;
+            let last_submitted = active.last_submitted();
+            if !submit_accepted(submitted_before, last_submitted) {
+                return Ok(EncodeStep::Shed { output, begin });
+            }
+            Ok(EncodeStep::Encoded {
+                output,
+                begin,
+                fresh,
+                recovering,
+                presented_captured: presented_image.captured,
+                last_submitted,
+            })
+        }
         Err(error) => {
             if let Some(loss) = active
                 .device_removed()
@@ -465,6 +484,14 @@ pub(super) fn encode_frame(
             Ok(EncodeStep::Continue)
         }
     }
+}
+
+/// Whether an `encode_gpu` that returned `Ok` accepted this frame, from its
+/// submission stamp before and after the call: acceptance stamps a new time,
+/// a shed returns the drained output of earlier frames with the stamp of the
+/// last frame actually taken unchanged.
+fn submit_accepted(before: Option<Instant>, after: Option<Instant>) -> bool {
+    after.is_some() && after != before
 }
 
 /// Schedules or updates the confirming IDR deadline after an AMF reference-frame
@@ -541,9 +568,26 @@ const fn is_repeat_picture(
 mod tests {
     use super::{
         RFI_CONFIRM_KEYFRAME, arm_confirm_keyframe, can_leave_pointer_out, is_repeat_picture,
-        should_skip_cursor_only_encode,
+        should_skip_cursor_only_encode, submit_accepted,
     };
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_shed_frame_leaves_the_submission_stamp_unchanged() {
+        let taken = Instant::now();
+        // Accepted: the stamp advanced (or was stamped for the first frame).
+        assert!(submit_accepted(None, Some(taken)));
+        assert!(submit_accepted(
+            Some(taken),
+            Some(taken + Duration::from_millis(16))
+        ));
+        // Shed: `encode_gpu` returned the drained output of earlier frames
+        // as `Ok`, but the stamp still names the last frame actually taken,
+        // so the caller must not count this picture as submitted.
+        assert!(!submit_accepted(Some(taken), Some(taken)));
+        assert!(!submit_accepted(None, None));
+        assert!(!submit_accepted(Some(taken), None));
+    }
 
     #[test]
     fn confirm_keyframe_keeps_original_deadline_under_repeated_rfis() {

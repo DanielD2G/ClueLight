@@ -875,6 +875,27 @@ impl SessionThread<'_> {
                         presented_captured,
                         last_submitted,
                     ),
+                    EncodeStep::Shed { output, begin } => {
+                        // The encoder shed this picture: the output drained
+                        // during its wait still goes out, but nothing was
+                        // submitted, so no claim is fabricated for it, the
+                        // pipeline does not count it as submitted, and pacing
+                        // credit is not spent. `last_image` stays on the last
+                        // accepted picture, so this one is claimed fresh
+                        // again on the next pass.
+                        first_seen = None;
+                        let call_latency = begin.elapsed();
+                        let send_context = send_ctx!(period, &runtime_config);
+                        inline_sender.send_frames(
+                            &send_context,
+                            output,
+                            peer,
+                            call_latency,
+                            latest,
+                            capture_tick,
+                        )?;
+                        continue;
+                    }
                     EncodeStep::Skipped => {
                         // Record the cursor-only capture as seen so the next iteration enters
                         // the static repeat wait cleanly without advancing `encoded_at` or
