@@ -324,6 +324,21 @@ fn existing_credentials_format() {
     assert!(c.verifies("User", "password"));
     assert!(!c.verifies("other", "password"));
     assert!(!c.verifies("user", "wrong"));
+    // A correct username against a malformed PBKDF2 record never verifies (and
+    // pays the dummy KDF on the way out, like every other failure here).
+    for record in [
+        "pbkdf2-sha256$600000",
+        "pbkdf2-sha256$notanumber$abcd",
+        "pbkdf2-sha256$99999999$abababababababababababababababababababababababababababababababab",
+        "pbkdf2-sha256$600000$zz",
+        "pbkdf2-sha256$600000$aabb",
+    ] {
+        let malformed = Credentials {
+            password: record.into(),
+            ..c.clone()
+        };
+        assert!(!malformed.verifies("user", "password"), "{record}");
+    }
     // Independent SHA-256/password+salt vector in C++ util::hex byte order.
     let mut previous = Credentials {
         password: "F88D961F52F30D505CC0CBB98D01B38D0D789C075812B3C38748CEEAFFB73367".into(),
