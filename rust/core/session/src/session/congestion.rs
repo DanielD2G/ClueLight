@@ -91,9 +91,12 @@ impl<P, A> Session<P, A> {
             congestion => configured_bps.min(congestion),
         }
     }
-    /// Starts packet-level congestion control for the stream: `enabled` is
-    /// `Config::congestion_control`, `maximum_kbps` the user's `max_bitrate`, `shadow` the A/B's
-    /// measure-only mode.
+    /// Starts packet-level congestion control for the stream: `enabled` is the
+    /// host's congestion mode (`Control` armed on the client's feedback, or on
+    /// from the start under `delay`; never under an explicit `off`), `maximum_kbps`
+    /// the user's `max_bitrate`, `shadow` the A/B's measure-only mode. Armed is
+    /// not active in effect: until the first valid 0x5547 report arrives,
+    /// [`Self::tick_congestion`] applies no limit and no pace.
     pub fn configure_congestion(&self, enabled: bool, maximum_kbps: u32, shadow: bool) {
         self.rebuild_congestion(&self.config, enabled, maximum_kbps, shadow);
     }
@@ -117,7 +120,9 @@ impl<P, A> Session<P, A> {
         }
         self.congestion_pacing_bps.store(0, Ordering::Release);
     }
-    /// Whether congestion control runs for this stream (0x5547 is offered to it).
+    /// Whether congestion control is configured for this stream (0x5547 is
+    /// offered to it). Armed is not yet acting: it applies nothing until a
+    /// valid report arrives ([`butterpollo_media_policy::congestion::Control::feedback_seen`]).
     pub fn congestion_active(&self) -> bool {
         self.congestion.lock().unwrap().active()
     }

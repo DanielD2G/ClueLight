@@ -230,7 +230,9 @@ pub const FLOOR_KBPS: u32 = 2_000;
 /// While it is on, the session writes the encoder bitrate only through [`Control::combine`]:
 /// the lower of the two controllers' limits, and the bitrate from before either when both let
 /// go. In shadow mode (`BUTTERPOLLO_CONGESTION_SHADOW=1`, for the A/B) it measures and logs
-/// everything, but its own limit and pace are never applied.
+/// everything, but its own limit and pace are never applied. Until the client's first valid
+/// report arrives it is armed only: [`Self::tick`] applies nothing, so offering it costs a
+/// client that never reports (stock Moonlight) nothing.
 #[derive(Default)]
 pub struct Control {
     cc: Option<Congestion>,
@@ -252,6 +254,11 @@ pub struct Control {
     last_noticed_kbps: Option<u32>,
     /// The client set the bitrate: off for the rest of the stream, also when it is rebuilt.
     taken: bool,
+    /// A valid 0x5547 report has arrived. Until then the controller is only
+    /// armed: it offers the feedback id and accepts reports, but [`Self::tick`]
+    /// applies no limit and no pace, so a client that never sends feedback
+    /// (stock Moonlight) streams exactly as if no controller were there.
+    feedback_seen: bool,
 }
 
 impl Control {
@@ -312,6 +319,12 @@ impl Control {
         self.shadow
     }
 
+    /// Whether a valid 0x5547 report has arrived yet: until then the
+    /// controller is armed but applies nothing (see `feedback_seen`).
+    pub fn feedback_seen(&self) -> bool {
+        self.feedback_seen
+    }
+
     /// A controller for the stream after a change of mode or bitrate; a client takeover stays.
     pub fn rebuild(
         &self,
@@ -337,6 +350,7 @@ impl Control {
         self.link_wanted = None;
         self.restore = None;
         self.last_noticed_kbps = None;
+        self.feedback_seen = false;
     }
 
     /// The effective encoder ceiling (kbps) this controller caps at.
@@ -384,6 +398,7 @@ impl Control {
             return false;
         }
         self.last_seq = Some(report.seq);
+        self.feedback_seen = true;
         let base = self.clock.unwrap(report.base_arrival_us);
         let skipped = self.continuity.skipped(&report);
         self.buffer.clear();
@@ -413,6 +428,9 @@ impl Control {
     }
 
     /// Runs the rate control. Returns the pace to apply, bps (`None`: the host's own).
+    /// Before the client's first valid report it applies nothing at all: no
+    /// limit (`wanted` stays `None`, so [`Self::combine`] follows only the
+    /// link-rate controller) and no pace, whatever mode armed it.
     pub fn tick(
         &mut self,
         now_us: u64,
@@ -420,6 +438,10 @@ impl Control {
         fec: usize,
         period: Duration,
     ) -> Option<u64> {
+        if !self.feedback_seen {
+            self.wanted = None;
+            return None;
+        }
         let (Some(cc), Some(budget)) = (self.cc.as_mut(), self.budget.as_ref()) else {
             return None;
         };
@@ -472,6 +494,7 @@ impl Control {
             Some(cc) => {
                 let mut value = cc.snapshot(now_us);
                 value["shadow"] = self.shadow.into();
+                value["feedback_seen"] = self.feedback_seen.into();
                 value["wanted_kbps"] = self.wanted.into();
                 value["link_wanted_kbps"] = self.link_wanted.into();
                 value

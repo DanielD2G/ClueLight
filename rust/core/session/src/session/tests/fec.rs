@@ -578,6 +578,145 @@ fn host_adaptive_fec_boosts_stock_moonlight_and_engages_fec_split_until_clean() 
     assert!(!s.fec_split_on.load(Ordering::Acquire));
 }
 
+/// The link-aware wired-LAN default (`configure_fec_choice_link_aware`): a
+/// wired stream with no explicit `fec_percentage` sends half the configured
+/// share on ordinary frames and keeps the configured share as the recovery
+/// floor; wireless/remote and explicitly configured streams (the host layer
+/// passes `wired_lan_default = false` for both) are unchanged, and a
+/// client's own fixed share is never lowered.
+#[test]
+fn wired_lan_default_lowers_ordinary_fec_but_keeps_the_recovery_floor() {
+    use butterpollo_media_policy::extensions::FecChoice;
+    use butterpollo_media_policy::statistical_fec::FecReport;
+    let report = |seq, missing| {
+        FecReport {
+            seq,
+            data_shards: 900,
+            parity_shards: 180,
+            missing_shards: missing,
+            unrecovered_blocks: 0,
+            interval_ms: 1000,
+        }
+        .encode()
+    };
+    let start = Instant::now();
+
+    // Host FEC on a wired LAN default: 10 % ordinary, 20 % recovery floor.
+    let wired = Session::new(launch("wired-fec", Role::Stream), Negotiated::default());
+    assert_eq!(
+        wired.configure_fec_choice_link_aware(FecChoice::Host, 20, 50, true),
+        10
+    );
+    assert_eq!(wired.fec_percent(), 10);
+    assert_eq!(wired.fec_ceiling(), 20);
+    assert_eq!(wired.frame_fec_percent(false), 10);
+    assert_eq!(wired.frame_fec_percent(true), 20);
+    assert_eq!(wired.recovery_fec_percent(), 20);
+
+    // The same host choice with the default off (wireless, remote or an
+    // explicit share): the configured share, floor and all.
+    let wireless = Session::new(launch("wireless-fec", Role::Stream), Negotiated::default());
+    assert_eq!(
+        wireless.configure_fec_choice_link_aware(FecChoice::Host, 20, 50, false),
+        20
+    );
+    assert_eq!(wireless.frame_fec_percent(false), 20);
+    assert_eq!(wireless.frame_fec_percent(true), 20);
+    let explicit = Session::new(launch("explicit-fec", Role::Stream), Negotiated::default());
+    assert_eq!(
+        explicit.configure_fec_choice_link_aware(FecChoice::Host, 30, 50, false),
+        30
+    );
+    assert_eq!(explicit.fec_ceiling(), 30);
+
+    // Statistical FEC (`rlFecPercentage=auto`) on a wired LAN: ordinary
+    // frames start at the wired default and can still rise to the cap on
+    // loss, recovery frames never drop below the configured share.
+    let stream = Negotiated {
+        packet_size: 1024,
+        fps: 60,
+        ..Default::default()
+    };
+    let auto = Session::new(launch("auto-wired-fec", Role::Stream), stream);
+    assert_eq!(
+        auto.configure_fec_choice_link_aware(FecChoice::Auto, 20, 40, true),
+        10
+    );
+    assert_eq!(auto.fec_ceiling(), 20);
+    auto.bitrate.store(12_000, Ordering::Release);
+    auto.record_fec_report_at(&report(0, 0), start).unwrap();
+    assert_eq!(
+        auto.video_fec_percent(false, 30_000),
+        usize::from(butterpollo_media_policy::statistical_fec::MINIMUM_PERCENT)
+    );
+    assert_eq!(auto.video_fec_percent(true, 30_000), 20);
+    auto.record_fec_report_at(&report(1, 540), start + Duration::from_secs(1))
+        .unwrap();
+    assert_eq!(auto.video_fec_percent(false, 30_000), 40);
+    assert_eq!(auto.video_fec_percent(true, 30_000), 40);
+
+    // A client's fixed share is its own, wired or not.
+    let fixed = Session::new(
+        launch("fixed-wired-fec", Role::Stream),
+        Negotiated::default(),
+    );
+    assert_eq!(
+        fixed.configure_fec_choice_link_aware(FecChoice::Fixed(30), 20, 50, true),
+        30
+    );
+    assert_eq!(fixed.fec_ceiling(), 30);
+    assert_eq!(fixed.video_fec_percent(true, 30_000), 30);
+
+    // PyroWave keeps its own share even when asked for the wired default.
+    let wave = Session::new(
+        launch("wave-wired-fec", Role::Stream),
+        Negotiated {
+            codec: 3,
+            ..Default::default()
+        },
+    );
+    assert_eq!(
+        wave.configure_fec_choice_link_aware(FecChoice::Host, 20, 50, true),
+        20
+    );
+    assert_eq!(wave.fec_ceiling(), 20);
+}
+
+/// Host-adaptive FEC on a wired-LAN default stream decays back to the wired
+/// ordinary share (10 %), not to the configured recovery floor (20 %).
+#[test]
+fn host_adaptive_fec_decays_back_to_the_wired_default_share() {
+    use butterpollo_media_policy::extensions::FecChoice;
+    let stream = Negotiated {
+        codec: 1,
+        moonlight_features: butterpollo_media_policy::rtsp::FEC_STATUS_FEATURE,
+        ..Default::default()
+    };
+    let s = Session::new(launch("stock-adaptive-wired-fec", Role::Stream), stream);
+    assert_eq!(
+        s.configure_fec_choice_link_aware(FecChoice::Host, 20, 50, true),
+        10
+    );
+    s.configure_host_adaptive_fec(true);
+    s.stats.video_frame.store(100, Ordering::Release);
+    s.stats.packets.store(1_000, Ordering::Release);
+    // Two unrecoverable frames boost 10 -> 20 with the split on.
+    s.record_fec_status(&fec_report(10, 7, 1));
+    s.record_fec_status(&fec_report(11, 7, 1));
+    assert_eq!(s.fec_percent(), 20);
+    assert!(s.fec_split_on.load(Ordering::Acquire));
+    // Sustained clean delivery decays 20 -> 15 -> 10 and clears the split;
+    // recovery frames still floor at the configured 20 %.
+    let later = Instant::now() + Duration::from_secs(20);
+    s.stats.packets.store(1_400, Ordering::Release);
+    assert_eq!(s.tick_fec(later), Some((20, 15)));
+    s.stats.packets.store(1_800, Ordering::Release);
+    assert_eq!(s.tick_fec(later + Duration::from_secs(20)), Some((15, 10)));
+    assert!(!s.fec_split_on.load(Ordering::Acquire));
+    assert_eq!(s.frame_fec_percent(false), 10);
+    assert_eq!(s.frame_fec_percent(true), 20);
+}
+
 #[test]
 fn ltr_ack_enabled_automatically_for_stock_moonlight_when_references_allowed() {
     let stock_default = Session::new(

@@ -3,7 +3,10 @@
 //! A pure state machine: the session hands it each report joined with the host's send times
 //! ([`PacketResult`]), a periodic [`Congestion::tick`] returns the video wire rate to hold and
 //! the pace to send at, and every instant is a microsecond count passed in, so tests are
-//! deterministic. Off unless `congestion_control` is set and the client sends feedback.
+//! deterministic. Armed by the host's adaptive-bitrate setting (see
+//! `Config::congestion_control` and the stream startup that reads it), but it
+//! applies nothing until the client actually sends feedback: a client that
+//! never reports costs the sender nothing.
 //!
 //! It follows the Google Congestion Control design (draft-ietf-rmcat-gcc-02, the delay-based
 //! half as WebRTC's `goog_cc` runs it), written for this host:

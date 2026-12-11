@@ -697,12 +697,14 @@ mod tests {
         }
     }
 
-    /// Arrival feedback is offered only while congestion control is on; a saved
+    /// Arrival feedback is offered while congestion control is on or armed
+    /// at the default adaptive-bitrate setting (it applies nothing until a
+    /// report arrives); an explicit `on` keeps it off, and a saved
     /// `host_adaptive_bitrate`, which is retired, changes nothing.
     #[test]
     fn transport_feedback_follows_congestion_control() {
         for (text, offered) in [
-            ("", false),
+            ("", true),
             ("congestion_control = true\n", true),
             (
                 "congestion_control = true\nhost_adaptive_bitrate = true\n",

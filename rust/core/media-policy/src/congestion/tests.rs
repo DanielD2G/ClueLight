@@ -509,6 +509,57 @@ fn the_ceiling_converts_back_to_the_requested_bitrate() {
     assert_eq!(capped.ceiling_kbps, 8_000);
 }
 
+/// Armed is not acting: before the first valid report `tick` applies no
+/// limit and no pace, and `feedback_seen` says so; a valid report opens
+/// the gate.
+#[test]
+fn an_armed_controller_applies_nothing_until_feedback_arrives() {
+    let stream = crate::rtsp::Negotiated::default();
+    let mut c = Control::new(&stream, true, 0, false);
+    let period = crate::reconfigure::Mode::of(&stream).period();
+    assert!(c.active());
+    assert!(!c.feedback_seen());
+    assert_eq!(c.snapshot(0)["feedback_seen"], false);
+    assert_eq!(
+        c.tick(1_000_000, Duration::from_millis(10), 20, period),
+        None
+    );
+    assert_eq!(c.wanted(), None);
+    assert_eq!(c.combine(20_000), 20_000);
+
+    let started = Instant::now();
+    let ledger = SendLedger::new(started);
+    ledger.enable(false);
+    let packets: Vec<Vec<u8>> = (0..10u16)
+        .map(|i| {
+            let mut p = vec![0u8; 1000];
+            p[2..4].copy_from_slice(&i.to_be_bytes());
+            p
+        })
+        .collect();
+    ledger.record(&packets, 28, started + Duration::from_millis(1));
+    let report = TransportFeedback {
+        base: 0,
+        stride: 1,
+        base_arrival_us: 5_000,
+        entries: (0..10u16).map(|i| i * 10).collect(),
+        ..Default::default()
+    };
+    // An invalid report keeps the gate shut.
+    assert!(!c.on_report(&ledger, 20_000, &[1, 2, 3]));
+    assert!(!c.feedback_seen());
+    assert_eq!(
+        c.tick(2_000_000, Duration::from_millis(10), 20, period),
+        None
+    );
+    assert_eq!(c.wanted(), None);
+    // A valid one opens it.
+    let bytes = report.encode().unwrap();
+    assert!(c.on_report(&ledger, 20_000, &bytes));
+    assert!(c.feedback_seen());
+    assert_eq!(c.snapshot(20_000)["feedback_seen"], true);
+}
+
 #[test]
 fn a_report_is_joined_with_the_ledger() {
     let stream = crate::rtsp::Negotiated::default();

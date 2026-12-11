@@ -1,6 +1,11 @@
 //! Per-session FEC configuration, feedback handling, and sizing.
 use super::*;
 
+/// Ordinary-frame FEC share on a wired LAN when nobody set
+/// `fec_percentage`: half the 20 % default a lossy wireless or remote route
+/// keeps. Recovery frames still floor at the configured share.
+pub(super) const WIRED_LAN_DEFAULT_PERCENT: usize = 10;
+
 #[derive(Clone, Copy)]
 pub(super) struct WholePayloadCache {
     revision: u64,
@@ -102,6 +107,21 @@ impl<P, A> Session<P, A> {
         configured: usize,
         maximum: u8,
     ) -> usize {
+        self.configure_fec_choice_with_floor(choice, configured, configured, maximum)
+    }
+    /// [`Self::configure_fec_choice`] where ordinary frames start at `base`
+    /// but recovery frames keep flooring at `recovery_floor` (the configured
+    /// share) through [`Self::fec_ceiling`]: a wired-LAN default session
+    /// sends the smaller ordinary share while its keyframes and the frame
+    /// after an invalidation keep the configured protection. A client's
+    /// fixed share is never changed by either value.
+    pub fn configure_fec_choice_with_floor(
+        &self,
+        choice: butterpollo_media_policy::extensions::FecChoice,
+        base: usize,
+        recovery_floor: usize,
+        maximum: u8,
+    ) -> usize {
         use butterpollo_media_policy::extensions::FecChoice;
         let mut client = self.client_fec.lock().unwrap();
         *client = None;
@@ -111,13 +131,24 @@ impl<P, A> Session<P, A> {
         self.fec_split_on.store(false, Ordering::Release);
         *self.last_fec_report_at.lock().unwrap() = None;
         self.fec_revision.fetch_add(1, Ordering::Release);
-        if self.config.codec == 3 || choice == FecChoice::Host {
+        if self.config.codec == 3 {
             drop(client);
-            return self.configure_fec(configured);
+            return self.configure_fec(recovery_floor);
+        }
+        if choice == FecChoice::Host {
+            drop(client);
+            // The host's own share, with the recovery floor kept apart:
+            // ordinary frames take `base`, recovery frames at least the
+            // configured share ([`Self::frame_fec_percent`]).
+            let percent = base.min(80);
+            self.fec_ceiling
+                .store(recovery_floor.min(80) as u32, Ordering::Release);
+            self.fec_percent.store(percent as u32, Ordering::Release);
+            return percent;
         }
         // PyroWave returned above; a conventional codec's fallback share stops
         // at the budgeted 80, as [`Self::configure_fec`] caps it.
-        let fallback = configured.min(80) as u8;
+        let fallback = base.min(80) as u8;
         let percent = match choice {
             FecChoice::Fixed(percent) => percent.min(maximum),
             _ => {
@@ -134,13 +165,43 @@ impl<P, A> Session<P, A> {
                 fallback
             }
         };
-        self.fec_ceiling
-            .store(u32::from(percent), Ordering::Release);
+        // A fixed client share is its own recovery floor, as before; a
+        // statistical stream keeps the configured floor apart from its
+        // ordinary-frame fallback (`base`).
+        let ceiling = match choice {
+            FecChoice::Fixed(_) => usize::from(percent),
+            _ => recovery_floor.min(80),
+        };
+        self.fec_ceiling.store(ceiling as u32, Ordering::Release);
         self.fec_percent
             .store(u32::from(percent), Ordering::Release);
         self.fec_split.store(u32::from(percent), Ordering::Release);
         self.fec_split_on.store(true, Ordering::Release);
         usize::from(percent)
+    }
+    /// [`Self::configure_fec_choice`] with the link-aware wired-LAN default:
+    /// when `wired_lan_default` holds (a wired LAN route and no explicit
+    /// `fec_percentage` anywhere — the host layer decides both), ordinary
+    /// frames start at [`WIRED_LAN_DEFAULT_PERCENT`] instead of the
+    /// configured share, while recovery frames keep flooring at the
+    /// configured share. Every other stream is exactly
+    /// [`Self::configure_fec_choice`]: wireless and remote routes keep the
+    /// configured share (20 % by default, statistical FEC under
+    /// `rlFecPercentage=auto` still rising to its 50 % cap), and an
+    /// explicitly configured share is never lowered.
+    pub fn configure_fec_choice_link_aware(
+        &self,
+        choice: butterpollo_media_policy::extensions::FecChoice,
+        configured: usize,
+        maximum: u8,
+        wired_lan_default: bool,
+    ) -> usize {
+        let base = if wired_lan_default && self.config.codec != 3 {
+            configured.min(80).min(WIRED_LAN_DEFAULT_PERCENT)
+        } else {
+            configured
+        };
+        self.configure_fec_choice_with_floor(choice, base, configured, maximum)
     }
     /// Takes a 0x5539 FEC report: the report and whether statistical FEC
     /// used it (only under `rlFecPercentage=auto`), or why it was refused.
@@ -370,7 +431,11 @@ impl<P, A> Session<P, A> {
     /// (`FecChoice::Host`, `ML_FF_FEC_STATUS`, conventional codecs, non-zero base FEC)
     /// when host bitrate adaptation is on. Stays at the configured base on clean links.
     pub fn configure_host_adaptive_fec(&self, enabled: bool) {
-        let base = self.fec_ceiling();
+        // The baseline a boost decays back to is the ordinary-frame share
+        // (`fec_percent` at setup), which on a wired-LAN default stream is
+        // below the recovery floor `fec_ceiling` keeps for keyframes;
+        // everywhere else the two are the configured share, as before.
+        let base = self.fec_percent();
         let allow = enabled
             && self.config.codec <= 2
             && !self.client_fec_on.load(Ordering::Acquire)

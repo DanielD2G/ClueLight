@@ -137,6 +137,14 @@ pub fn fec_percentage(config: &Config) -> i64 {
     config.integer("fec_percentage", 20)
 }
 
+/// Whether any layer (host, device or app — preset filling covers neither
+/// key) set `key`: a present, non-empty value. An unset key reads as its
+/// catalog default, so this tells an explicit choice from the default a
+/// stream would otherwise inherit.
+pub(super) fn setting_explicit(config: &Config, key: &str) -> bool {
+    config.values.get(key).is_some_and(|v| !v.trim().is_empty())
+}
+
 /// Tracks the pre-launch effective `(rtx_hdr, rtx_video)` values for launches that
 /// supplied client launch parameters (`rlRtxHdr` / `rlRtxVideo`), so a live host/app/device
 /// toggle made in the console during the stream wins over the stale launch-time parameter

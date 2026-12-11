@@ -577,6 +577,14 @@ pub(in crate::stream) fn restart_roamed_session(h: &Shared, s: &Session) {
 /// The stream's video FEC at its start: the configured percentage, for every
 /// frame (`fec_percentage`, PyroWave included unless it keeps a share of its
 /// own), unless the client chose its own with `rlFecPercentage`.
+///
+/// Link-aware default: with no explicit `fec_percentage` at any layer, a
+/// wired LAN stream (not the client's wireless route, not an unmeasured
+/// remote path — the same classification `restart_on_new_path` uses) sends
+/// half the default share on ordinary frames, while recovery frames keep
+/// flooring at the configured percentage. An explicitly configured share is
+/// never lowered, wireless and remote streams keep it, and a client's own
+/// `rlFecPercentage` is untouched either way.
 fn configure_video_fec(s: &Session, c: &Config) -> Result<()> {
     let requested_fec = config::fec_percentage(c);
     // A conventional codec's FEC stops at 80, the share the bitrate budget
@@ -593,7 +601,20 @@ fn configure_video_fec(s: &Session, c: &Config) -> Result<()> {
     // A client's `rlFecPercentage` was checked at /launch.
     let choice = butterpollo_media_policy::extensions::fec_choice(&s.launch.options)?;
     let maximum = butterpollo_config::config::FEC_MAX_PERCENTAGE;
-    let start = s.configure_fec_choice(choice, fec_ceiling, maximum);
+    let remote_unknown = !crate::network::local_network(s.client_ip()) && s.client_link_mbps() == 0;
+    let wired_lan_default = s.config.codec != 3
+        && !config::setting_explicit(c, "fec_percentage")
+        && !s.config.client_wireless
+        && !remote_unknown;
+    let start = s.configure_fec_choice_link_aware(choice, fec_ceiling, maximum, wired_lan_default);
+    if wired_lan_default {
+        tracing::info!(
+            client = %s.launch.client.name,
+            percent = start,
+            recovery_percent = fec_ceiling,
+            "wired lan fec default: no explicit fec_percentage, ordinary frames below the configured share, recovery frames keep it"
+        );
+    }
     if choice != butterpollo_media_policy::extensions::FecChoice::Host {
         tracing::info!(
             client = %s.launch.client.name,
@@ -607,11 +628,24 @@ fn configure_video_fec(s: &Session, c: &Config) -> Result<()> {
     Ok(())
 }
 /// Packet-level congestion control from the client's arrival feedback: `(enabled, shadow)`.
-/// `congestion_control` turns it on; `BUTTERPOLLO_CONGESTION_SHADOW=1` runs it measure-only
-/// for the A/B (`rust/release/congestion_ab.py`): it logs what it would do, applies nothing.
+/// `enabled` offers 0x5547 and arms the controller, which applies nothing until
+/// a valid report actually arrives (the send ledger stays off until then, and
+/// stock Moonlight, which never sends 0x5547, is unaffected):
+///
+/// - Adaptive bitrate `delay` (explicit): on, as before.
+/// - Adaptive bitrate `on` at its default (unset at every layer): armed on
+///   feedback, so a Nightjar client that sends 0x5547 gets congestion control
+///   without the user having to choose `delay`.
+/// - Adaptive bitrate explicitly `on`: left exactly as chosen (link-rate
+///   adaptation only, no 0x5547 offer).
+/// - Adaptive bitrate `off`: never offered, never armed.
+///
+/// `BUTTERPOLLO_CONGESTION_SHADOW=1` runs it measure-only for the A/B
+/// (`rust/release/congestion_ab.py`): it logs what it would do, applies nothing.
 pub(crate) fn congestion_mode(c: &Config) -> (bool, bool) {
     let shadow = std::env::var("BUTTERPOLLO_CONGESTION_SHADOW").is_ok_and(|v| v == "1");
-    (c.congestion_control() || shadow, shadow)
+    let default_on = !config::setting_explicit(c, "bitrate_adaptation") && c.link_rate_adaptation();
+    (c.congestion_control() || default_on || shadow, shadow)
 }
 /// Congestion control for a stream whose mode or path changed; call after
 /// `rebuild_link_rate`.
