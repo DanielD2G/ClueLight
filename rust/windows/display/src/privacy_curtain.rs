@@ -9,8 +9,8 @@
 //!   immediately destroy all curtain windows.
 //! - Monitors the active Windows input desktop and dismisses cleanly if Windows switches
 //!   to a secure desktop (UAC / Lock screen / Ctrl+Alt+Del).
-//! - Dropping [`CurtainHandle`] posts `WM_QUIT` and joins the worker thread, destroying
-//!   every window on stream end or unwind.
+//! - Dropping [`CurtainHandle`] signals the worker's shutdown event and joins the worker
+//!   thread, destroying every window on stream end or unwind.
 //! - Because the HWNDs belong to this process, a host crash causes Windows to destroy
 //!   them immediately so the local user can never be locked behind a black window.
 
@@ -21,36 +21,36 @@ use butterpollo_session::privacy_curtain::{
 use std::{
     ffi::c_void,
     mem::size_of,
-    sync::{
-        Arc,
-        atomic::{AtomicU32, Ordering},
-        mpsc,
-    },
+    sync::{Arc, mpsc},
     thread,
+    time::Duration,
 };
 use windows::{
     Win32::{
-        Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM},
+        Foundation::{
+            COLORREF, CloseHandle, HANDLE, HWND, LPARAM, LRESULT, RECT, WAIT_OBJECT_0, WPARAM,
+        },
         Graphics::Gdi::{
             BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BeginPaint, CreateSolidBrush, DIB_RGB_COLORS,
             DT_CENTER, DT_WORDBREAK, DeleteObject, DrawTextW, EndPaint, FillRect, HALFTONE, HBRUSH,
             PAINTSTRUCT, SRCCOPY, SetBkMode, SetStretchBltMode, SetTextColor, StretchDIBits,
             TRANSPARENT,
         },
-        System::Threading::GetCurrentThreadId,
+        System::Threading::{CreateEventW, INFINITE, SetEvent},
         UI::{
             Input::KeyboardAndMouse::{
                 MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey, VK_ESCAPE,
             },
             WindowsAndMessaging::{
                 CS_HREDRAW, CS_VREDRAW, CreateWindowExW, DefWindowProcW, DestroyWindow,
-                DispatchMessageW, GWLP_USERDATA, GetClientRect, GetMessageW, GetWindowLongPtrW,
-                HTTRANSPARENT, HWND_TOPMOST, KillTimer, LWA_ALPHA, MSG, PM_NOREMOVE, PeekMessageW,
-                PostThreadMessageW, RegisterClassW, SW_SHOWNOACTIVATE, SWP_NOACTIVATE,
-                SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer, SetWindowDisplayAffinity,
-                SetWindowLongPtrW, SetWindowPos, ShowWindow, WDA_EXCLUDEFROMCAPTURE, WM_ERASEBKGND,
-                WM_HOTKEY, WM_NCHITTEST, WM_PAINT, WM_QUIT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
-                WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+                DispatchMessageW, GWLP_USERDATA, GetClientRect, GetWindowLongPtrW, HTTRANSPARENT,
+                HWND_TOPMOST, KillTimer, LWA_ALPHA, MSG, MsgWaitForMultipleObjects, PM_NOREMOVE,
+                PM_REMOVE, PeekMessageW, QS_ALLINPUT, RegisterClassW, SW_SHOWNOACTIVATE,
+                SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer,
+                SetWindowDisplayAffinity, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+                WDA_EXCLUDEFROMCAPTURE, WM_ERASEBKGND, WM_HOTKEY, WM_NCHITTEST, WM_PAINT, WM_QUIT,
+                WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+                WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
             },
         },
     },
@@ -59,6 +59,43 @@ use windows::{
 
 const EMERGENCY_HOTKEY_ID: i32 = 0x524C;
 const DESKTOP_CHECK_INTERVAL_MS: u32 = 1500;
+/// How long [`CurtainHandle::show`] — and, on that timeout, its watchdog —
+/// waits for the worker's startup report before giving up on it.
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Manual-reset shutdown event shared by the curtain handle, its worker and
+/// the startup watchdog. Signaling it (never a thread id) asks the worker to
+/// leave its message loop, so a recycled thread id can never be signaled by
+/// mistake once the worker has exited.
+struct ShutdownEvent(HANDLE);
+
+impl ShutdownEvent {
+    fn new() -> Result<Self> {
+        // SAFETY: an unnamed manual-reset event, initially unset; this value
+        // owns the handle until the last `Arc` clone drops.
+        Ok(Self(unsafe {
+            CreateEventW(None, true, false, windows::core::PCWSTR::null())?
+        }))
+    }
+
+    fn set(&self) {
+        // SAFETY: `self.0` is owned by this value and stays open while any
+        // `Arc<ShutdownEvent>` clone is alive.
+        let _ = unsafe { SetEvent(self.0) };
+    }
+}
+impl Drop for ShutdownEvent {
+    fn drop(&mut self) {
+        // SAFETY: `self.0` is owned by this value and closed exactly once, here.
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+// SAFETY: `SetEvent`/`CloseHandle` are thread-safe kernel calls on the owned
+// handle, and none needs `&mut self`.
+unsafe impl Send for ShutdownEvent {}
+unsafe impl Sync for ShutdownEvent {}
 
 /// Decoded top-down 32bpp BGRA poster image ready for GDI `StretchDIBits`.
 #[derive(Clone)]
@@ -81,20 +118,13 @@ struct PaintState {
     poster: Option<PosterBitmap>,
 }
 
-/// RAII handle to active Win32 privacy curtain windows. Dropping posts `WM_QUIT` (only if
-/// the worker thread is still alive, preventing recycled-TID signaling) and joins the curtain
-/// thread, destroying every window before returning.
+/// RAII handle to active Win32 privacy curtain windows. Dropping signals the
+/// worker's shutdown event and joins the curtain thread, destroying every
+/// window before returning.
 pub struct CurtainHandle {
-    thread_id: Arc<AtomicU32>,
+    shutdown: Option<Arc<ShutdownEvent>>,
     monitors_covered: u32,
     worker: Option<thread::JoinHandle<()>>,
-}
-
-struct ClearTid(Arc<AtomicU32>);
-impl Drop for ClearTid {
-    fn drop(&mut self) {
-        self.0.store(0, Ordering::Release);
-    }
 }
 
 /// Pure check for whether Windows switched away from the initial input desktop (including
@@ -134,14 +164,14 @@ impl CurtainHandle {
         );
         if targets.is_empty() {
             return Ok(Self {
-                thread_id: Arc::new(AtomicU32::new(0)),
+                shutdown: None,
                 monitors_covered: 0,
                 worker: None,
             });
         }
 
-        let thread_id = Arc::new(AtomicU32::new(0));
-        let worker_tid = Arc::clone(&thread_id);
+        let shutdown = Arc::new(ShutdownEvent::new()?);
+        let worker_shutdown = Arc::clone(&shutdown);
         let (ready_tx, ready_rx) = mpsc::sync_channel::<Result<u32, String>>(1);
         let paint_state = Arc::new(PaintState {
             mode: spec.mode,
@@ -155,16 +185,16 @@ impl CurtainHandle {
                     targets,
                     captured_output,
                     paint_state,
-                    worker_tid,
+                    worker_shutdown,
                     ready_tx,
                     on_emergency_dismiss,
                 );
             })
             .context("starting privacy curtain thread")?;
 
-        match ready_rx.recv_timeout(std::time::Duration::from_secs(10)) {
+        match ready_rx.recv_timeout(STARTUP_TIMEOUT) {
             Ok(Ok(monitors_covered)) => Ok(Self {
-                thread_id,
+                shutdown: Some(shutdown),
                 monitors_covered,
                 worker: Some(worker),
             }),
@@ -174,33 +204,31 @@ impl CurtainHandle {
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // The curtain thread never reported in. It may only be slow,
-                // in which case it will still paint its windows once it
-                // gets there, with no handle left to stop it. A watchdog
-                // therefore owns the report channel and the thread: when
-                // the report arrives (the thread stores its id just before
-                // sending, then enters its message loop), the watchdog
-                // posts WM_QUIT and reaps the thread.
-                let watcher_tid = Arc::clone(&thread_id);
+                // in which case it will still paint its windows once it gets
+                // there, with no handle left to stop it. A watchdog therefore
+                // owns the report channel and the thread: it waits a bounded
+                // additional interval for the report, then signals the
+                // shutdown event (manual-reset, so the signal latches even if
+                // the worker has not reached its loop yet, and harmless if it
+                // already exited) and reaps the thread.
+                let watcher_shutdown = Arc::clone(&shutdown);
                 let watcher = thread::Builder::new()
                     .name("privacy-curtain-watchdog".into())
                     .spawn(move || {
-                        if ready_rx.recv().is_ok() {
-                            let tid = watcher_tid.load(Ordering::Acquire);
-                            if tid != 0 {
-                                // SAFETY: `tid` is cleared atomically before the worker
-                                // exits, so non-zero guarantees we post `WM_QUIT` only
-                                // while our curtain thread still owns `tid`.
-                                unsafe {
-                                    let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
-                                }
-                            }
-                        }
+                        let _ = ready_rx.recv_timeout(STARTUP_TIMEOUT);
+                        watcher_shutdown.set();
+                        // Unblock a late startup send before joining.
+                        drop(ready_rx);
                         let _ = worker.join();
                     });
                 if let Err(error) = watcher {
+                    // The failed spawn dropped the watchdog closure (and its
+                    // JoinHandle, detaching the worker); signal the event so
+                    // the detached worker still exits at its message loop.
+                    shutdown.set();
                     tracing::warn!(
                         %error,
-                        "privacy curtain watchdog did not start; the slow curtain thread is left detached"
+                        "privacy curtain watchdog did not start; the slow curtain thread is left detached but signaled to exit"
                     );
                 }
                 anyhow::bail!("privacy curtain thread did not start within 10 s");
@@ -215,13 +243,11 @@ impl CurtainHandle {
 
 impl Drop for CurtainHandle {
     fn drop(&mut self) {
-        let tid = self.thread_id.swap(0, Ordering::AcqRel);
-        if tid != 0 {
-            // SAFETY: `tid` is cleared atomically before the worker thread exits, so non-zero
-            // guarantees we post `WM_QUIT` only while our curtain thread still owns `tid`.
-            unsafe {
-                let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
-            }
+        // Signal by event, never by thread id: the manual-reset event stays
+        // valid (and harmless) even if the worker already exited, and wakes
+        // its message loop immediately if it has not.
+        if let Some(shutdown) = &self.shutdown {
+            shutdown.set();
         }
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
@@ -256,11 +282,10 @@ fn run_curtain_thread(
     targets: Vec<MonitorRect>,
     captured_output: Option<String>,
     paint_state: Arc<PaintState>,
-    thread_id: Arc<AtomicU32>,
+    shutdown: Arc<ShutdownEvent>,
     ready_tx: mpsc::SyncSender<Result<u32, String>>,
     on_emergency_dismiss: impl Fn(),
 ) {
-    let _clear_tid = ClearTid(Arc::clone(&thread_id));
     crate::desktop::keep_on_input_desktop();
     let desktop_at_start = crate::desktop::input_desktop_name();
 
@@ -367,45 +392,61 @@ fn run_curtain_thread(
             return;
         }
 
-        let tid = GetCurrentThreadId();
-        thread_id.store(tid, Ordering::Release);
         let timer_id = SetTimer(None, 0, DESKTOP_CHECK_INTERVAL_MS, None);
         let _ = ready_tx.send(Ok(covered));
 
         let mut dismissed_locally = false;
-        while GetMessageW(&mut msg, None, 0, 0).0 > 0 {
-            if msg.message == WM_HOTKEY && msg.wParam.0 == EMERGENCY_HOTKEY_ID as usize {
-                tracing::info!("privacy curtain dismissed by Ctrl+Alt+Esc emergency hotkey");
-                dismissed_locally = true;
+        // Block on the shutdown event and queued messages together: setting
+        // the event (handle drop, watchdog cleanup) wakes the wait at once
+        // without posting to this thread id, and a signal latched before the
+        // loop starts still exits it on the first wait.
+        'message_loop: while !dismissed_locally {
+            let waited =
+                MsgWaitForMultipleObjects(Some(&[shutdown.0]), false, INFINITE, QS_ALLINPUT);
+            if waited.0 == WAIT_OBJECT_0.0 {
                 break;
             }
-            if msg.message == WM_TIMER && timer_id != 0 && msg.wParam.0 == timer_id {
-                let current = crate::desktop::input_desktop_name();
-                if desktop_is_switched(desktop_at_start.as_deref(), current.as_deref()) {
-                    tracing::info!(
-                        from = ?desktop_at_start,
-                        to = ?current,
-                        "input desktop switched (or secure desktop active); dismissing privacy curtain cleanly"
-                    );
-                    dismissed_locally = true;
-                    break;
-                }
-                // Re-assert topmost z-order without stealing focus, keeping each HWND paired
-                // with its own monitor geometry.
-                for (hwnd, monitor) in &windows {
-                    let _ = SetWindowPos(
-                        *hwnd,
-                        Some(HWND_TOPMOST),
-                        monitor.x,
-                        monitor.y,
-                        monitor.width as i32,
-                        monitor.height as i32,
-                        SWP_NOACTIVATE,
-                    );
-                }
-                continue;
+            if waited.0 != WAIT_OBJECT_0.0 + 1 {
+                // Any other result (e.g. WAIT_FAILED) must not spin the loop.
+                break;
             }
-            let _ = DispatchMessageW(&msg);
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).0 != 0 {
+                if msg.message == WM_QUIT {
+                    break 'message_loop;
+                }
+                if msg.message == WM_HOTKEY && msg.wParam.0 == EMERGENCY_HOTKEY_ID as usize {
+                    tracing::info!("privacy curtain dismissed by Ctrl+Alt+Esc emergency hotkey");
+                    dismissed_locally = true;
+                    break 'message_loop;
+                }
+                if msg.message == WM_TIMER && timer_id != 0 && msg.wParam.0 == timer_id {
+                    let current = crate::desktop::input_desktop_name();
+                    if desktop_is_switched(desktop_at_start.as_deref(), current.as_deref()) {
+                        tracing::info!(
+                            from = ?desktop_at_start,
+                            to = ?current,
+                            "input desktop switched (or secure desktop active); dismissing privacy curtain cleanly"
+                        );
+                        dismissed_locally = true;
+                        break 'message_loop;
+                    }
+                    // Re-assert topmost z-order without stealing focus, keeping each HWND paired
+                    // with its own monitor geometry.
+                    for (hwnd, monitor) in &windows {
+                        let _ = SetWindowPos(
+                            *hwnd,
+                            Some(HWND_TOPMOST),
+                            monitor.x,
+                            monitor.y,
+                            monitor.width as i32,
+                            monitor.height as i32,
+                            SWP_NOACTIVATE,
+                        );
+                    }
+                    continue;
+                }
+                let _ = DispatchMessageW(&msg);
+            }
         }
 
         if timer_id != 0 {
@@ -419,8 +460,8 @@ fn run_curtain_thread(
             let _ = UnregisterHotKey(None, EMERGENCY_HOTKEY_ID);
         }
         drop(paint_state);
-        // Clear tid before running the callback / exiting so `Drop` never signals a recycled TID.
-        thread_id.store(0, Ordering::Release);
+        // No thread-id clearing on exit: shutdown is signaled by the event,
+        // whose late setting is harmless once this thread has finished.
         if dismissed_locally {
             on_emergency_dismiss();
         }
@@ -550,6 +591,30 @@ mod tests {
         assert_eq!(aspect_fit_rect(1920, 1080, 1000, 2000), (690, 0, 540, 1080));
         // Ultrawide 2000x500 into 1920x1080 -> 1920x480 centered at y=300.
         assert_eq!(aspect_fit_rect(1920, 1080, 2000, 500), (0, 300, 1920, 480));
+    }
+
+    #[test]
+    fn shutdown_event_latches_when_set() {
+        use windows::Win32::System::Threading::WaitForSingleObject;
+        let shutdown = ShutdownEvent::new().unwrap();
+        // SAFETY: `shutdown` owns the event until this test ends; zero timeout only reads it.
+        assert_ne!(unsafe { WaitForSingleObject(shutdown.0, 0) }, WAIT_OBJECT_0);
+        shutdown.set();
+        assert_eq!(unsafe { WaitForSingleObject(shutdown.0, 0) }, WAIT_OBJECT_0);
+        // Manual-reset: a second waiter (e.g. a late Drop after the worker
+        // exited) still sees the latched signal instead of blocking.
+        assert_eq!(unsafe { WaitForSingleObject(shutdown.0, 0) }, WAIT_OBJECT_0);
+    }
+
+    #[test]
+    fn shutdown_never_posts_to_a_thread_id() {
+        // Regression guard for the recycled-TID race: stopping the curtain
+        // must go through the shutdown event the worker waits on, never a
+        // message posted to a thread id that may have been reused.
+        let src = include_str!("privacy_curtain.rs");
+        assert!(src.contains("MsgWaitForMultipleObjects"));
+        assert!(!src.contains(concat!("PostThread", "MessageW")));
+        assert!(!src.contains(concat!("GetCurrent", "ThreadId")));
     }
 
     #[test]
