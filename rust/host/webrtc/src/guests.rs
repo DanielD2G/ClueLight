@@ -182,8 +182,8 @@ struct Joined {
     link: InviteInfo,
     since: u64,
     leave: UnboundedSender<Leave>,
-    /// Its address by [`peer_key`], so the same device rejoining with the same link replaces
-    /// this seat instead of taking a second one.
+    /// Its address by [`peer_key`], so the same device rejoining with the same link under
+    /// the same name replaces this seat instead of taking a second one.
     peer: IpAddr,
     /// The last bitrate its transport's BWE estimated for it (kbps); the encode follows the
     /// smallest of these across guests.
@@ -570,25 +570,37 @@ impl Guests {
         // The same device rejoining with the same link replaces its earlier seat (the ghost a
         // dropped connection leaves behind) instead of consuming a second one: the earlier
         // connection is told to leave and its slot comes back before admission counts.
+        //
+        // The browser-guest protocol carries no device id, so the replacement key is the
+        // strongest identity a seat has: the link, the peer address by `peer_key`, and the
+        // name the guest page keeps for itself. Two guests behind one NAT with the same link
+        // and the same typed name still replace each other, and a rejoin under a different
+        // name takes a second seat instead of replacing the ghost (bounded by `MAX_GUESTS`
+        // and the budget below); the ephemeral source port is no better, since a rejoin
+        // arrives on a new connection with a new one.
         let peer = peer_key(peer);
-        if let Some((old_id, old_leave)) = inner
+        let name = guest_name(name);
+        let replaced = inner
             .joined
             .iter()
-            .find(|(_, j)| j.link.id == link.id && j.peer == peer)
-            .map(|(id, j)| (*id, j.leave.clone()))
-        {
-            let _ = old_leave.send(Leave::Replaced);
-            inner.joined.remove(&old_id);
-        }
-        let Some(slot) = (0..MAX_GUESTS).find(|s| inner.joined.values().all(|j| j.slot != *s))
-        else {
-            return Err(JoinError::Full);
+            .find(|(_, j)| j.link.id == link.id && j.peer == peer && j.name == name)
+            .map(|(id, j)| (*id, j.slot, j.leave.clone()));
+        let slot = if let Some((_, old_slot, _)) = &replaced {
+            *old_slot
+        } else {
+            let Some(slot) = (0..MAX_GUESTS).find(|s| inner.joined.values().all(|j| j.slot != *s))
+            else {
+                return Err(JoinError::Full);
+            };
+            slot
         };
         // Every transport carries the whole encode: the owner's screenshots plus each guest's.
         // With an uplink estimate in hand, a seat whose copy plainly does not fit beside the
-        // others is refused here rather than joining to a picture nobody can carry.
+        // others is refused here rather than joining to a picture nobody can carry. A
+        // replacement is net-zero streams, and admission runs BEFORE the old seat is evicted,
+        // so a rejoin refused here (over budget) keeps the seat it already had.
         if uplink_kbps > 0 {
-            let streams = inner.joined.len() as u64 + 2;
+            let streams = inner.joined.len() as u64 + 2 - u64::from(replaced.is_some());
             let encode = u64::from(owner.spec.video.bitrate_kbps);
             if crate::bwe::aggregate_egress_kbps(owner.spec.video.bitrate_kbps, streams as u32)
                 > uplink_kbps
@@ -602,9 +614,12 @@ impl Guests {
                 return Err(JoinError::OverBudget);
             }
         }
+        if let Some((old_id, _, old_leave)) = replaced {
+            let _ = old_leave.send(Leave::Replaced);
+            inner.joined.remove(&old_id);
+        }
         inner.next_guest += 1;
         let id = inner.next_guest;
-        let name = guest_name(name);
         let (leave, receiver) = unbounded_channel();
         let address = inner.addresses.get(&link.id).cloned();
         link.internet = inner.internet.contains(&link.id);

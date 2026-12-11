@@ -23,6 +23,13 @@ use str0m::media::{Frequency, MediaTime, Pt};
 use str0m::net::{Protocol, Receive};
 use str0m::{Event, Input, Output, Rtc};
 
+/// How long a host ICE restart offer may wait for its answer before it is expired and a
+/// replacement is offered: past the restart cooldown (the next trigger the state machine
+/// would lose to the pending offer), yet well inside the disconnect grace
+/// ([`crate::ice_resilience::DISCONNECT_GRACE`], 12 s), so the replacement still has time
+/// to be answered. A lost answer must not disable ICE restart for the rest of the outage.
+const ICE_RESTART_ANSWER_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// RTP, not RTCP, STUN or DTLS (RFC 7983 demultiplexing, rtcp-mux).
 pub(super) fn is_media_rtp(data: &[u8]) -> bool {
     data.len() > 12 && (128..192).contains(&data[0]) && !(192..224).contains(&data[1])
@@ -97,6 +104,9 @@ pub struct Engine {
     spec: OfferSpec,
     codec: VideoCodec,
     pending_ice_restart: Option<str0m::change::SdpPendingOffer>,
+    /// When the pending restart offer was made, for [`ICE_RESTART_ANSWER_TIMEOUT`]:
+    /// `Some` exactly while `pending_ice_restart` is.
+    pending_ice_restart_since: Option<Instant>,
     /// The advertised host candidate, which incoming datagrams are addressed to.
     pub(super) local: SocketAddr,
     start: Instant,
@@ -161,6 +171,7 @@ impl Engine {
             spec: spec.clone(),
             codec: spec.video.codec,
             pending_ice_restart: None,
+            pending_ice_restart_since: None,
             local,
             start,
             authenticated,
@@ -232,14 +243,37 @@ impl Engine {
     /// local host candidates. Returns the edited SDP offer text to send over signalling, or
     /// `Ok(None)` if an ICE restart offer is already in flight.
     pub fn begin_ice_restart(&mut self) -> Result<Option<String>> {
-        self.start_ice_restart()
+        self.start_ice_restart(Instant::now())
+    }
+
+    /// Expire the pending restart offer once it has waited
+    /// [`ICE_RESTART_ANSWER_TIMEOUT`] unanswered, so a lost answer cannot
+    /// disable ICE restart for the rest of the outage. Returns `true` when
+    /// an offer was expired.
+    fn expire_pending_ice_restart(&mut self, now: Instant) -> bool {
+        let Some(since) = self.pending_ice_restart_since else {
+            return false;
+        };
+        if self.pending_ice_restart.is_none()
+            || now.saturating_duration_since(since) < ICE_RESTART_ANSWER_TIMEOUT
+        {
+            return false;
+        }
+        self.pending_ice_restart = None;
+        self.pending_ice_restart_since = None;
+        tracing::warn!(
+            "webrtc: an ICE restart offer went unanswered for {ICE_RESTART_ANSWER_TIMEOUT:?}; expiring it so a replacement can be offered"
+        );
+        true
     }
 
     /// Start a restart only while none is in flight: a second trigger while an offer waits for
     /// its answer is skipped, never overwriting the pending offer the client is answering.
-    /// The pending offer clears when its answer lands, when ICE recovers on its own, or when
-    /// the disconnect grace ends the session.
-    fn start_ice_restart(&mut self) -> Result<Option<String>> {
+    /// The pending offer clears when its answer lands, when ICE recovers on its own, when
+    /// the disconnect grace ends the session, or when it expires unanswered after
+    /// [`ICE_RESTART_ANSWER_TIMEOUT`].
+    fn start_ice_restart(&mut self, now: Instant) -> Result<Option<String>> {
+        self.expire_pending_ice_restart(now);
         if self.pending_ice_restart.is_some() {
             return Ok(None);
         }
@@ -250,6 +284,7 @@ impl Engine {
         };
         let sdp = crate::sdp::edit_offer(&offer.to_sdp_string(), &self.spec)?;
         self.pending_ice_restart = Some(pending);
+        self.pending_ice_restart_since = Some(now);
         Ok(Some(sdp))
     }
 
@@ -263,6 +298,7 @@ impl Engine {
         let answer = str0m::change::SdpAnswer::from_sdp_string(&text)
             .map_err(|e| anyhow!("unparsable ICE restart answer: {e}"))?;
         let pending = self.pending_ice_restart.take().unwrap();
+        self.pending_ice_restart_since = None;
         self.rtc
             .sdp_api()
             .accept_answer(pending, answer)
@@ -344,9 +380,31 @@ impl Engine {
             .handle_input(Input::Timeout(now))
             .map_err(|e| anyhow!("webrtc transport failed: {e}"))?;
         let wake = self.poll(now)?;
+        // An offer whose answer was lost expires here, and a replacement is
+        // offered at once while the path is still down: the restart state
+        // machine's own triggers may already be spent (a trigger lost to
+        // the pending offer during its cooldown), so waiting for the next
+        // one would leave the rest of the grace with no restart in flight.
+        if self.expire_pending_ice_restart(now) && self.ice.is_disconnected() && !self.closed {
+            match self.start_ice_restart(now) {
+                Ok(Some(offer_sdp)) => {
+                    tracing::warn!(
+                        "webrtc: ICE path stayed down and the restart offer expired unanswered; generated a replacement ICE restart offer"
+                    );
+                    self.events
+                        .push(TransportEvent::IceRestartNeeded { offer_sdp });
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(
+                        "webrtc: failed to generate replacement ICE restart offer: {error:#}"
+                    );
+                }
+            }
+        }
         match self.ice.poll(now) {
             IceAction::None => {}
-            IceAction::TriggerRestart => match self.start_ice_restart() {
+            IceAction::TriggerRestart => match self.start_ice_restart(now) {
                 Ok(Some(offer_sdp)) => {
                     tracing::warn!(
                         "webrtc: ICE path stayed down past fast-recovery threshold; generated ICE restart offer"
@@ -370,6 +428,8 @@ impl Engine {
                         DISCONNECT_TIMEOUT
                     );
                     self.closed = true;
+                    self.pending_ice_restart = None;
+                    self.pending_ice_restart_since = None;
                 }
             }
         }
@@ -448,6 +508,7 @@ impl Engine {
                         if self.ice.on_reconnected() =>
                     {
                         self.pending_ice_restart = None;
+                        self.pending_ice_restart_since = None;
                         self.disconnected_since = None;
                         self.bwe.on_ice_reconnected();
                         tracing::info!("webrtc: the ICE path is back");

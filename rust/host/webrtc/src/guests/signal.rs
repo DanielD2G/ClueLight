@@ -651,6 +651,14 @@ async fn prepare(
     })
 }
 
+/// The followers' shared uplink budget to seed at a guest's start: the
+/// smallest routed-link estimate across the guests already watching (this
+/// guest's own included, recorded at its join), or `own_kbps` when no guest
+/// has a known estimate yet.
+fn uplink_seed(guests: &Guests, own_kbps: u64) -> u64 {
+    guests.min_guest_uplink().unwrap_or(own_kbps)
+}
+
 /// Accept the guest's answer and start its transport. Blocking: it routes and starts threads.
 #[allow(clippy::too_many_arguments)]
 fn start(
@@ -695,8 +703,13 @@ fn start(
     }
     let link = butterpollo_win_io::net::routed_link(peer);
     // This guest's route joins the followers' shared egress budget (the smallest estimate
-    // across guests wins; the bridge refreshes it as estimates arrive).
-    owner.followers.set_uplink_kbps(link.bps / 1000);
+    // across guests wins; the bridge refreshes it as estimates arrive). Seed that budget
+    // from the cross-guest minimum already on record, not from this guest alone: between
+    // the first and the next BWE event, this guest's own larger estimate would otherwise
+    // raise the aggregate cap for every guest but itself.
+    owner
+        .followers
+        .set_uplink_kbps(uplink_seed(&bridge.guests, link.bps / 1000));
     let configured_kbps = h.config.read().unwrap().manual_pacing_kbps().unwrap_or(0);
     let options = TransportOptions {
         pacing: Pacing::Paced {
@@ -818,6 +831,30 @@ mod tests {
         followers.add(id + 1, two.feed());
         followers.note_bwe(id + 1, 9_000);
         assert_eq!(followers.capped_bitrate(20_000, true), 13_333);
+    }
+
+    #[test]
+    fn uplink_seed_is_the_guests_minimum_not_this_guests_own_estimate() {
+        let guests = Guests::default();
+        // Nobody watching yet: this guest's own estimate seeds the budget.
+        assert_eq!(uplink_seed(&guests, 40_000), 40_000);
+        let first = guests.seat_for_test();
+        let second = guests.seat_for_test();
+        {
+            let mut inner = guests.inner.lock().unwrap();
+            inner.joined.get_mut(&first).unwrap().uplink_kbps = 9_000;
+            inner.joined.get_mut(&second).unwrap().uplink_kbps = 5_000;
+        }
+        // Another guest on a slower route caps the shared budget below this
+        // guest's own estimate, from the start rather than the next BWE event.
+        assert_eq!(uplink_seed(&guests, 40_000), 5_000);
+        // Every estimate unknown: the own estimate again.
+        {
+            let mut inner = guests.inner.lock().unwrap();
+            inner.joined.get_mut(&first).unwrap().uplink_kbps = 0;
+            inner.joined.get_mut(&second).unwrap().uplink_kbps = 0;
+        }
+        assert_eq!(uplink_seed(&guests, 40_000), 40_000);
     }
 
     #[tokio::test]

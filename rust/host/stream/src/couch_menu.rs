@@ -108,7 +108,15 @@ impl PeerMenu {
             {
                 self.size = size;
                 filter.resize(size[0], size[1]);
-                s.couch_menu.refuse(refusal(s.launch.role, size));
+                // A resize that makes the stream too small refuses the menu
+                // here, without a config re-read: refuse alone does not
+                // close an open menu, so close it on the spot.
+                let reason = refusal(s.launch.role, size);
+                let refused = reason.is_some();
+                s.couch_menu.refuse(reason);
+                if refused {
+                    s.couch_menu.close();
+                }
             }
             if self.config_version == Some(version) {
                 return false;
@@ -132,6 +140,10 @@ impl PeerMenu {
         let size = [mode.width, mode.height];
         self.size = size;
         self.filter = None;
+        // Every way to open the menu turned off is the off state too: an
+        // already-open menu would otherwise stay drawn (the worker draws
+        // whatever the triggers now say) until its idle close.
+        let mut nowhere_to_open = false;
         let reason = if s.launch.role == Role::InputOnly {
             refusal(s.launch.role, size)
         } else {
@@ -144,9 +156,12 @@ impl PeerMenu {
                     Some("couch menu: off for this stream (couch_menu)".into())
                 }
                 Ok(c) => {
+                    let open_with = OpenWith::from_config(&c);
+                    nowhere_to_open =
+                        !open_with.controller && !open_with.keyboard && !open_with.touch;
                     self.filter = Some(Filter::new(
                         s.couch_menu.clone(),
-                        OpenWith::from_config(&c),
+                        open_with,
                         size[0],
                         size[1],
                     ));
@@ -157,7 +172,7 @@ impl PeerMenu {
         let refused = reason.is_some();
         s.couch_menu.refuse(reason);
         // A second peer of the session can see another configuration.
-        if refused {
+        if refused || nowhere_to_open {
             s.couch_menu.close();
         }
         self.filter.is_some()

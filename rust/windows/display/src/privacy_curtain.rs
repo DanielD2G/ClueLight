@@ -173,9 +173,36 @@ impl CurtainHandle {
                 anyhow::bail!("{message}");
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
-                // The curtain thread never reported in: joining could hang
-                // with it, so it is left detached; its report send fails
-                // once it paints.
+                // The curtain thread never reported in. It may only be slow,
+                // in which case it will still paint its windows once it
+                // gets there, with no handle left to stop it. A watchdog
+                // therefore owns the report channel and the thread: when
+                // the report arrives (the thread stores its id just before
+                // sending, then enters its message loop), the watchdog
+                // posts WM_QUIT and reaps the thread.
+                let watcher_tid = Arc::clone(&thread_id);
+                let watcher = thread::Builder::new()
+                    .name("privacy-curtain-watchdog".into())
+                    .spawn(move || {
+                        if ready_rx.recv().is_ok() {
+                            let tid = watcher_tid.load(Ordering::Acquire);
+                            if tid != 0 {
+                                // SAFETY: `tid` is cleared atomically before the worker
+                                // exits, so non-zero guarantees we post `WM_QUIT` only
+                                // while our curtain thread still owns `tid`.
+                                unsafe {
+                                    let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
+                                }
+                            }
+                        }
+                        let _ = worker.join();
+                    });
+                if let Err(error) = watcher {
+                    tracing::warn!(
+                        %error,
+                        "privacy curtain watchdog did not start; the slow curtain thread is left detached"
+                    );
+                }
                 anyhow::bail!("privacy curtain thread did not start within 10 s");
             }
             Err(mpsc::RecvTimeoutError::Disconnected) => {

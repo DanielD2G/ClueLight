@@ -8,3 +8,4 @@
 - **The couch menu ticks in your hands.** Moving focus or pressing again to confirm gives one short, low rumble tick on the first pad, through the same feedback gate as the game's rumble.
 - **Couch menu changes apply without reconnecting.** Saving the configuration re-reads the menu's on/off state and triggers for the running stream, and a new **Couch menu text size** setting (Automatic, Small, Normal, Large) sizes the panel text from the next draw.
 - **The tray icon shows monitor and input sessions.** A remote-monitor or input-only session now lights the streaming badge even though no game is running.
+- **Turning the couch menu off closes an open menu right away.** Disabling every way to open it, or a stream shrinking too small for it, now closes the drawn panel immediately instead of leaving it frozen until the idle close.

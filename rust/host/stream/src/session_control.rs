@@ -74,6 +74,14 @@ pub(crate) fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The fields that say which launch a running app is: the app, its owning
+/// client and the per-launch generation. A new launch of even the same app
+/// by the same client gets a fresh generation, so equality means "the same
+/// app slot, untouched".
+fn app_identity(app: &crate::process::RunningApp) -> (u32, String, String) {
+    (app.id, app.owner.clone(), app.generation.clone())
+}
+
 /// How soon the journal writer retries a write or delete that failed.
 const RETRY: Duration = if cfg!(test) {
     Duration::from_millis(30)
@@ -391,10 +399,40 @@ impl Host {
         // and stop the app it streamed, so later launches are not blocked
         // forever. The session machine settles when the wedged teardown's
         // guard eventually drops; a launch can take over meanwhile.
+        // `RunningApp` carries no launch id (its generation is a fresh uuid
+        // per app launch), so a reaped session cannot be matched to the
+        // app by id. What can be checked, immediately before stopping, is
+        // that the app is still the one that was running when the reap
+        // happened and that no live session (a launch that took over while
+        // the teardown was wedged) claims it: stopping either would kill a
+        // new launch's game. The reaped ids are logged either way.
+        let before = locked(&self.current_app).as_ref().map(app_identity);
         let stuck =
             locked(&self.sessions).reap_stuck_teardown(TEARDOWN_MAX_AGE, std::time::Instant::now());
         if !stuck.is_empty() {
-            self.stop_app(crate::state::AppStop::TeardownWedged);
+            let now_app = locked(&self.current_app).as_ref().map(app_identity);
+            let claimed_by_live = before.as_ref().is_some_and(|(app_id, owner, _)| {
+                let sessions = locked(&self.sessions);
+                sessions.active.values().any(|s| {
+                    !s.stopping() && s.launch.app_id == *app_id && &s.launch.client.uuid == owner
+                }) || sessions
+                    .pending
+                    .values()
+                    .any(|p| p.live() && p.app_id == *app_id && &p.client.uuid == owner)
+            });
+            if before != now_app {
+                tracing::warn!(
+                    sessions = %stuck.join(","),
+                    "wedged stream teardown reaped, but the running app changed before it could be stopped; leaving the new app alone"
+                );
+            } else if claimed_by_live {
+                tracing::warn!(
+                    sessions = %stuck.join(","),
+                    "wedged stream teardown reaped, but the running app belongs to a live session; leaving it alone"
+                );
+            } else {
+                self.stop_app(crate::state::AppStop::TeardownWedged);
+            }
         }
         crate::quick_suspend::tick(self);
         // Each running stream's frame rate, for the Sessions page's p95 figure.
