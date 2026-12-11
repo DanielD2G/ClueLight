@@ -338,6 +338,7 @@
     "address_family_both": "IPv4+IPv6",
     "address_family_desc": "設定 Rubylight 使用的位址族",
     "address_family_ipv4": "僅 IPv4",
+    "address_family_ipv6": "僅 IPv6",
     "always_send_scancodes": "永遠傳送掃描碼",
     "always_send_scancodes_desc": "傳送掃描碼可以增強與遊戲和應用程式的相容性，但可能會導致某些未使用美式英語鍵盤佈局的用戶端輸入錯誤。若某些應用程式的鍵盤輸入完全無效，請啟用此選項。若用戶端的鍵盤輸入在主機端產生錯誤輸入，則請停用此選項。",
     "amd_quality": "AMF 品質",

@@ -338,6 +338,7 @@
     "address_family_both": "IPv4 và IPv6",
     "address_family_desc": "Đặt loại địa chỉ mạng được sử dụng bởi Rubylight",
     "address_family_ipv4": "Chỉ hỗ trợ IPv4",
+    "address_family_ipv6": "Chỉ hỗ trợ IPv6",
     "always_send_scancodes": "Luôn gửi mã quét",
     "always_send_scancodes_desc": "Gửi mã quét (scancodes) giúp tăng tính tương thích với các trò chơi và ứng dụng, nhưng có thể dẫn đến nhập liệu bàn phím không chính xác từ một số client không sử dụng bố cục bàn phím tiếng Anh Mỹ. Bật tùy chọn này nếu nhập liệu bàn phím không hoạt động trong một số ứng dụng. Tắt tùy chọn này nếu các phím trên client tạo ra nhập liệu sai trên host.",
     "amd_quality": "Chất lượng AMF",

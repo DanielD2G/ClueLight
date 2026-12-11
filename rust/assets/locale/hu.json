@@ -338,6 +338,7 @@
     "address_family_both": "IPv4+IPv6",
     "address_family_desc": "A Rubylight által használt címcsalád beállítása",
     "address_family_ipv4": "Csak IPv4",
+    "address_family_ipv6": "Csak IPv6",
     "always_send_scancodes": "Mindig küldjön scankódokat",
     "always_send_scancodes_desc": "A scankódok küldése javítja a kompatibilitást a játékokkal és appokkal, de helytelen billentyűzetbemenetet eredményezhet bizonyos klienseknél, amik nem amerikai billentyűzetkiosztást használnak. Kapcsold be, ha a billentyűzetbemenet egyáltalán nem működik bizonyos alkalmazásokban. Kapcsold ki, ha a kliens billentyűi rossz bemenetet generálnak a gazdagépen.",
     "amd_quality": "AMF minőség",

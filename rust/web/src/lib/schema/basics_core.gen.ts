@@ -250,11 +250,11 @@ export const settings: Setting[] = [
   {
     key: 'address_family',
     label: 'IP protocol',
-    description: 'Choose IPv4 only or IPv4 and IPv6. Ignored when a specific Listen address is set.',
+    description: 'Choose IPv4 only, IPv6 only, or IPv4 and IPv6. Ignored when a specific Listen address is set.',
     details: "With IPv4 only, Play over the internet will not advertise this PC's IPv6 address.",
     category: 'network',
     group: 'Ports and addresses',
-    control: { kind: 'select', options: [{ value: 'ipv4', label: 'IPv4 only' }, { value: 'both', label: 'IPv4 and IPv6' }] },
+    control: { kind: 'select', options: [{ value: 'ipv4', label: 'IPv4 only' }, { value: 'both', label: 'IPv4 and IPv6' }, { value: 'ipv6', label: 'IPv6 only' }] },
     default: 'ipv4',
     restart: true,
   },

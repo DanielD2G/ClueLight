@@ -443,9 +443,7 @@ pub fn bind_address(config: &Config, override_address: Option<IpAddr>) -> Result
             ONLY_V6.store(false, Ordering::Relaxed);
             Ok(IpAddr::from([0u16; 8]))
         }
-        // IPv6 only: the same `::` bind, taken IPv6-only in `socket`. The
-        // settings catalog offers no such option yet; a hand-edited config gets
-        // it here instead of silently listening on IPv4 only.
+        // IPv6 only: the same `::` bind, taken IPv6-only in `socket`.
         "ipv6" => {
             ONLY_V6.store(true, Ordering::Relaxed);
             Ok(IpAddr::from([0u16; 8]))

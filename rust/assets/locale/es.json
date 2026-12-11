@@ -338,6 +338,7 @@
     "address_family_both": "IPv4+IPv6",
     "address_family_desc": "Establecer la familia de direcciones usada por Rubylight",
     "address_family_ipv4": "Sólo IPv4",
+    "address_family_ipv6": "Sólo IPv6",
     "always_send_scancodes": "Enviar siempre códigos de escaneo",
     "always_send_scancodes_desc": "Enviar códigos de escaneo mejora la compatibilidad con juegos y aplicaciones, pero puede resultar en una entrada de teclado incorrecta de ciertos clientes que no están usando una disposición de teclado en inglés de los Estados Unidos. Activar si la entrada de teclado no funciona en absoluto en ciertas aplicaciones. Desactivar si las claves del cliente están generando una entrada incorrecta en el host.",
     "amd_quality": "Calidad AMF",

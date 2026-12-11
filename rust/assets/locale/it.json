@@ -338,6 +338,7 @@
     "address_family_both": "IPv4+IPv6",
     "address_family_desc": "Imposta la famiglia di indirizzi utilizzata da Rubylight",
     "address_family_ipv4": "Solo IPv4",
+    "address_family_ipv6": "Solo IPv6",
     "always_send_scancodes": "Invia sempre Scancode",
     "always_send_scancodes_desc": "L'invio di scancode migliora la compatibilità con i giochi e le applicazioni, ma può risultare in input da tastiera errati da alcuni client che non utilizzano un layout di inglese statunitense. Abilita se l' input della tastiera non funziona affatto in certe applicazioni. Disabilita se i tasti del client generano l'input errato sull'host.",
     "amd_quality": "Qualità AMF",

@@ -338,6 +338,7 @@
     "address_family_both": "IPv4+IPv6",
     "address_family_desc": "Ställ in adressfamiljen som används av Rubylight",
     "address_family_ipv4": "Endast IPv4",
+    "address_family_ipv6": "Endast IPv6",
     "always_send_scancodes": "Skicka alltid sök koder",
     "always_send_scancodes_desc": "Att skicka inmatningskoder förbättrar kompatibiliteten med spel och appar men kan resultera i felaktig tangentbordsinmatning från vissa klienter som inte använder en amerikansk engelsk tangentbordslayout. Aktivera om tangentbordsinmatningen inte fungerar alls i vissa program. Inaktivera om nycklar på klienten genererar fel indata på värden.",
     "amd_quality": "AMF Kvalitet",

@@ -1394,7 +1394,7 @@ The Games tab lists these as one row, Game sources, with a link to the Games pag
 | Clipboard: Clipboard images | `clipboard_image` | `true` | Allow devices with clipboard permission to copy and paste images in addition to text. |
 | Clipboard: Max clipboard image size | `clipboard_image_max_mb` | `16` MiB | Maximum PNG size allowed for clipboard image sync in either direction. |
 | Ports and addresses: Base port | `port` | `47989` | Starting network port used by Moonlight and Rubylight services. Change only if another program conflicts; moves this console's port too. |
-| Ports and addresses: IP protocol | `address_family` | `ipv4` (IPv4 only) | Choose IPv4 only or IPv4 and IPv6. Ignored when a specific Listen address is set. |
+| Ports and addresses: IP protocol | `address_family` | `ipv4` (IPv4 only) | Choose IPv4 only, IPv6 only, or IPv4 and IPv6. Ignored when a specific Listen address is set. |
 | Ports and addresses: Listen address | `bind_address` | empty | Restrict connections and discovery to one local IP address on this PC. Leave empty to listen on all network interfaces. |
 
 ### Advanced

@@ -338,6 +338,7 @@
     "address_family_both": "IPv4+IPv6",
     "address_family_desc": "Rubylight tarafından kullanılan adres ailesini ayarlama",
     "address_family_ipv4": "Yalnızca IPv4",
+    "address_family_ipv6": "Yalnızca IPv6",
     "always_send_scancodes": "Her Zaman Scancode Gönder",
     "always_send_scancodes_desc": "Scancode göndermek oyun ve uygulamalarla uyumluluğu artırır, ancak ABD İngilizcesi klavye düzeni kullanmayan bazı istemcilerden yanlış klavye girişine neden olabilir. Belirli uygulamalarda klavye girişi hiç çalışmıyorsa etkinleştirin. İstemcideki tuşlar ana bilgisayarda yanlış girdi oluşturuyorsa devre dışı bırakın.",
     "amd_quality": "AMF Kalitesi",
