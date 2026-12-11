@@ -38,13 +38,13 @@ test('a launcher\u2019s game says which launcher starts it, where the command is
   }
 });
 
-test('saving a synced app has no banner and no success toast; a failed save is told', () => {
+test('saving a synced app has no banner but explains the hand-over; a failed save stays until dismissed', () => {
   for (const app of [{ 'synced-by': 'steam', 'steam-managed': 'auto' }, { 'synced-by': 'launcher', 'launcher-source': 'ubisoft', 'launcher-id': '1' }]) {
     assert.doesNotMatch(editor(app), /Saving keeps this game|will no longer rename or remove it/);
   }
-  // Success toasts were dropped: saving a synced game is silent here, and only a failure is told.
-  assert.doesNotMatch(source, /sync keeps it as you saved it|Saved \$\{record/);
-  assert.match(source, /failed\('Saving the app failed', error\);/);
+  // Saving a synced game ends future sync renames/removals for it, so the save says so in one info notice.
+  assert.match(source, /notify\(`Saved \$\{record\.name\.trim\(\)\}\. The \$\{handedOver\} sync keeps it as you saved it\.`, 'info'\);/);
+  assert.match(source, /failed\('Saving the app failed', error, 'danger'\);/);
   assert.match(source, /const startedBy = \$derived\(launcher && launcher !== 'local' && launcher !== 'rom' \? launcherName : ''\);/);
 });
 

@@ -34,7 +34,7 @@
       await api.tokens.revoke(token.hash);
       await onchange();
     } catch (failure) {
-      failed('Revoking the token failed', failure);
+      failed('Revoking the token failed', failure, 'danger');
     } finally {
       revoking = null;
     }

@@ -9,12 +9,14 @@
   import Panel from '../Panel.svelte';
   import { api, type TokenScope } from '../../lib/api';
   import { confirm, failed, notify } from '../../lib/feedback.svelte';
-  import { displayPath, methodWord, scopeGroup, scopeLabel, scopeRisk, type ScopeRisk } from './scopes';
+  import { displayPath, methodWord, scopeGroup, scopeLabel, scopeRisk, SESSION_ONLY_SCOPES, type ScopeRisk } from './scopes';
   import { copyText } from '../../lib/clipboard';
 
   let { oncreated }: { oncreated: () => Promise<void> } = $props();
 
   let routes = $state<TokenScope[] | null>(null);
+  /** Paths a token may never use; the host reports them, so an older host falls back to the known three. */
+  let sessionOnly = $state<readonly string[]>([]);
   let loadError = $state('');
   let query = $state('');
   let busy = $state(false);
@@ -43,13 +45,18 @@
     }
     return groups;
   });
+  const sessionOnlyPath = (path: string) => sessionOnly.includes(path);
+
   const scopes = $derived(
     (routes ?? [])
+      .filter((route) => !sessionOnlyPath(route.path))
       .map((route) => ({ path: route.path, methods: route.methods.filter((method) => chosen.has(key(method, route.path))) }))
       .filter((scope) => scope.methods.length > 0),
   );
-  /** Shown permissions and how many of them are already chosen, for "Select all shown". */
-  const shownKeys = $derived(shown.flatMap((route) => route.methods.map((method) => key(method, route.path))));
+  /** Shown permissions and how many of them are already chosen, for "Select all shown"; session-only ones are not selectable. */
+  const shownKeys = $derived(
+    shown.filter((route) => !sessionOnlyPath(route.path)).flatMap((route) => route.methods.map((method) => key(method, route.path))),
+  );
   const shownChosen = $derived(shownKeys.filter((name) => chosen.has(name)).length);
   const dangerCount = $derived(
     scopes.reduce(
@@ -68,7 +75,9 @@
 
   async function loadRoutes() {
     try {
-      routes = (await api.tokens.routes()).routes;
+      const reply = await api.tokens.routes();
+      routes = reply.routes;
+      sessionOnly = reply.session_only ?? SESSION_ONLY_SCOPES;
       loadError = '';
     } catch (error) {
       loadError = error instanceof Error ? error.message : String(error);
@@ -78,6 +87,7 @@
   onMount(loadRoutes);
 
   function toggle(method: string, path: string, on: boolean) {
+    if (on && sessionOnlyPath(path)) return;
     if (on) chosen.add(key(method, path));
     else chosen.delete(key(method, path));
   }
@@ -85,6 +95,7 @@
   /** Select all permissions of the paths the search currently shows — never ones hidden by it. */
   function selectShown() {
     for (const route of shown) {
+      if (sessionOnlyPath(route.path)) continue;
       for (const method of route.methods) chosen.add(key(method, route.path));
     }
   }
@@ -174,6 +185,7 @@
           <ul class="routes" aria-label={group.name}>
             {#each group.routes as route (route.path)}
               {@const risk = routeRisk(route)}
+              {@const sessionOnlyRow = sessionOnlyPath(route.path)}
               <li class:picked={route.methods.some((method) => chosen.has(key(method, route.path)))}>
                 <span class="path">
                   <span class="path-label">{scopeLabel(route.path)}</span>
@@ -186,7 +198,7 @@
                         type="checkbox"
                         aria-label="{method} {displayPath(route.path)}"
                         checked={chosen.has(key(method, route.path))}
-                        disabled={busy}
+                        disabled={busy || sessionOnlyRow}
                         onchange={(event) => toggle(method, route.path, event.currentTarget.checked)}
                       />
                       <span>{methodWord(method)}</span>
@@ -194,7 +206,11 @@
                     </label>
                   {/each}
                 </span>
-                <Badge tone={risk === 'danger' ? 'danger' : risk === 'change' ? 'warn' : 'neutral'}>{riskText(risk)}</Badge>
+                {#if sessionOnlyRow}
+                  <Badge tone="neutral">Host sign-in only</Badge>
+                {:else}
+                  <Badge tone={risk === 'danger' ? 'danger' : risk === 'change' ? 'warn' : 'neutral'}>{riskText(risk)}</Badge>
+                {/if}
               </li>
             {/each}
           </ul>

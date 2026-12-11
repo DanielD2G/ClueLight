@@ -70,13 +70,31 @@
 
   // A native <dialog>: the browser traps Tab inside it and Escape fires cancel, which resumes the game.
   let element = $state<HTMLDialogElement>();
+  /** No showModal (an old TV browser): the dock renders as a plain overlay instead of claiming to be modal. */
+  let fallback = $state(false);
   $effect(() => {
     box = element;
-    if (element && !element.open) element.showModal();
+    if (!element || element.open) return;
+    if (typeof element.showModal === 'function') {
+      try {
+        element.showModal();
+        return;
+      } catch {
+        // Fall through to the overlay rendering below.
+      }
+    }
+    fallback = true;
+    element.setAttribute('open', '');
   });
   function cancel(event: Event) {
     event.preventDefault();
     onresume();
+  }
+  function escape(event: KeyboardEvent) {
+    if (fallback && event.key === 'Escape') {
+      event.preventDefault();
+      onresume();
+    }
   }
 
   function pressQuit() {
@@ -97,7 +115,7 @@
   </button>
 {/snippet}
 
-<dialog class="scrim" bind:this={element} aria-label="Stream menu" oncancel={cancel}>
+<dialog class="scrim" class:fallback bind:this={element} aria-label="Stream menu" aria-modal={fallback ? undefined : true} oncancel={cancel} onkeydown={escape}>
   <!-- A click beside the dock goes back to the game, as Back does. -->
   <button class="away" tabindex="-1" aria-hidden="true" onclick={onresume}></button>
   <div class="dock">
@@ -179,6 +197,10 @@
   }
   .scrim::backdrop {
     background: transparent;
+  }
+  /* Without showModal the element carries `open` but is no top-layer modal; the fixed positioning above still covers the picture. */
+  .scrim.fallback {
+    display: grid;
   }
   .away {
     position: absolute;

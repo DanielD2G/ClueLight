@@ -5,9 +5,19 @@ export function displayPath(path: string): string {
   return path.replace(/\[\^\/\]\+/g, '{id}').replace(/\[0-9\]\+/g, '{number}');
 }
 
+/** Scope paths an API token may never use: each enrolls a device, so each needs the signed-in host session. The host enforces this and also reports it in `/api/token/routes`. */
+export const SESSION_ONLY_SCOPES: readonly string[] = ['/api/pin', '/api/otp', '/api/pairing/qr'];
+
+/** Whether a scope path needs the host sign-in session, by the host's own list when given. */
+export function isSessionOnlyScope(path: string, sessionOnly: readonly string[] = SESSION_ONLY_SCOPES): boolean {
+  return sessionOnly.includes(path);
+}
+
 /** "GET /api/apps", one entry per method. */
 export function permissions(scopes: TokenScope[]): string[] {
-  return scopes.flatMap((scope) => scope.methods.map((method) => `${method} ${displayPath(scope.path)}`));
+  return scopes.flatMap((scope) =>
+    scope.methods.map((method) => `${method} ${displayPath(scope.path)}${isSessionOnlyScope(scope.path) ? ' (host sign-in only)' : ''}`),
+  );
 }
 
 /** Plain words for a scope path, so a token's powers read as actions, not regexes. */
@@ -161,6 +171,8 @@ export function scopeRisk(path: string, method: string): ScopeRisk {
     method === 'DELETE' ||
     /\/(quit|restart|unpair(-all)?|delete|purge_autosync|terminate_virtual|install_now|shutdown)(\/|$)/.test(clean) ||
     clean === '/api/config' ||
+    clean === '/api/apps/close' ||
+    clean === '/api/updates/install' ||
     clean === '/api/privacy-curtain/mode'
   ) {
     return 'danger';

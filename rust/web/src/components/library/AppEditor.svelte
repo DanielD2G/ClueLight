@@ -27,7 +27,7 @@
   import NeuralRendering from './NeuralRendering.svelte';
   import DisclosureMeta from '../settings/DisclosureMeta.svelte';
   import { api, type App, type SessionStatus } from '../../lib/api';
-  import { confirm, failed } from '../../lib/feedback.svelte';
+  import { confirm, failed, notify } from '../../lib/feedback.svelte';
   import { session } from '../../lib/session.svelte';
   import { guardNavigation, link } from '../../lib/router.svelte';
   import { commandFor, coverKey } from '../../lib/paths';
@@ -76,6 +76,14 @@
   const launcherName = $derived(launcher ? LAUNCHER_NAMES[launcher] : '');
   /** The launcher that starts the game through its own command; a game folder's program starts itself. */
   const startedBy = $derived(launcher && launcher !== 'local' && launcher !== 'rom' ? launcherName : '');
+  /** The sync that added this app and still owns it, by its launcher's name: saving makes the app the user's. */
+  const syncName = $derived.by(() => {
+    const sync = String(app?.['synced-by'] ?? '');
+    if (sync === 'steam') return 'Steam';
+    if (sync === 'playnite') return 'Playnite';
+    if (sync === 'launcher') return launcher === 'local' ? 'game folder' : launcherName || 'launcher';
+    return '';
+  });
   const customized = $derived.by(() => {
     const configOverrides = draft.app[CONFIG_KEY];
     const extraOverrides = configOverrides && typeof configOverrides === 'object' && !Array.isArray(configOverrides)
@@ -159,10 +167,13 @@
     // would bring back the old one.
     const playniteId = record['playnite-id'];
     const key = coverPath(record) !== coverPath(draft.saved) ? coverKey(coverPath(record)) : '';
+    // Saving hands a synced game over to the user: its sync no longer renames or removes it.
+    const handedOver = syncName;
     try {
       const result = await api.apps.save(record);
       const id = record.uuid ?? result.uuid;
       draft.markSaved({ ...record, uuid: id });
+      if (handedOver) notify(`Saved ${record.name.trim()}. The ${handedOver} sync keeps it as you saved it.`, 'info');
       if (typeof playniteId === 'string' && playniteId && key) {
         try {
           await api.playnite.setCover(playniteId, key);
@@ -172,7 +183,7 @@
       }
       await onsaved(id, created);
     } catch (error) {
-      failed('Saving the app failed', error);
+      failed('Saving the app failed', error, 'danger');
     } finally {
       saving = false;
     }
@@ -278,7 +289,7 @@
       draft.reset(draft.saved);
       ondeleted(id);
     } catch (error) {
-      failed('Deleting the app failed', error);
+      failed('Deleting the app failed', error, 'danger');
     } finally {
       busy = '';
     }

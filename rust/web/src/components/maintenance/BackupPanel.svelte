@@ -5,7 +5,7 @@
   import Panel from '../Panel.svelte';
   import Toggle from '../Toggle.svelte';
   import { api, type BackupInspection } from '../../lib/api';
-  import { confirm, failed } from '../../lib/feedback.svelte';
+  import { confirm, failed, notify } from '../../lib/feedback.svelte';
   import { session } from '../../lib/session.svelte';
   import { backupFileName, changeLabel, fileProblem, restoreNote } from './backup';
   import { backAfterRestart } from './host';
@@ -79,8 +79,9 @@
     });
     if (!ok) return;
     restoring = true;
+    let saved: string | undefined;
     try {
-      await api.backup.restore(inspection.token);
+      saved = (await api.backup.restore(inspection.token)).saved;
     } catch (error) {
       restoring = false;
       failed('The restore failed', error, 'danger');
@@ -95,6 +96,9 @@
       if (restoreWarning) {
         problem = restoreWarning.message;
         failed('Settings restore failed', restoreWarning.message, 'danger');
+      } else {
+        // The pre-restore snapshot is the rollback handle if the restored settings misbehave.
+        notify(`Settings restored. Your previous settings were saved as ${saved ?? 'a backup'}.`, 'info');
       }
     } else {
       late = true;

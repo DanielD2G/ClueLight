@@ -137,7 +137,7 @@
       if (on) await syncAll(false);
       await load();
     } catch (reason) {
-      failed('Saving the launcher setting failed', reason);
+      failed('Saving the launcher setting failed', reason, 'danger');
     } finally {
       saving = null;
     }
@@ -171,7 +171,7 @@
       romOpen = false;
       await syncAll(true);
     } catch (reason) {
-      failed('Saving ROM folder profiles failed', reason);
+      failed('Saving ROM folder profiles failed', reason, 'danger');
     } finally {
       romSaving = false;
     }
@@ -201,7 +201,7 @@
       const message = restoreMessage(restored, synced);
       notify(message.text, message.tone);
     } catch (reason) {
-      failed('Restoring the games failed', reason);
+      failed('Restoring the games failed', reason, 'danger');
     } finally {
       restoring = false;
     }

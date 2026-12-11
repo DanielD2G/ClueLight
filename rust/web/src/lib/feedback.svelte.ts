@@ -11,52 +11,61 @@ export interface Toast {
   ms: number;
 }
 export const toasts = $state<Toast[]>([]);
-/** Notices dropped because the stack was full, until it thins out again. */
+/** Notices waiting because the stack was full; the count is the waiting queue's length. */
 export const overflow = $state({ count: 0 });
 let next = 1;
 
-/** The most notices up at once; a new one drops the oldest that is not danger. */
+/** The most notices up at once; any more wait in a queue and take a freed place. */
 const MAX_VISIBLE = 5;
+/** Notices that do not fit yet, oldest first; promoted as visible ones go. */
+const queued: Toast[] = [];
 
 /** Auto-dismiss timers, kept out of the reactive toast list. */
-const timers = new Map<number, { timer: ReturnType<typeof setTimeout>; deadline: number; remaining: number }>();
+const timers = new Map<number, { timer: ReturnType<typeof setTimeout>; deadline: number; remaining: number; paused: boolean }>();
 
 export function notify(message: string, tone: Tone = 'info', ms = 4000) {
-  // The same notice again collapses into the one already up: its count grows
-  // and its timer restarts, instead of stacking copies of the same warning.
+  // The same notice again collapses into the one already up (or waiting): its
+  // count grows and, unless it is being read, its timer restarts, instead of
+  // stacking copies of the same warning.
   const existing = toasts.find((toast) => toast.tone === tone && toast.message === message);
   if (existing) {
     existing.count += 1;
-    if (tone !== 'danger' && existing.ms > 0) arm(existing.id, existing.ms);
+    if (tone !== 'danger' && existing.ms > 0 && !timers.get(existing.id)?.paused) arm(existing.id, existing.ms);
     return;
   }
-  if (toasts.length >= MAX_VISIBLE) {
-    const drop = toasts.findIndex((toast) => toast.tone !== 'danger');
-    if (drop >= 0) {
-      dismiss(toasts[drop]!.id);
-      overflow.count += 1;
-    }
+  const waiting = queued.find((toast) => toast.tone === tone && toast.message === message);
+  if (waiting) {
+    waiting.count += 1;
+    return;
   }
   const id = next++;
   // A danger toast stays until dismissed: an 8-second error the user blinked past is a lost error.
   const stays = tone === 'danger' ? 0 : ms;
-  toasts.push({ id, tone, message, count: 1, ms: stays });
+  const toast: Toast = { id, tone, message, count: 1, ms: stays };
+  if (toasts.length >= MAX_VISIBLE) {
+    queued.push(toast);
+    overflow.count = queued.length;
+    return;
+  }
+  toasts.push(toast);
   if (stays > 0) arm(id, stays);
 }
 function arm(id: number, ms: number) {
   disarm(id);
-  timers.set(id, { timer: setTimeout(() => dismiss(id), ms), deadline: Date.now() + ms, remaining: ms });
+  timers.set(id, { timer: setTimeout(() => dismiss(id), ms), deadline: Date.now() + ms, remaining: ms, paused: false });
 }
 /** Hold a toast's timer while the pointer or keyboard is on it; resumeToast restarts it. */
 export function pauseToast(id: number) {
   const held = timers.get(id);
-  if (!held) return;
+  if (!held || held.paused) return;
   clearTimeout(held.timer);
   held.remaining = Math.max(0, held.deadline - Date.now());
+  held.paused = true;
 }
 export function resumeToast(id: number) {
   const held = timers.get(id);
-  if (!held) return;
+  if (!held || !held.paused) return;
+  held.paused = false;
   held.deadline = Date.now() + held.remaining;
   held.timer = setTimeout(() => dismiss(id), held.remaining);
 }
@@ -69,7 +78,17 @@ export function dismiss(id: number) {
   disarm(id);
   const index = toasts.findIndex((toast) => toast.id === id);
   if (index >= 0) toasts.splice(index, 1);
-  if (toasts.length < MAX_VISIBLE) overflow.count = 0;
+  else {
+    const waiting = queued.findIndex((toast) => toast.id === id);
+    if (waiting >= 0) queued.splice(waiting, 1);
+  }
+  // A freed place goes to the oldest waiting notice, whatever its tone.
+  while (toasts.length < MAX_VISIBLE && queued.length > 0) {
+    const toast = queued.shift()!;
+    toasts.push(toast);
+    if (toast.ms > 0) arm(toast.id, toast.ms);
+  }
+  overflow.count = queued.length;
 }
 /**
  * Report a failed action with the server's message. A timed warning by

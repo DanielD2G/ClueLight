@@ -90,7 +90,7 @@
       await api.apps.remove(app.uuid);
       onremoved?.();
     } catch (error) {
-      failed('Removing the game failed', error);
+      failed('Removing the game failed', error, 'danger');
     } finally {
       busy = '';
     }
@@ -112,7 +112,7 @@
       const message = await selection.remove(apps, api.apps.removeMany);
       notify(message.text, message.tone);
     } catch (error) {
-      failed('Removing the games failed', error);
+      failed('Removing the games failed', error, 'danger');
     } finally {
       busy = '';
       // Also after a failure: the host may have removed some before it gave up.

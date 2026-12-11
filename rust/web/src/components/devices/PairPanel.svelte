@@ -105,7 +105,7 @@
       await api.config.patch(values);
       await refreshMetadata();
     } catch (error) {
-      failed(values.enable_pairing ? 'Turning on pairing failed' : 'Turning on pairing with a QR code failed', error);
+      failed(values.enable_pairing ? 'Turning on pairing failed' : 'Turning on pairing with a QR code failed', error, 'danger');
     } finally {
       allowing = false;
     }

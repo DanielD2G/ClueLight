@@ -141,7 +141,7 @@
         return;
       }
       notify('Rubylight is restarting.');
-      if (!(await backAfterRestart())) notify('Rubylight is taking longer than usual to restart. Refresh if it does not come back.', 'warn', 8000);
+      if (!(await backAfterRestart())) notify('Rubylight is taking longer than usual to restart. Refresh if it does not come back.', 'danger');
     } else if (action === 'sync') {
       await sync();
     } else if (action === 'stop') {

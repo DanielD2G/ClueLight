@@ -461,8 +461,12 @@
 
   function closeMenu() {
     menu = false;
-    surface?.focus();
-    if (pointerLockPref && source === 'mouse' && surface) void requestPointerLock(surface);
+    // The dock is a modal dialog until it unmounts, so focus cannot move yet: hand it back next tick.
+    setTimeout(() => {
+      if (menu) return;
+      surface?.focus();
+      if (pointerLockPref && source === 'mouse' && surface) void requestPointerLock(surface);
+    });
   }
 
   function disconnect() {

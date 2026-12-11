@@ -85,14 +85,23 @@
     return 'NotFound';
   });
   let LoadedPage = $state<Component<any> | null>(null);
+  /** Why the page chunk could not load (a host self-update can 404 the hashed chunk this shell references). */
+  let loadError = $state('');
   $effect(() => {
     const load = loaders[pageName];
     let stale = false;
     LoadedPage = null;
+    loadError = '';
     if (!load) return;
-    void load().then((module) => {
-      if (!stale) LoadedPage = module.default;
-    });
+    void load()
+      .then((module) => {
+        if (!stale) LoadedPage = module.default;
+      })
+      .catch((error: unknown) => {
+        if (stale) return;
+        LoadedPage = null;
+        loadError = error instanceof Error ? error.message : String(error);
+      });
     return () => {
       stale = true;
     };
@@ -193,6 +202,11 @@
   {#if LoadedPage}
     {@const Page = LoadedPage}
     <Page />
+  {:else if loadError}
+    <div class="load-failure">
+      <p class="notice danger" role="alert">This page could not be loaded: {loadError}. Rubylight may have updated — reload to get the new version.</p>
+      <Button variant="primary" onclick={() => location.reload()}>Reload</Button>
+    </div>
   {:else}
     <p class="loading-page" role="status">Loading page…</p>
   {/if}
@@ -338,6 +352,12 @@
     padding: var(--space-6) 0;
     color: var(--muted);
     font-size: var(--text-sm);
+  }
+  .load-failure {
+    display: grid;
+    gap: var(--space-3);
+    justify-items: start;
+    padding: var(--space-6) 0;
   }
   .reconnecting {
     position: fixed;

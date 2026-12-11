@@ -62,7 +62,7 @@
       onchange?.(await api.sessionGuests.revokeInvite(id));
       if (made?.id === id) made = null;
     } catch (error) {
-      failed('Couldn’t take the invite back', error);
+      failed('Couldn’t take the invite back', error, 'danger');
     } finally {
       running = null;
     }

@@ -588,7 +588,7 @@ export const api = {
   },
   tokens: {
     list: () => get<{ status: true; tokens: ApiToken[] }>('/api/tokens'),
-    routes: () => get<{ status: true; routes: TokenScope[] }>('/api/token/routes'),
+    routes: () => get<{ status: true; routes: TokenScope[]; session_only?: string[] }>('/api/token/routes'),
     create: (scopes: TokenScope[]) => post<{ status: true; token: string }>('/api/token', { scopes }),
     revoke: (hash: string) => json<Ok>('DELETE', `/api/token/${encodeURIComponent(hash)}`),
   },

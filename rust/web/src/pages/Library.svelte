@@ -63,7 +63,7 @@
     try {
       await api.apps.reorder(next.flatMap((app) => (app.uuid ? [app.uuid] : [])));
     } catch (error) {
-      failed('Saving the order failed', error);
+      failed('Saving the order failed', error, 'danger');
       await load();
     } finally {
       reordering = false;
