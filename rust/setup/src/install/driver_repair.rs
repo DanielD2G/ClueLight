@@ -22,7 +22,7 @@ use std::{path::Path, time::Duration};
 
 pub(super) const REPAIR_RECORD: &str = "driver-repair.json";
 /// What the log tells a person when the service's repair was held back.
-pub(super) const REPAIR_BY_HAND: &str = "To try again now, run \"butterpollo-setup.exe --repair-drivers --now\" from the Rubylight folder in an administrator shell.";
+pub(super) const REPAIR_BY_HAND: &str = "To try again now, run \"butterpollo-setup.exe --repair-drivers --now\" from the ClueHost folder in an administrator shell."; // ClueHost: its folder
 
 /// A driver setup sets up again, as the service names it (`--driver`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

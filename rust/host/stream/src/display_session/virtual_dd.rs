@@ -133,7 +133,14 @@ pub(super) fn select_virtual_mode<'a>(
     {
         launch.warnings.set("display_virtual", format!("Using the physical display because this Windows cannot load the virtual display driver. {reason} Update to Windows 11 23H2 or later to use a virtual display."));
     } else if display_request.requested() && !virtual_mode {
-        launch.warnings.set("display_virtual", "Using a physical display because the virtual display driver is unavailable. The desktop is visible locally and its refresh can limit fresh frames; repair the virtual display driver (run \"butterpollo-setup.exe --repair-drivers --now\" from the Rubylight folder in an administrator shell) or explicitly select the physical display.");
+        // ClueHost: say why in the log too (the driver is shared with Rubylight, whose
+        // uninstall with --remove-drivers removes it), and name ClueHost's folder.
+        let status = display::virtual_display_status();
+        tracing::warn!(
+            reason = status["reason"].as_str().unwrap_or_default(),
+            "the stream uses the physical display: the virtual display driver is unavailable"
+        );
+        launch.warnings.set("display_virtual", "Using a physical display because the virtual display driver is unavailable. The desktop is visible locally and its refresh can limit fresh frames; repair the virtual display driver (run \"butterpollo-setup.exe --repair-drivers --now\" from the ClueHost folder in an administrator shell) or explicitly select the physical display.");
     } else {
         launch.warnings.clear("display_virtual");
     }
