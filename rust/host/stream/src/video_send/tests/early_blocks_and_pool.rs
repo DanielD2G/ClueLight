@@ -112,6 +112,7 @@ fn a_whole_frame_sent_block_by_block_arrives_whole_and_is_timed_once() {
     claims.push(Claim {
         key: now,
         presented: now,
+        detected: now,
         acquired: now,
         published: now,
         claimed: now,

@@ -114,6 +114,7 @@ pub fn timing(
     epoch: Instant,
 ) -> Option<(HostTiming, HostTimingExtra)> {
     let [
+        _delivery,
         capture,
         hold,
         claim,
@@ -156,6 +157,7 @@ mod tests {
         let ms = |tenths: u64| at + Duration::from_micros(tenths * 100);
         Stamps {
             presented: at,
+            detected: at,
             acquired: ms(2),
             published: ms(3),
             claimed: ms(4),

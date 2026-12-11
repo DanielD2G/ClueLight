@@ -267,10 +267,10 @@ fn huge_times_saturate_instead_of_overflowing() {
 }
 
 #[test]
-fn a_picture_groups_the_nine_stage_samples_the_video_thread_takes() {
-    // capture, hold, claim, convert, encode, queue, packetize, send_queue, send,
+fn a_picture_groups_the_ten_stage_samples_the_video_thread_takes() {
+    // delivery, capture, hold, claim, convert, encode, queue, packetize, send_queue, send,
     // then the total and the two capture ages, which are not stages.
-    let samples = [100, 20, 5, 300, 4_000, 10, 40, 50, 500, 0, 0, 0, 0];
+    let samples = [0, 100, 20, 5, 300, 4_000, 10, 40, 50, 500, 0, 0, 0, 0];
     let grouped = Picture::of(&samples);
     assert_eq!(grouped, picture(125, 300, 4_000, 50, 550));
     assert_eq!(grouped.total(), 5_025);

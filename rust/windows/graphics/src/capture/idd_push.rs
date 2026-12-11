@@ -447,6 +447,7 @@ impl Session {
             // publish wakes the next poll.
             return Ok(None);
         };
+        let detected = Instant::now();
         let taken = qpc_now().max(0) as u64;
         let meta = header.slot(index);
         let slot = &self.ring.slots[index];
@@ -462,7 +463,8 @@ impl Session {
             let ready =
                 crate::compute::Ready::on(&fences.compute, fences.written.clone(), u64::from(seq))
                     .with_compute_read(compute_read);
-            let image = lend_fenced_slot(&self.gpu, slot, index, lent, ready);
+            let mut image = lend_fenced_slot(&self.gpu, slot, index, lent, ready);
+            image.detected = detected;
             return Ok(Some((self.finish(&meta, taken), image)));
         }
         let copied = fences
@@ -473,9 +475,10 @@ impl Session {
         let freed = fences.free(index, seq, false, false);
         let image = copied?;
         freed?;
-        let Some(image) = image else {
+        let Some(mut image) = image else {
             return Ok(None);
         };
+        image.detected = detected;
         Ok(Some((self.finish(&meta, taken), image)))
     }
 }
@@ -512,6 +515,7 @@ fn in_place_cached(
         height,
         pixel,
         captured: now,
+        detected: now,
         wgc_stamp: None,
         acquired: now,
         published: now,

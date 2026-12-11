@@ -359,6 +359,7 @@ impl TimingsWindow {
             present_to_send_mean_ms = ms("present_to_send_mean_ms"),
             present_to_send_p99_ms = ms("present_to_send_p99_ms"),
             present_to_sent_ms = %stage("present_to_sent"),
+            stage_delivery_ms = %stage("delivery"),
             stage_capture_ms = %stage("capture"),
             stage_hold_ms = %stage("hold"),
             stage_claim_ms = %stage("claim"),
@@ -623,6 +624,7 @@ mod tests {
         let stamps = Claim {
             key: at(0),
             presented: at(0),
+            detected: at(0),
             acquired: at(100),
             published: at(150),
             claimed: at(200),

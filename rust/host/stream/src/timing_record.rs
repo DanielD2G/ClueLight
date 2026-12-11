@@ -146,6 +146,7 @@ mod tests {
         let us = |n: u64| epoch + Duration::from_micros(base + n);
         Stamps {
             presented: us(0),
+            detected: us(0),
             acquired: us(150),
             published: us(200),
             claimed: us(260),

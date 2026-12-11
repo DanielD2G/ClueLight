@@ -309,6 +309,7 @@ impl Duplication {
         else {
             return Ok(None);
         };
+        let detected = Instant::now();
         let shown = self.cursor.shown();
         let desktop_updated = info.LastPresentTime != 0;
         // The picture is a fresh copy, and so the new cache, unless a
@@ -337,6 +338,7 @@ impl Duplication {
             if let Some(image) = image.as_mut() {
                 image.captured =
                     qpc_timestamps(info.LastPresentTime.max(info.LastMouseUpdateTime)).0;
+                image.detected = detected;
                 image.acquired = Instant::now();
                 image.cursor = self.cursor.snapshot();
                 image.separated_cursor = true;

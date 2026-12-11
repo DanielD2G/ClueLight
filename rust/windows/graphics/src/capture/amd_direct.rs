@@ -288,6 +288,7 @@ impl Session {
             }
             let surface: *mut AMFSurface = queried.cast();
             crate::amf::validate_surface(surface, "AMD Direct Capture surface")?;
+            let detected = Instant::now();
             let presented = Presented {
                 index: surface_int(surface, "FrameIndex").unwrap_or(0),
             };
@@ -319,6 +320,7 @@ impl Session {
             let image = self.owned.copy(&self.gpu, texture, None)?;
             Ok(image.map(|mut image| {
                 image.captured = Instant::now();
+                image.detected = detected;
                 image.published = Instant::now();
                 image.origin = origin;
                 std::sync::Arc::new(image)

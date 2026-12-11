@@ -238,7 +238,7 @@ impl Capture {
         match self {
             Self::Wgc(wgc) => snapshot_publication_deadline(
                 wgc.owned.has_capacity(),
-                wgc.held.as_ref().map(|(_, deadline, _, _)| *deadline),
+                wgc.held.as_ref().map(|(_, deadline, _, _, _)| *deadline),
             ),
             Self::WgcWorker(worker) => worker.publication_deadline(),
             _ => None,

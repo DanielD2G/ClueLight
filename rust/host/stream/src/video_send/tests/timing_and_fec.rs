@@ -26,6 +26,7 @@ fn moonlight_timing_stops_at_packetization_before_a_blocked_sender() {
         claims.push(Claim {
             key: picture.presentation.unwrap(),
             presented: picture.presentation.unwrap(),
+            detected: picture.presentation.unwrap(),
             acquired: tick - Duration::from_millis(14),
             published: tick - Duration::from_millis(13),
             claimed: tick - Duration::from_millis(10),
@@ -348,6 +349,7 @@ fn the_sender_thread_records_where_a_new_pictures_time_went() {
     claims.push(Claim {
         key: ago(6),
         presented: ago(6),
+        detected: ago(6),
         acquired: ago(5),
         published: ago(4),
         claimed: ago(3),
@@ -429,7 +431,7 @@ fn the_sender_thread_records_where_a_new_pictures_time_went() {
     );
     assert!(submitted <= encoded && encoded <= packetized && packetized <= prepared);
     assert!(prepared <= first && first <= last);
-    // The report sums nine stages, each cut to whole microseconds.
+    // The report sums ten stages, each cut to whole microseconds.
     assert!(
         (last - present).abs_diff(i64::from(record.host_us)) <= 9,
         "the row and the report end at the same last packet"

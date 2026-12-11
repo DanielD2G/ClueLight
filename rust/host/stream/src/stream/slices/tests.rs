@@ -314,6 +314,7 @@ fn stamps_of_a_streamed_frame_keep_the_stage_order() {
     let claim = Claim {
         key: at(0),
         presented: at(0),
+        detected: at(0),
         acquired: at(100),
         published: at(150),
         claimed: at(200),
@@ -331,7 +332,7 @@ fn stamps_of_a_streamed_frame_keep_the_stage_order() {
     );
     assert_eq!(
         stamps.stages(),
-        [100, 50, 50, 500, 7200, 0, 0, 0, 100],
+        [0, 100, 50, 50, 500, 7200, 0, 0, 0, 100],
         "encode ends at the last unit; what left earlier is not counted again"
     );
     assert_eq!(stamps.total(), 8000);

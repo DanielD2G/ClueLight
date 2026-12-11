@@ -55,7 +55,13 @@ pub struct Wgc {
     intervals: butterpollo_media_policy::capture_policy::Intervals,
     origin: Instant,
     last_publish: Instant,
-    pub(super) held: Option<(Direct3D11CaptureFrame, Instant, Instant, Option<Instant>)>,
+    pub(super) held: Option<(
+        Direct3D11CaptureFrame,
+        Instant,
+        Instant,
+        Option<Instant>,
+        Instant,
+    )>,
     size: (i32, i32),
     color_space: Option<DXGI_COLOR_SPACE_TYPE>,
     color_check: Instant,
@@ -624,8 +630,9 @@ impl Wgc {
         self.check_color_space()?;
         let now = Instant::now();
         if let Some(frame) = self.next_native_frame()? {
+            let detected = Instant::now();
             let composition = self.intervals.observe(nanos(now, self.origin));
-            if let Some((previous, _, _, _)) = self.held.take()
+            if let Some((previous, _, _, _, _)) = self.held.take()
                 && let Err(error) = previous.Close()
             {
                 // Closing the superseded held frame failed; the new frame is unaffected
@@ -652,16 +659,16 @@ impl Wgc {
             });
             let (sampled_now, presented, stamp) = wgc_presentation(&frame);
             let presented = self.future_stamps.adjust(sampled_now, presented, stamp);
-            self.held = Some((frame, deadline.unwrap_or(now), presented, stamp));
+            self.held = Some((frame, deadline.unwrap_or(now), presented, stamp, detected));
         }
         if self
             .held
             .as_ref()
-            .is_none_or(|(_, deadline, _, _)| *deadline > now)
+            .is_none_or(|(_, deadline, _, _, _)| *deadline > now)
         {
             return Ok(None);
         }
-        let Some((frame, _, captured, stamp)) =
+        let Some((frame, _, captured, stamp, detected)) =
             acquire_snapshot_frame(self.owned.has_capacity(), || Ok(self.held.take()))?
         else {
             return Ok(None);
@@ -680,6 +687,7 @@ impl Wgc {
             if let Some(image) = image.as_mut() {
                 image.captured = captured;
                 image.wgc_stamp = stamp;
+                image.detected = detected;
                 image.focus = self.take_focus();
                 image.published = Instant::now();
                 image.origin = origin;
@@ -775,7 +783,7 @@ impl Wgc {
     /// session always sends a first frame.
     fn restart_at(&mut self, size: (i32, i32)) -> Result<()> {
         // Its frame came from the old buffers and shows the old size.
-        if let Some((frame, _, _, _)) = self.held.take() {
+        if let Some((frame, _, _, _, _)) = self.held.take() {
             let _ = frame.Close();
         }
         // Release old-size pooled capture textures and forget WGC's own source
@@ -907,7 +915,7 @@ impl Wgc {
         if let Some(token) = self.closed_token.take() {
             let _ = self.item.RemoveClosed(token);
         }
-        if let Some((frame, _, _, _)) = self.held.take() {
+        if let Some((frame, _, _, _, _)) = self.held.take() {
             let _ = frame.Close();
         }
         self.forget_source_textures();

@@ -12,6 +12,7 @@ fn each_queued_frame_carries_its_pictures_claim_and_repeats_carry_none() {
         Claim {
             key: at,
             presented: at,
+            detected: at,
             acquired: at,
             published: at,
             claimed: at,

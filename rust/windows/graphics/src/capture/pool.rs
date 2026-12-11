@@ -61,6 +61,9 @@ pub struct GpuImage {
     /// Capture timestamp used by pacing and encoders. Future, missing or
     /// more than two-second-old stamps fall back to the conversion time.
     pub captured: Instant,
+    /// When the capture backend first observed the frame (its acquire call
+    /// returned). `captured` can precede it; the gap is delivery, not capture.
+    pub detected: Instant,
     /// Unclamped WGC SystemRelativeTime, for diagnostics only. This is not
     /// an application Present time and can be later than host acquisition.
     pub wgc_stamp: Option<Instant>,
@@ -145,6 +148,7 @@ impl GpuImage {
             height,
             pixel,
             captured: now,
+            detected: now,
             wgc_stamp: None,
             acquired: now,
             published: now,
@@ -161,6 +165,7 @@ impl GpuImage {
     /// picture made from it (the NVIDIA image enhancements).
     pub fn inherit(&mut self, source: &GpuImage) {
         self.captured = source.captured;
+        self.detected = source.detected;
         self.wgc_stamp = source.wgc_stamp;
         self.acquired = source.acquired;
         self.published = source.published;
@@ -198,6 +203,7 @@ impl GpuImage {
             height: self.height,
             pixel: self.pixel,
             captured: captured.unwrap_or(self.captured),
+            detected: self.detected,
             wgc_stamp: self.wgc_stamp,
             acquired: self.acquired,
             published: self.published,
@@ -293,6 +299,7 @@ impl GpuImage {
                 None,
             );
             uploaded.captured = image.captured;
+            uploaded.detected = image.captured;
             Ok(uploaded)
         }
     }

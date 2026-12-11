@@ -915,6 +915,7 @@ impl SessionThread<'_> {
                     .push(butterpollo_media_policy::performance::Claim {
                         key: presented_captured,
                         presented: image.captured,
+                        detected: image.detected,
                         acquired: image.acquired,
                         published: image.published,
                         claimed: begin,

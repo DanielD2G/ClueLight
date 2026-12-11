@@ -147,6 +147,9 @@ pub struct Stamps {
     /// WGC's SystemRelativeTime. A stamp in the future or over two seconds
     /// old is the capture's arrival instead, as the pacing clock has it.
     pub presented: Instant,
+    /// The capture backend first observed the picture (the acquire call
+    /// returned). Present can precede it: that gap is delivery.
+    pub detected: Instant,
     /// The host submitted its own copy of the picture, or took a WGC helper
     /// texture to read in place.
     pub acquired: Instant,
@@ -182,7 +185,8 @@ pub struct Streamed {
     pub early_blocks: u32,
 }
 /// The stages between consecutive `Stamps`, in their order.
-pub const STAGES: [&str; 9] = [
+pub const STAGES: [&str; 10] = [
+    "delivery",
     "capture",
     "hold",
     "claim",
@@ -197,9 +201,10 @@ impl Stamps {
     /// Microseconds spent in each of `STAGES`. A point earlier than the one
     /// before it (a present stamp clamped to arrival) counts as reached with
     /// it, so no stage is negative and the stages add up to `total`.
-    pub fn stages(&self) -> [u64; 9] {
+    pub fn stages(&self) -> [u64; 10] {
         let points = [
             self.presented,
+            self.detected,
             self.acquired,
             self.published,
             self.claimed,
@@ -211,7 +216,7 @@ impl Stamps {
             self.last_sent,
         ];
         let mut reached = points[0];
-        let mut stages = [0; 9];
+        let mut stages = [0; 10];
         for (stage, point) in stages.iter_mut().zip(&points[1..]) {
             let next = reached.max(*point);
             *stage = micros(next.duration_since(reached));
@@ -255,6 +260,7 @@ pub struct Claim {
     /// The presentation time the encoder returns with this picture's frame.
     pub key: Instant,
     pub presented: Instant,
+    pub detected: Instant,
     pub acquired: Instant,
     pub published: Instant,
     pub claimed: Instant,
@@ -270,6 +276,7 @@ impl Claim {
     ) -> Stamps {
         Stamps {
             presented: self.presented,
+            detected: self.detected,
             acquired: self.acquired,
             published: self.published,
             claimed: self.claimed,
@@ -555,19 +562,20 @@ impl Performance {
         // (RUST_LOG=info,stages=trace); off by default.
         tracing::trace!(
             target: "stages",
-            capture_us = micros[0],
-            hold_us = micros[1],
-            claim_us = micros[2],
-            convert_us = micros[3],
-            encode_us = micros[4],
-            queue_us = micros[5],
-            packetize_us = micros[6],
-            send_queue_us = micros[7],
-            send_us = micros[8],
-            present_to_sent_us = micros[9],
-            moonlight_host_us = micros[10],
-            acquire_to_claim_us = micros[11],
-            acquire_to_submit_us = micros[12],
+            delivery_us = micros[0],
+            capture_us = micros[1],
+            hold_us = micros[2],
+            claim_us = micros[3],
+            convert_us = micros[4],
+            encode_us = micros[5],
+            queue_us = micros[6],
+            packetize_us = micros[7],
+            send_queue_us = micros[8],
+            send_us = micros[9],
+            present_to_sent_us = micros[10],
+            moonlight_host_us = micros[11],
+            acquire_to_claim_us = micros[12],
+            acquire_to_submit_us = micros[13],
             "picture"
         );
         let at = stamps.last_sent;

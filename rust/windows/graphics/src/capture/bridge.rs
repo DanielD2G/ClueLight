@@ -31,8 +31,8 @@ use worker::{frame_for_slot, helper_ended};
 use worker::{helper_error, startup_failure};
 
 /// A frame the helper announced: its slot, sequence, capture time, WGC
-/// stamp and focus label.
-type Announced = (usize, u64, Instant, Option<Instant>, Option<bool>);
+/// stamp, focus label and when this process observed it.
+type Announced = (usize, u64, Instant, Option<Instant>, Option<bool>, Instant);
 use std::collections::VecDeque;
 
 pub struct Session {
@@ -335,8 +335,14 @@ impl Session {
                     self.last_reply = now;
                     let (sampled_now, captured, stamp) = qpc_timestamps_sampled(qpc);
                     let captured = self.future_stamps.adjust(sampled_now, captured, stamp);
-                    self.pending
-                        .push_back((slot, sequence, captured, stamp, focus));
+                    self.pending.push_back((
+                        slot,
+                        sequence,
+                        captured,
+                        stamp,
+                        focus,
+                        Instant::now(),
+                    ));
                 }
                 Some(Reply::Alive) => self.last_reply = now,
                 Some(Reply::ComputeFallback { message }) => {
@@ -364,7 +370,7 @@ impl Session {
                 // the last update of a desktop that has since become static.
                 break;
             }
-            let (slot, sequence, captured, stamp, focus) = self.pending[index];
+            let (slot, sequence, captured, stamp, focus, detected) = self.pending[index];
             let texture = &self.textures[slot];
             if !acquire(&texture.mutex, 1)? {
                 continue;
@@ -397,6 +403,7 @@ impl Session {
             if let Some(mut image) = copied? {
                 image.captured = captured;
                 image.wgc_stamp = stamp;
+                image.detected = detected;
                 self.published = sequence;
                 newest = Some(image);
             }

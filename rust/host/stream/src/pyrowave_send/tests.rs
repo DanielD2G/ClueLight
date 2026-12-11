@@ -112,6 +112,7 @@ fn a_pyrowave_picture_yields_host_timing_stages_and_a_record_row() {
     claims.push(Claim {
         key: ago(6),
         presented: ago(6),
+        detected: ago(6),
         acquired: ago(5),
         published: ago(4),
         claimed: ago(3),
@@ -173,7 +174,7 @@ fn a_pyrowave_picture_yields_host_timing_stages_and_a_record_row() {
     assert!(row.rtp_us.abs_diff(494_000) <= 12, "{}", row.rtp_us);
     assert_eq!(row.points[0], 494_000);
     assert_eq!(row.points[4], 498_000);
-    // The report sums nine stages, each cut to whole microseconds.
+    // The report sums ten stages, each cut to whole microseconds.
     assert!(
         (row.points[9] - row.points[0]).abs_diff(i64::from(record.host_us)) <= 9,
         "the row and the report end at the same last packet"
