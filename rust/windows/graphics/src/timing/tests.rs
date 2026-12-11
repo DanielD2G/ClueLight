@@ -129,6 +129,20 @@ fn an_extra_event_ends_a_wait_as_the_capture_signal_does() -> Result<()> {
     Ok(())
 }
 #[test]
+fn console_session_decision_requires_a_real_console_match() {
+    // No console session (MAX) never counts as the console session, not
+    // even for a process reporting MAX itself.
+    assert!(!is_console_session(0, u32::MAX));
+    assert!(!is_console_session(1, u32::MAX));
+    assert!(!is_console_session(u32::MAX, u32::MAX));
+    // A different (e.g. Remote Desktop) session is not the console session.
+    assert!(!is_console_session(1, 0));
+    assert!(!is_console_session(0, 1));
+    // Matching real session ids are the console session.
+    assert!(is_console_session(0, 0));
+    assert!(is_console_session(7, 7));
+}
+#[test]
 #[ignore = "temporarily keeps the interactive display awake"]
 fn display_awake_preserves_and_restores_thread_power_requirements() -> Result<()> {
     // SAFETY: SetThreadExecutionState takes only flags and affects only this test's thread.

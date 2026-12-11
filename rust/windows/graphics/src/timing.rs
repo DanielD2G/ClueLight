@@ -27,6 +27,13 @@ pub struct DisplayAwake {
     previous: EXECUTION_STATE,
     _thread: std::marker::PhantomData<std::rc::Rc<()>>,
 }
+/// Pure console-session decision: the process is in the console session only
+/// when its session id equals the active console session id. `u32::MAX`
+/// means there is no console session and never matches, not even a process
+/// reporting `u32::MAX`.
+fn is_console_session(process_session: u32, console_session: u32) -> bool {
+    console_session != u32::MAX && console_session == process_session
+}
 /// Whether this process runs in the active physical console session. A display-required
 /// request from a Remote Desktop session would hold the console user's monitor on for the
 /// whole stream (#265), so capture only asks for it in the console session. Query failure
@@ -43,7 +50,10 @@ fn in_console_session() -> bool {
         {
             return true;
         }
-        session == windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId()
+        is_console_session(
+            session,
+            windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId(),
+        )
     }
 }
 
