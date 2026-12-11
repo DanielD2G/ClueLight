@@ -18,9 +18,10 @@ static ROTATED_CSRF: LazyLock<Mutex<RotatedCsrfBuckets>> =
 static CREDENTIALS_RELOAD_AT: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
-/// Last time each app library file path was taken up from disk, so hot paths that
-/// call [`Host::reload_apps`] do a full reload at most once per
-/// [`CREDENTIALS_RELOAD_INTERVAL`], as the credentials reload does.
+/// Last time each app library file path was taken up from disk. Hot paths that
+/// poll [`Host::reload_apps`] may gate the poll itself with
+/// [`Host::apps_reload_due`], as the credentials reload is gated;
+/// [`Host::reload_apps`] records each attempt here but is not gated by it.
 static APPS_RELOAD_AT: LazyLock<Mutex<HashMap<PathBuf, Instant>>> =
     LazyLock::new(|| Mutex::new(HashMap::new()));
 
@@ -34,11 +35,14 @@ impl Host {
         Ok(())
     }
 
-    /// Whether a full app-library reload should run now for this host, mirroring
-    /// [`Host::credentials_reload_due`]: at most once per
-    /// [`CREDENTIALS_RELOAD_INTERVAL`]. A failed read still stamps the file (see
-    /// [`Host::reload_apps`]), so an unreadable library keeps the negative-caching
-    /// semantics: it is retried only once it changes, not on every throttled call.
+    /// Whether a hot-path poll of the app library should run now for this host,
+    /// mirroring [`Host::credentials_reload_due`]: at most once per
+    /// [`CREDENTIALS_RELOAD_INTERVAL`]. This gates the poll itself (even the
+    /// `stat` [`Host::reload_apps`] starts with); it does not gate
+    /// [`Host::reload_apps`], whose stamp check already dedupes an unchanged
+    /// file — including a damaged one whose failed read was stamped — and
+    /// which always takes up a changed stamp, a repair included, instead of
+    /// holding it behind the last attempt's throttle window.
     pub fn apps_reload_due(&self) -> bool {
         let now = Instant::now();
         let mut cache = APPS_RELOAD_AT.lock().unwrap();
@@ -47,14 +51,18 @@ impl Host {
         {
             return false;
         }
-        if cache.len() >= CREDENTIALS_RELOAD_CACHE_MAX && !cache.contains_key(&self.apps_path) {
+        Self::record_apps_reload(&mut cache, &self.apps_path, now);
+        true
+    }
+
+    fn record_apps_reload(cache: &mut HashMap<PathBuf, Instant>, path: &PathBuf, now: Instant) {
+        if cache.len() >= CREDENTIALS_RELOAD_CACHE_MAX && !cache.contains_key(path) {
             cache.retain(|_, at| now.saturating_duration_since(*at) < CREDENTIALS_RELOAD_INTERVAL);
             if cache.len() >= CREDENTIALS_RELOAD_CACHE_MAX {
                 cache.clear();
             }
         }
-        cache.insert(self.apps_path.clone(), now);
-        true
+        cache.insert(path.clone(), now);
     }
 
     /// Take up an app library another program changed on disk (ApolloSync, MoonDeckBuddy or a
@@ -66,8 +74,14 @@ impl Host {
         if *self.apps_stamp.lock().unwrap() == current {
             return;
         }
-        if !self.apps_reload_due() {
-            return;
+        // A changed stamp always reloads: the check above is the dedupe for
+        // unchanged polls (a failed read stamps the file too), so the 2s
+        // throttle must not hold a genuine change — notably the repair of a
+        // damaged library — behind the last attempt. Record the attempt so
+        // apps_reload_due callers still see when the library was last taken up.
+        {
+            let mut cache = APPS_RELOAD_AT.lock().unwrap();
+            Self::record_apps_reload(&mut cache, &self.apps_path, Instant::now());
         }
         // The saves' lock order: apps, then the stamp.
         let mut apps = self.apps.write().unwrap();

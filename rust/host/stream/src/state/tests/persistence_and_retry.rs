@@ -692,9 +692,20 @@ fn reload_apps_retries_after_transient_read_error() {
     assert_eq!(h.apps.read().unwrap().len(), before);
     let failed_stamp = file_stamp(&h.apps_path);
     assert_eq!(*h.apps_stamp.lock().unwrap(), failed_stamp);
-    // Repairing the file on disk directly (a different size and stamp)
-    // is retried and taken up.
+    // An unchanged poll of the damaged file is deduped by that stamp.
+    h.reload_apps();
+    assert_eq!(h.apps.read().unwrap().len(), before);
+    assert_eq!(*h.apps_stamp.lock().unwrap(), failed_stamp);
+    // Repairing the file on disk directly (a different size and stamp) is
+    // retried and taken up at once, even inside the failed attempt's 2s
+    // reload-throttle window: a changed stamp always reloads.
     std::fs::write(&h.apps_path, br#"{"apps":[]}"#).unwrap();
     h.reload_apps();
     assert_eq!(h.apps.read().unwrap().len(), 0);
+    // An unchanged poll after the repair is deduped by the new stamp.
+    let repaired_stamp = file_stamp(&h.apps_path);
+    assert_eq!(*h.apps_stamp.lock().unwrap(), repaired_stamp);
+    h.reload_apps();
+    assert_eq!(h.apps.read().unwrap().len(), 0);
+    assert_eq!(*h.apps_stamp.lock().unwrap(), repaired_stamp);
 }
