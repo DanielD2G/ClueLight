@@ -101,6 +101,8 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 releases
                     .into_iter()
                     .filter(|r| compatible_release(r, &h.config.read().unwrap()))
+                    // ClueHost: only releases a ClueHost build may install (crate::cluehost_updates).
+                    .filter(|r| crate::cluehost_updates::offers(r))
                     .map(release_metadata)
                     .collect::<Vec<_>>(),
             )
