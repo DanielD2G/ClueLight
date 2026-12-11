@@ -353,6 +353,17 @@ pub(crate) struct State {
     /// Reusable host GRAY32 ROI map surfaces keyed by `(width, height)`.
     pub(crate) roi_pool: RoiPool,
 }
+/// What one frame's focus attachment changed, taken before it, so a frame
+/// shed after attachment can be undone. Only the frame's own effects are in
+/// it: QP feedback collected for earlier frames while a shed frame waited
+/// is not, and stands.
+#[derive(Clone, Copy)]
+pub(crate) struct FrameUndo {
+    settled: u32,
+    last: u64,
+    stats: Stats,
+    since_verify: u32,
+}
 impl State {
     /// Whether the encoder needs raw `AMFBuffer` properties (block QP feedback) rather than
     /// off-thread byte extraction.
@@ -389,6 +400,32 @@ impl State {
             self.last = value;
         }
         Some(picked)
+    }
+    /// The effects [`State::frame`] is about to have, for [`State::undo_frame`].
+    pub(crate) fn undo_snapshot(&self) -> FrameUndo {
+        FrameUndo {
+            settled: self.settled,
+            last: self.last,
+            stats: self.stats,
+            since_verify: self.since_verify,
+        }
+    }
+    /// Undo one shed frame's [`State::frame`] effects for `pts`: its settle
+    /// count increment, its map marks (`last`, stats, verify cadence) and
+    /// its queued feedback ask, so the next frame at the same index starts
+    /// from this frame's predecessor state instead of inheriting a discarded
+    /// frame's. Only the increment is rewound: a settle count reset to zero
+    /// may be an unasked keyframe's during the wait, and that must stand.
+    pub(crate) fn undo_frame(&mut self, undo: FrameUndo, pts: i64) {
+        if self.asked.back().is_some_and(|ask| ask.pts == pts) {
+            self.asked.pop_back();
+        }
+        self.last = undo.last;
+        self.stats = undo.stats;
+        self.since_verify = undo.since_verify;
+        if undo.settled.checked_add(1) == Some(self.settled) {
+            self.settled = undo.settled;
+        }
     }
     /// A keyframe the encoder made without being asked, such as a
     /// pre-analysis scene change: the frames after it wait as after a

@@ -28,6 +28,23 @@ pub(super) fn capacity_wait_budget(fps_millihz: u32) -> Duration {
 pub(super) fn should_skip_submit(must_submit: bool, elapsed: Duration, budget: Duration) -> bool {
     !must_submit && elapsed >= budget
 }
+/// Deadline for an `AMF_INPUT_FULL` wait, from the first full response: the
+/// same origin [`should_skip_submit`]'s elapsed is measured from. A deadline
+/// taken before the submit loop instead could expire while the frame had
+/// waited less than its budget since the first full response, firing the
+/// rebuild bail where shedding the frame was due.
+pub(super) fn input_full_deadline(
+    first_full: Instant,
+    must_submit: bool,
+    budget: Duration,
+) -> Instant {
+    first_full
+        + if must_submit {
+            QUEUE_DRAIN_LEGACY_BUDGET
+        } else {
+            budget
+        }
+}
 /// Whether a run of consecutive sheds has lasted long enough to be a stalled
 /// encoder rather than backpressure: `span` (first shed of the run to now)
 /// reaches the 2 s `UNRETURNED_AFTER` bound from `amf.rs`, the same bound
@@ -758,6 +775,11 @@ impl Encoder {
                 10_000_000_000 / i64::from(self.config.fps_millihz()),
             );
             let (plan, idr) = self.prepare_surface(surface.0, idr)?;
+            // Taken before attachment: if SubmitInput sheds this frame, its
+            // focus effects are undone below, so the next frame at this same
+            // index does not inherit a discarded frame's settle count, map
+            // marks or queued ask.
+            let focus_undo = self.focus.undo_snapshot();
             self.attach_focus(surface.0, idr, plan.after_invalidation, conversion)?;
             // Disable off-thread extraction BEFORE `SubmitInput` so a mid-stream focus activation
             // cannot race with `amf-output` extracting and releasing the raw `AMFBuffer`.
@@ -767,12 +789,10 @@ impl Encoder {
                 thread.set_extract(false);
             }
             let budget = capacity_wait_budget(self.config.fps_millihz());
-            let deadline = Instant::now()
-                + if idr {
-                    QUEUE_DRAIN_LEGACY_BUDGET
-                } else {
-                    budget
-                };
+            // The deadline starts at the first INPUT_FULL response (see
+            // `input_full_deadline`), not here: the wait being budgeted is
+            // the one from that response.
+            let mut full_deadline: Option<Instant> = None;
             let mut full_retries = 0u64;
             let mut full_started: Option<Instant> = None;
             loop {
@@ -806,6 +826,8 @@ impl Encoder {
                 self.input_full += 1;
                 full_retries += 1;
                 let wait_started = *full_started.get_or_insert_with(Instant::now);
+                let deadline =
+                    *full_deadline.get_or_insert_with(|| input_full_deadline(wait_started, idr, budget));
                 // This input's references are planned: a re-encode now would
                 // drop the ones it may name.
                 self.preparing = true;
@@ -825,6 +847,11 @@ impl Encoder {
                         // the surface drops unsubmitted as on any early
                         // error return above. The prepared plan named only
                         // already-submitted references, which stay valid.
+                        // Focus was attached before the loop, so its effects
+                        // for this discarded frame are undone explicitly:
+                        // its settle count, map marks and queued ask must
+                        // not carry into the next frame at this same index.
+                        self.focus.undo_frame(focus_undo, self.index);
                         self.drain_telemetry.record_input_full_skip();
                         let shed_span = self.drain_telemetry.consecutive_skip_span(Instant::now());
                         if skip_escalation_due(self.drain_telemetry.consecutive_skips, shed_span) {
@@ -1010,6 +1037,38 @@ mod queue_drain_tests {
             Duration::from_millis(100),
             budget
         ));
+    }
+
+    #[test]
+    fn input_full_deadline_starts_at_the_first_full_response() {
+        let budget = Duration::from_millis(16);
+        let attempt = Instant::now();
+        let first_full = attempt + Duration::from_millis(10);
+        // The deadline is the budget from the first INPUT_FULL response...
+        let deadline = input_full_deadline(first_full, false, budget);
+        assert_eq!(deadline, first_full + budget);
+        // ...so at the deadline the frame has waited exactly its budget
+        // since that response and sheds. A deadline taken at the attempt
+        // would have expired while the frame had waited only part of its
+        // budget since the first full response, and the elapsed comparison
+        // then bailed (rebuild) instead of shedding.
+        assert!(should_skip_submit(
+            false,
+            deadline.duration_since(first_full),
+            budget
+        ));
+        let attempt_deadline = attempt + budget;
+        assert!(attempt_deadline < deadline);
+        assert!(!should_skip_submit(
+            false,
+            attempt_deadline.duration_since(first_full),
+            budget
+        ));
+        // An IDR keeps the legacy bound, from the same origin.
+        assert_eq!(
+            input_full_deadline(first_full, true, budget),
+            first_full + QUEUE_DRAIN_LEGACY_BUDGET
+        );
     }
 
     #[test]
