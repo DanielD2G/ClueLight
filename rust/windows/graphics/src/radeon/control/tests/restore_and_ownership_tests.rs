@@ -390,11 +390,37 @@ fn a_local_change_between_writes_becomes_the_value_to_go_back_to() {
     assert_eq!(fake.value("pacing.limit"), Value::Int(200));
 }
 
-fn live_process() -> std::process::Child {
-    std::process::Command::new("cmd")
-        .args(["/c", "ping -n 30 127.0.0.1 >nul"])
-        .spawn()
-        .unwrap()
+/// A live stand-in for another host process: spawned directly, because a `cmd /c`
+/// wrapper's `ping` would outlive a kill of the wrapper and leak past the test
+/// process, and killed and reaped on drop, panic paths included.
+struct LiveProcess(std::process::Child);
+impl std::ops::Deref for LiveProcess {
+    type Target = std::process::Child;
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+impl std::ops::DerefMut for LiveProcess {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.0
+    }
+}
+impl Drop for LiveProcess {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+fn live_process() -> LiveProcess {
+    LiveProcess(
+        std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap(),
+    )
 }
 fn journal_owned_by(path: &Path, pid: u32, started: u64, entries: Vec<Entry>) {
     let journal = Journal {

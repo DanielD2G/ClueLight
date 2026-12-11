@@ -38,6 +38,14 @@ fn output_within_for(
             break status;
         }
         if Instant::now() >= deadline {
+            // Kill the whole tree, not just the tool: a shell wrapper's child
+            // holds copies of the pipes and would outlive the wrapper.
+            let pid = child.id().to_string();
+            let _ = std::process::Command::new("taskkill")
+                .args(["/PID", pid.as_str(), "/T", "/F"])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
             let _ = child.kill();
             let _ = child.wait();
             bail!("{program} did not finish within {timeout:?}");
