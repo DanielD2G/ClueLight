@@ -66,6 +66,8 @@ Rubylight 7.8.6 is a hardening and polish release from a full codebase audit: st
 
 </details>
 
+**Tested.** CI's full Rust suite (7,715 tests) and the full local gate passed on this code, as did `rust\build.ps1`. On the RX 7900 XT release PC the packaged build passed the h264/hevc streams and all protocol checks, and the short soak's HEVC-120 case (0 long intervals, interval p99 8.8 ms); on the Radeon 780M laptop that same case shows frame gaps on this release and on 7.8.5 alike (alternating A/B runs), from capture, encode and decode sharing one integrated GPU. NVIDIA NVENC changes passed CI compilation and unit tests and have not been run on NVIDIA hardware.
+
 ## New in 7.8.5
 
 Rubylight 7.8.5 hardens setup and driver handling — commands keep their timeouts, uninstall refuses to delete under a running service, driver setup waits its turn — keeps a wedged virtual display driver from hanging the host, and closes three console-token scoping holes.
