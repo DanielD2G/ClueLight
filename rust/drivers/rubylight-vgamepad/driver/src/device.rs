@@ -149,6 +149,9 @@ impl DeviceContext {
 
     pub fn on_prepare_hardware(&self) {
         let _gate = self.lifetime_gate.write().unwrap();
+        // A reused context may still hold children retired on the EvtVhfReady
+        // path; delete them before reopening the target, as on VHID open.
+        self.drain_retired_vhid();
         self.state_lock.lock().unwrap().stopping = false;
         // Best effort on start; IOCTL_CREATE_CONTROLLER retries opening if VHF wasn't ready yet.
         let _ = self.ensure_vhf_target_open();
@@ -287,7 +290,8 @@ impl DeviceContext {
     }
 
     /// Deletes children retired by failed writes on the EvtVhfReady path. Call only at
-    /// PASSIVE_LEVEL with `lifetime_gate` held (IOCTL open/close, file cleanup).
+    /// PASSIVE_LEVEL with `lifetime_gate` held (IOCTL open/close, file cleanup,
+    /// PnP/power stop, and hardware prepare on a reused context).
     fn drain_retired_vhid(&self) {
         let retired: Vec<(VhidKind, VhfHandleToken)> =
             std::mem::take(&mut *self.retired_vhid.lock().unwrap());
@@ -345,6 +349,9 @@ impl DeviceContext {
                 self.drain_and_delete_vhid(kind, vhf as VHFHANDLE);
             }
         }
+        // Deferred EvtVhfReady retirees hold tokens disjoint from the snapshot
+        // above (their state tokens were already taken), so no double delete.
+        self.drain_retired_vhid();
         let mut state = self.state_lock.lock().unwrap();
         state.finish_power_down(&retired);
         state.vhid_finish_power_down(&vhid_retired);
@@ -379,6 +386,10 @@ impl DeviceContext {
                 state.vhid_finish_stop(kind);
             }
         }
+        // Deferred EvtVhfReady retirees hold tokens disjoint from the snapshot
+        // above (their state tokens were already taken), so no double delete.
+        // They must go before the target closes, or their handles leak.
+        self.drain_retired_vhid();
         let close_target = {
             let mut guard = self.vhf_target.lock().unwrap();
             guard.file_handle = 0;
