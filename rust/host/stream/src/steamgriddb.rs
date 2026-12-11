@@ -370,6 +370,10 @@ fn wanted(h: &Shared) -> Vec<Wanted> {
         .unwrap()
         .iter()
         .filter_map(|app| {
+            // ClueHost: the built-in launch modes are not games (crate::launch_modes).
+            if crate::launch_modes::of(app).is_some() {
+                return None;
+            }
             let value = serde_json::to_value(app).ok()?;
             if !wants_cover(&value) {
                 return None;
