@@ -138,12 +138,24 @@ final class ControllerDeviceClassifier {
     }
 
     static boolean isRemoteControlEvent(KeyEvent event) {
+        // A mouse's side button arrives as KEYCODE_BACK synthesized by the pointer mapper, with a
+        // mouse source and no keyboard source. A mouse whose HID descriptor also lists D-pad keys
+        // (Sources: KEYBOARD | DPAD | MOUSE) would otherwise pass as a remote, and its Back would open
+        // the stream menu (nightjar#343). A remote's own keys always carry the keyboard source.
+        if (isMousePointerKeyEvent(event)) return false;
         InputDevice device = event.getDevice();
         if (device != null) return isRemoteControlDevice(device);
         // A remote can disappear between the press and release; preserve its event source.
         return event.isFromSource(InputDevice.SOURCE_DPAD) &&
                 !event.isFromSource(InputDevice.SOURCE_GAMEPAD) &&
                 !event.isFromSource(InputDevice.SOURCE_JOYSTICK);
+    }
+
+    /** A key the pointer mapper made from a mouse button: a mouse source and no keyboard source. */
+    static boolean isMousePointerKeyEvent(KeyEvent event) {
+        return !event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+                && (event.isFromSource(InputDevice.SOURCE_MOUSE)
+                        || event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE));
     }
 
     static boolean isGameControllerDevice(InputDevice device) {

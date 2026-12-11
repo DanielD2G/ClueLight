@@ -169,6 +169,43 @@ public class GameRemoteControlTest {
         assertTrue(connection.keys.isEmpty());
     }
 
+    // nightjar#343: a mouse whose descriptor lists D-pad keys (Sources: KEYBOARD | DPAD | MOUSE | JOYSTICK,
+    // non-alphabetic, no stick axes) looks like a remote, and its side button arrives as KEYCODE_BACK from
+    // the pointer mapper (source MOUSE_RELATIVE while captured, MOUSE otherwise) before BUTTON_BACK. That Back
+    // is a mouse button, never the stream menu; a Back from the same device's keyboard source still is.
+    @Test public void mouseSideButtonOnDpadListingMouseNeverOpensTheMenu() {
+        InputDevice mouse = ShadowInputDevice.makeInputDeviceNamed("EWEADN E11 PRO");
+        ReflectionHelpers.setField(mouse, "mId", 637);
+        ReflectionHelpers.setField(mouse, "mMotionRanges", new ArrayList<InputDevice.MotionRange>());
+        ReflectionHelpers.setField(mouse, "mSources", InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_DPAD
+                | InputDevice.SOURCE_MOUSE | InputDevice.SOURCE_JOYSTICK);
+        ReflectionHelpers.setField(mouse, "mKeyboardType", InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
+        attached = mouse;
+        assertTrue(ControllerHandler.isRemoteControlDevice(mouse));
+
+        for (boolean navButtons : new boolean[] {false, true}) {
+            for (int source : new int[] {InputDevice.SOURCE_MOUSE_RELATIVE, InputDevice.SOURCE_MOUSE}) {
+                RemoteGame game = game(new RecordingConnection());
+                ReflectionHelpers.setField(game, "connected", true);
+                PreferenceConfiguration prefs = ReflectionHelpers.getField(game, "prefConfig");
+                prefs.mouseNavButtons = navButtons;
+                prefs.backOpensMenu = true;
+                KeyEvent down = event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, mouse.getId(), source);
+                assertFalse(ControllerHandler.isRemoteControlEvent(down));
+                assertTrue(game.handleKeyDown(down));
+                assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, mouse.getId(), source)));
+                assertEquals(0, game.backs + game.menus);
+            }
+        }
+
+        RemoteGame game = game(new RecordingConnection());
+        assertTrue(game.handleKeyDown(event(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK, mouse.getId(),
+                InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_DPAD)));
+        assertTrue(game.handleKeyUp(event(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK, mouse.getId(),
+                InputDevice.SOURCE_KEYBOARD | InputDevice.SOURCE_DPAD)));
+        assertEquals(1, game.backs);
+    }
+
     @Test public void dpadAndSelectSendArrowKeysAndEnterWithMatchingReleases() {
         InputDevice remote = device(InputDevice.SOURCE_DPAD, InputDevice.KEYBOARD_TYPE_NON_ALPHABETIC);
         RecordingConnection connection = new RecordingConnection();
@@ -446,6 +483,7 @@ public class GameRemoteControlTest {
     private static class RecordingConnection extends NvConnection {
         final List<String> keys = new ArrayList<>();
         final List<Integer> buttons = new ArrayList<>();
+        final List<Integer> mouseButtons = new ArrayList<>();
         RecordingConnection() {
             super(null, new ComputerDetails.AddressTuple("127.0.0.1", 47989), 47984, "test",
                     new StreamConfiguration.Builder().build(), null, null);
@@ -453,6 +491,8 @@ public class GameRemoteControlTest {
         @Override public void sendKeyboardInput(short key, byte direction, byte modifiers, byte flags) {
             keys.add((key & 0xff) + ":" + direction);
         }
+        @Override public void sendMouseButtonDown(byte mouseButton) { mouseButtons.add(mouseButton & 0xff); }
+        @Override public void sendMouseButtonUp(byte mouseButton) { mouseButtons.add(-(mouseButton & 0xff)); }
         @Override public void sendControllerInput(short number, short mask, int buttons, byte leftTrigger,
                                                    byte rightTrigger, short leftX, short leftY, short rightX, short rightY) {
             this.buttons.add(buttons);
