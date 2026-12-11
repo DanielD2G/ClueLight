@@ -430,6 +430,12 @@ fn an_interrupted_import_is_wiped_only_when_no_rubylight_exists_yet() -> Result<
         profile.join("sunshine.conf").is_file(),
         "installed profile was wiped"
     );
+    // The settings stay, but the stale journal is cleared here too, so later
+    // setups do not re-report an import that will never resume.
+    assert!(
+        !import_marker_path(&profile).exists(),
+        "journal kept in the service-exists branch"
+    );
     Ok(())
 }
 #[test]

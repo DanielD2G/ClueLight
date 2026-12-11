@@ -315,6 +315,11 @@ pub(super) fn recover_interrupted_import(found: &detect::Found, profile: &Path) 
             "an import into {} was interrupted, but a Rubylight service or Apps entry exists, so its settings are left untouched",
             profile.display()
         ));
+        // The settings stay, but the stale journal goes: it described an import
+        // that will never be resumed into a profile that is already Rubylight's
+        // own, and leaving it would re-report (and re-enter this branch) on
+        // every later setup.
+        clear_import_marker(profile);
         return Ok(());
     }
     let (Some(source), Some(marked_profile)) =
