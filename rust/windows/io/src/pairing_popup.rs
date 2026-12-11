@@ -27,17 +27,18 @@ const POLL_INTERVAL_MS: u32 = 33;
 const WM_DISMISS_POPUP: u32 = WM_APP + 21;
 
 // 7.0 dark media palette (GDI COLORREF is 0x00BBGGRR).
-const BG_BACKDROP: u32 = 0x0012_0D0B; // #0b0d12
-const BG_CARD: u32 = 0x0021_1814; // #141821
-const BG_BUTTON: u32 = 0x002E_241F; // #1f242e
-const BG_BUTTON_FOCUS: u32 = 0x0042_12C4; // #c41242 (Rubylight brand accent)
+// ClueHost: ClueHost's Graphite surfaces and blue (rust/web/src/styles/cluehost-theme.css).
+const BG_BACKDROP: u32 = 0x000D_0B0A; // #0a0b0d
+const BG_CARD: u32 = 0x0017_1412; // #121417
+const BG_BUTTON: u32 = 0x0022_1D1A; // #1a1d22
+const BG_BUTTON_FOCUS: u32 = 0x00C0_6C0A; // #0a6cc0 (ClueHost blue, 5.4:1 under white text)
 const BG_APPROVE: u32 = 0x0052_8C28; // #288c52
 const BG_APPROVE_DISABLED: u32 = 0x0026_211D; // muted
 const BG_DENY: u32 = 0x0033_2438; // subtle danger
 const BORDER_SUBTLE: u32 = 0x0044_3932;
-const BORDER_FOCUS: u32 = 0x0082_5DF4; // #f45d82
+const BORDER_FOCUS: u32 = 0x00FF_9F1A; // #1a9fff
 const TEXT_PRIMARY: u32 = 0x00F6_F1EE; // #eef1f6
-const TEXT_MUTED: u32 = 0x00B8_AAB0;
+const TEXT_MUTED: u32 = 0x00AF_A39A; // #9aa3af
 
 /// Tracked lifecycle slot preventing show/dismiss races and orphaned topmost popups.
 #[derive(Clone, Debug, PartialEq, Eq)]

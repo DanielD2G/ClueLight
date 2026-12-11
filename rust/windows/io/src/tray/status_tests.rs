@@ -19,12 +19,16 @@ fn token(css: &str, name: &str) -> [u8; 3] {
 fn the_status_colours_are_the_70_tokens() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/styles/tokens.css");
-    let css = std::fs::read_to_string(&path).expect("rust/web/src/styles/tokens.css");
+    // ClueHost: its theme sets these tokens over tokens.css, so it is read first.
+    let theme = path.with_file_name("cluehost-theme.css");
+    let css = std::fs::read_to_string(&theme).expect("rust/web/src/styles/cluehost-theme.css")
+        + &std::fs::read_to_string(&path).expect("rust/web/src/styles/tokens.css");
     assert_eq!(Status::Idle.color(), token(&css, "--brand"));
     assert_eq!(Status::Streaming.color(), token(&css, "--media-ok"));
     assert_eq!(Status::Attention.color(), token(&css, "--media-warn"));
     assert_eq!(Status::Error.color(), token(&css, "--media-danger"));
-    assert_eq!(BRAND, [0xc4, 0x12, 0x42]);
+    // ClueHost: the navy of ClueHost's mark.
+    assert_eq!(BRAND, [0x0f, 0x17, 0x20]);
 }
 
 fn luminance(rgb: [u8; 3]) -> f64 {
@@ -60,12 +64,14 @@ fn the_two_tone_ring_reads_on_light_and_dark_taskbars() {
     }
 }
 
-/// A square brand-like icon: opaque ruby with a transparent margin.
+/// A square brand-like icon: opaque brand colour with a transparent margin.
 fn icon(size: usize) -> Vec<u8> {
     let mut pixels = vec![0u8; size * size * 4];
     for y in 1..size - 1 {
         for x in 1..size - 1 {
-            pixels[(y * size + x) * 4..][..4].copy_from_slice(&[0x42, 0x12, 0xc4, 0xff]);
+            // ClueHost: BRAND, as BGRA.
+            pixels[(y * size + x) * 4..][..4]
+                .copy_from_slice(&[BRAND[2], BRAND[1], BRAND[0], 0xff]);
         }
     }
     pixels

@@ -94,14 +94,15 @@ fn colour(frame: &Frame, x: u32, y: u32) -> Rgb {
 fn couch_menu_render_golden_hash_per_page() {
     // Changing a page's look changes these: check the dump by eye, then
     // update them.
+    // ClueHost: its colours and badge (checked by eye in the dump, 2026-12-11).
     let golden = [
         (
             [1280, 720],
-            [16_611_423_062_435_694_303, 4_764_675_009_040_935_426],
+            [9_797_622_274_918_926_386, 14_063_291_760_363_515_554],
         ),
         (
             [3840, 2160],
-            [11_330_281_601_596_965_250, 12_983_685_394_941_064_539],
+            [12_052_337_060_360_601_527, 3_058_031_666_789_663_443],
         ),
     ];
     let mut got = Vec::new();
@@ -167,8 +168,9 @@ fn couch_menu_render_draws_cards_switches_sliders_and_markers() {
     // The card's rounded corner blends from stage to card.
     let corner = colour(&frame, pad_x / 2 + 1, top(end) + 3);
     assert!(corner != STAGE && corner != CARD, "{corner:?}");
-    // The header badge: ruby with a white mark, under it the rule.
-    assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 12), FOCUS_INK);
+    // ClueHost: the header badge is navy with ClueHost's blue window glyph, under it the rule.
+    assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 12), BRAND);
+    assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 10), FOCUS);
     assert_eq!(colour(&frame, pad_x + 12, pad_y + 4 + 1), BRAND);
     assert_eq!(colour(&frame, width / 2, pad_y + 31), HAIRLINE);
     // Night mode, off: a track pill with a muted knob on the left.

@@ -9,42 +9,47 @@ const fn hex(value: u32) -> Rgb {
     [(value >> 16) as u8, (value >> 8) as u8, value as u8]
 }
 
+// ClueHost: ClueHost's Graphite colours (rust/web/src/styles/cluehost-theme.css), not Rubylight's.
 /// The container behind everything.
-pub const STAGE: Rgb = hex(0x0d0f14);
+pub const STAGE: Rgb = hex(0x0e1013);
 /// A row card.
-pub const CARD: Rgb = hex(0x161922);
+pub const CARD: Rgb = hex(0x16191d);
 /// The container border and the rule under the header (`--media-line`).
-pub const HAIRLINE: Rgb = hex(0x2b3140);
+pub const HAIRLINE: Rgb = hex(0x262a31);
 /// Specular top rim along the outer studio shell (`--line-strong`).
-pub const EDGE_TOP: Rgb = hex(0x363e52);
+pub const EDGE_TOP: Rgb = hex(0x343a43);
 /// A slider's rail and an off switch's track.
-pub const TRACK: Rgb = hex(0x2b3140);
+pub const TRACK: Rgb = hex(0x262a31);
 /// Labels, the title and messages (`--ink`).
-pub const INK: Rgb = hex(0xf5f7fa);
+pub const INK: Rgb = hex(0xf2f4f7);
 /// Values (`--ink-2`).
-pub const INK_2: Rgb = hex(0xc8cedb);
+pub const INK_2: Rgb = hex(0xc5cbd4);
 /// Section labels, notes, the hint and locked rows (`--muted`).
-pub const MUTED: Rgb = hex(0x9aa3b5);
+pub const MUTED: Rgb = hex(0x9aa3af);
 /// The focused row's card (`--accent`).
-pub const FOCUS: Rgb = hex(0xce1e49);
+pub const FOCUS: Rgb = hex(0x1a9fff);
 /// Controls on the focused card (`--accent-strong`).
-pub const FOCUS_STRONG: Rgb = hex(0xab153b);
-/// Text on the focused card.
-pub const FOCUS_INK: Rgb = hex(0xffffff);
+pub const FOCUS_STRONG: Rgb = hex(0x1487db);
+/// Text on the focused card (`--accent-ink`).
+pub const FOCUS_INK: Rgb = hex(0x03111f);
 /// The header badge (`--brand`).
-pub const BRAND: Rgb = hex(0xc41242);
+pub const BRAND: Rgb = hex(0x0f1720);
 /// An on switch (`--ok`).
-pub const OK: Rgb = hex(0x45e0a0);
+pub const OK: Rgb = hex(0x4cd37f);
 /// `--warn`, for parity with the console; no state of the menu uses it yet.
-pub const WARN: Rgb = hex(0xf5b041);
+pub const WARN: Rgb = hex(0xffb547);
 /// A failure message (`--danger`).
-pub const ERROR: Rgb = hex(0xff7070);
+pub const ERROR: Rgb = hex(0xff8a80);
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const TOKENS: &str = include_str!("../../../../web/src/styles/tokens.css");
+    // ClueHost: its theme sets the colours over tokens.css, so its blocks are found first.
+    const TOKENS: &str = concat!(
+        include_str!("../../../../web/src/styles/cluehost-theme.css"),
+        include_str!("../../../../web/src/styles/tokens.css")
+    );
 
     fn luminance(colour: Rgb) -> f64 {
         let [r, g, b] = colour.map(|c| {

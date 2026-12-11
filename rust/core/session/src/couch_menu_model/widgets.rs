@@ -133,6 +133,8 @@ impl Canvas {
         });
     }
     /// A convex polygon, its coverage from 4x4 samples per pixel.
+    // ClueHost: only upstream's "R" badge drew polygons; kept so upstream changes still merge.
+    #[allow(dead_code)]
     pub fn polygon(&mut self, points: &[[f32; 2]], colour: Rgb) {
         let inside = |x: f32, y: f32| {
             let mut sign = 0.;
@@ -228,43 +230,31 @@ pub(super) fn chevron(canvas: &mut Canvas, [cx, cy]: [f32; 2], u: f32, right: bo
     canvas.capsule([tail, cy + half_h], [tip, cy], stroke, colour);
 }
 
-/// The Rubylight badge: a ruby rounded square of `size` at (`x`, `y`) with
-/// a crisp geometric white `"R"` mark.
+// ClueHost: ClueHost's mark (its app icon, docs/readme/icons/app.svg) in place of the "R".
+/// The ClueHost badge: a navy rounded square of `size` at (`x`, `y`) with ClueHost's blue
+/// window glyph (a frame, a title bar rule and a sidebar rule), on whole pixels so it stays
+/// crisp.
 pub(super) fn badge(canvas: &mut Canvas, [x, y]: [f32; 2], size: f32) {
     canvas.rounded([x, y, size, size], size * 0.25, BRAND);
-    let at = |fx: f32, fy: f32| [x + fx * size, y + fy * size];
-    // Upper bowl and left vertical stem of the geometric "R".
+    let stroke = (size * 0.07).round().max(2.);
+    let [left, right] = [0.18, 0.82].map(|f| (x + f * size).round());
+    let [top, bottom] = [0.24, 0.76].map(|f| (y + f * size).round());
+    let (w, h) = (right - left, bottom - top);
+    canvas.rounded([left, top, w, h], stroke * 1.25, FOCUS);
     canvas.rounded(
-        [x + 0.27 * size, y + 0.21 * size, 0.47 * size, 0.37 * size],
-        0.185 * size,
-        FOCUS_INK,
-    );
-    canvas.rounded(
-        [x + 0.27 * size, y + 0.21 * size, 0.15 * size, 0.58 * size],
-        0.02 * size,
-        FOCUS_INK,
-    );
-    // Open counter inside the bowl.
-    canvas.rounded(
-        [x + 0.42 * size, y + 0.33 * size, 0.18 * size, 0.13 * size],
-        0.065 * size,
-        BRAND,
-    );
-    canvas.rounded(
-        [x + 0.42 * size, y + 0.33 * size, 0.10 * size, 0.13 * size],
-        0.01 * size,
-        BRAND,
-    );
-    // Diagonal right leg sitting flush on the baseline.
-    canvas.polygon(
-        &[
-            at(0.46, 0.52),
-            at(0.61, 0.52),
-            at(0.76, 0.79),
-            at(0.60, 0.79),
+        [
+            left + stroke,
+            top + stroke,
+            w - 2. * stroke,
+            h - 2. * stroke,
         ],
-        FOCUS_INK,
+        stroke * 0.25,
+        BRAND,
     );
+    let rule = top + (0.17 * size).round();
+    canvas.rounded([left, rule, w, stroke], 0., FOCUS);
+    let side = left + (0.17 * size).round();
+    canvas.rounded([side, rule, stroke, bottom - rule], 0., FOCUS);
 }
 
 /// A rounded footer keycap pill (`EDGE_TOP` 1-px border around `CARD`).
