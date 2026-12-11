@@ -82,17 +82,15 @@ fn every_status_badges_the_bottom_right_corner_at_every_size() {
         let (diameter, _, _) = badge_geometry(size);
         let ratio = diameter / size as f32;
         assert!((0.4..=0.5).contains(&ratio), "{size}px badge is {ratio:.2}");
+        // Top/left edge of the badge's bounding box: `[box_edge, size)` square.
+        let box_edge = size - diameter as usize;
         for status in [Status::Streaming, Status::Attention, Status::Error] {
             let mut pixels = icon(size);
             assert!(composite(&mut pixels, size, size, status));
             assert_eq!(pixels.len(), size * size * 4);
-            let centre = (size as f32 - diameter / 2.0) as usize;
-            assert_eq!(
-                rgb_at(&pixels, size, centre, centre),
-                status.color(),
-                "{status:?} at {size}px"
-            );
-            // The corner pixel of the badge's bounding box stays outside the circle.
+            let radius = diameter / 2.0;
+            let centre = (size as f32 - radius) as usize;
+            // The corner pixel of the badge's bounding box stays outside the badge.
             assert_eq!(rgb_at(&pixels, size, 1, 1), BRAND);
             // The ring: a dark pixel and a near-white pixel inside the badge.
             let badge: Vec<[u8; 3]> = (size - diameter as usize..size)
@@ -108,8 +106,76 @@ fn every_status_badges_the_bottom_right_corner_at_every_size() {
                 badge.iter().any(|p| p.iter().all(|c| *c >= 0xd0)),
                 "{size}px light hairline"
             );
-            // The badge is (nearly) opaque where it covers the transparent margin.
-            assert!(pixels[(centre * size + size - 1) * 4 + 3] >= 0xf0);
+            // Per-shape probes: every badge shares the bounding box above, but
+            // Streaming is a circle, Attention a triangle (apex up) and Error a
+            // diamond, so only the circle/diamond are pure fill at the shared
+            // centre and reach the right edge at centre height.
+            match status {
+                Status::Streaming | Status::Error => {
+                    assert_eq!(
+                        rgb_at(&pixels, size, centre, centre),
+                        status.color(),
+                        "{status:?} at {size}px"
+                    );
+                    // The badge is (nearly) opaque where it covers the transparent margin.
+                    assert!(
+                        pixels[(centre * size + size - 1) * 4 + 3] >= 0xf0,
+                        "{status:?} at {size}px right edge"
+                    );
+                    // The circle stays inside the box; the diamond's top vertex
+                    // pokes one pixel above it.
+                    let above = rgb_at(&pixels, size, centre, box_edge - 1);
+                    if status == Status::Error {
+                        assert_ne!(above, BRAND, "{status:?} at {size}px diamond vertex");
+                    } else {
+                        assert_eq!(above, BRAND, "{status:?} at {size}px above the circle");
+                    }
+                }
+                Status::Attention => {
+                    // Triangle: apex at the top-centre of the box, nothing above
+                    // it, empty at left-middle and right-middle of the box, and
+                    // its base near the bottom.
+                    assert_ne!(
+                        rgb_at(&pixels, size, centre, box_edge),
+                        BRAND,
+                        "Attention at {size}px triangle apex"
+                    );
+                    assert_eq!(
+                        rgb_at(&pixels, size, centre, box_edge - 1),
+                        BRAND,
+                        "Attention at {size}px above the apex"
+                    );
+                    assert_eq!(
+                        rgb_at(&pixels, size, box_edge, centre),
+                        BRAND,
+                        "Attention at {size}px left of the triangle"
+                    );
+                    assert_eq!(
+                        pixels[(centre * size + size - 1) * 4 + 3],
+                        0,
+                        "Attention at {size}px right of the triangle"
+                    );
+                    let base = (size as f32 - radius * 0.2) as usize;
+                    assert_ne!(
+                        rgb_at(&pixels, size, centre, base),
+                        BRAND,
+                        "Attention at {size}px triangle base"
+                    );
+                    // Pure fill at the triangle's centroid (`centre` height plus
+                    // a fifth of the radius), where the rings leave any: at
+                    // 16 px the 1.75 px of rings span the triangle's ~2.2 px
+                    // inradius, so no pixel there is pure fill.
+                    if size >= 24 {
+                        let centroid = (size as f32 - radius * 0.8) as usize;
+                        assert_eq!(
+                            rgb_at(&pixels, size, centre, centroid),
+                            status.color(),
+                            "Attention at {size}px centroid"
+                        );
+                    }
+                }
+                Status::Idle => unreachable!("only the badged statuses are looped"),
+            }
         }
     }
 }
