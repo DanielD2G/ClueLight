@@ -1,0 +1,101 @@
+"""Check that a packaged ClueHost names nothing of stock Rubylight's.
+
+ClueHost (ClueLight's product) is built from Rubylight's tree and keeps Rubylight's executable names, so
+what keeps an installed stock Rubylight safe is that the setup and the binaries carry ClueHost's
+identity (rust/core/session/src/cluehost_identity.rs) and none of stock's. CI runs this
+on the package that rust/build.ps1 -Package makes:
+
+    python cluelight/tools/check_package.py <target>/butterpollo-rust-release
+
+It fails, listing every problem, when:
+- the launcher is not "Start ClueHost.exe", or "Start Rubylight.exe" is still there;
+- a shipped program's version information does not name ClueHost as its product and company;
+- the setup (which installs, replaces and uninstalls) names one of stock Rubylight's services,
+  keys, files or names, or lacks one of ClueHost's.
+"""
+import pathlib
+import re
+import sys
+
+PROGRAMS = ('butterpollo.exe', 'butterpollo-service.exe', 'Start ClueHost.exe', 'butterpollo-setup.exe')
+SETUP = 'butterpollo-setup.exe'
+# What only stock Rubylight calls its own. ApolloService is not here: Apollo and Vibepollo use it
+# too, and the setup replaces them; it acts on that service only when it does not run stock's
+# program (rust/setup/src/cluehost_owner.rs).
+STOCK = (
+    'RubylightService',
+    'SOFTWARE\\Rubylight',
+    'Rubylight local console',
+    'Start Rubylight.exe',
+    'Start Butterpollo.exe',
+    'Rubylight.lnk',
+    'Butterpollo.lnk',
+    'ButterpolloRust',
+)
+# What the setup must carry, so the check above is not passed by a setup that names nothing.
+OURS = (
+    'SOFTWARE\\Clue\\ClueHost',
+    'ClueHostBeside',
+    'ClueHost2',
+    'ClueHost local console',
+    'ClueHost Streaming',
+    'Start ClueHost.exe',
+)
+
+
+def forms(text):
+    """The bytes `text` can be stored as in a program: UTF-8 and UTF-16LE."""
+    return (text.encode('utf-8'), text.encode('utf-16-le'))
+
+
+def contains(data, text):
+    return any(form in data for form in forms(text))
+
+
+def version_values(data, key):
+    """Every UTF-16 string that follows `key` as a StringFileInfo value would. A program may hold
+    the key's text elsewhere too (butterpollo.exe reads Windows' own ProductName), so the
+    version resource's value is one of these."""
+    pattern = re.escape(key.encode('utf-16-le')) + rb'(?:\x00\x00)+((?:[^\x00]\x00)+)\x00\x00'
+    return [match[1].decode('utf-16-le', 'replace') for match in re.finditer(pattern, data)]
+
+
+def problems(root):
+    found = []
+    if not (root / 'Start ClueHost.exe').is_file():
+        found.append('Start ClueHost.exe is missing')
+    if (root / 'Start Rubylight.exe').exists():
+        found.append('Start Rubylight.exe is still packaged')
+    for name in PROGRAMS:
+        path = root / name
+        if not path.is_file():
+            found.append(f'{name} is missing')
+            continue
+        data = path.read_bytes()
+        for key in ('ProductName', 'CompanyName'):
+            values = version_values(data, key)
+            if 'ClueHost' not in values or 'Rubylight' in values:
+                found.append(f'{name}: {key} is {values!r}, not ClueHost')
+    setup = root / SETUP
+    if setup.is_file():
+        data = setup.read_bytes()
+        found += [f'{SETUP} names stock Rubylight\'s {text!r}' for text in STOCK if contains(data, text)]
+        found += [f'{SETUP} lacks ClueHost\'s {text!r}' for text in OURS if not contains(data, text)]
+    return found
+
+
+def main(argv):
+    if len(argv) != 2:
+        print(__doc__.strip().splitlines()[0], file=sys.stderr)
+        print(f'usage: {argv[0]} <package folder>', file=sys.stderr)
+        return 2
+    found = problems(pathlib.Path(argv[1]))
+    for problem in found:
+        print(f'error: {problem}', file=sys.stderr)
+    if not found:
+        print('the package names ClueHost and nothing of stock Rubylight\'s')
+    return 1 if found else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv))

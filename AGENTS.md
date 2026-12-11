@@ -1,3 +1,7 @@
+<!-- ClueLight: this block is ClueLight's; everything below it is Rubylight's AGENTS.md, unchanged. -->
+**This repository is ClueLight, a fork of Rubylight (`DanielD2G/ClueLight`). Read [`cluelight/AGENTS.md`](cluelight/AGENTS.md) first: where it and the notes below disagree, it wins.** In particular, never run `gh` against `RamazanKara/Rubylight`, never open a pull request, issue or comment there, and never push to it or tag a release. Pass `--repo DanielD2G/ClueLight` to `gh`.
+<!-- /ClueLight -->
+
 # Notes for AI coding agents
 
 Rubylight is a Windows game-streaming host for Moonlight clients on AMD Radeon and NVIDIA, written by **RamazanKara** (<https://github.com/RamazanKara/Rubylight>) and licensed **GPL-3.0-only** ([LICENSE](LICENSE)). It builds on other people's work. [NOTICE](NOTICE) credits each port file by file, with the upstream project, its authors and license; [rust/THIRD_PARTY.md](rust/THIRD_PARTY.md) and the README credits name them too. Read the NOTICE entry before changing or copying ported code, and keep each license notice with it (texts in `third-party/licenses/`).

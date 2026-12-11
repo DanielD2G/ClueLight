@@ -1,3 +1,9 @@
+<!-- ClueLight: this block is ClueLight's; everything below it is Rubylight's README, unchanged. -->
+> **ClueLight** is the successor of ClueHost, the Windows streaming host for [Clue](https://github.com/DanielD2G/Clue), built on the Rubylight base. It is a fork of [Rubylight](https://github.com/RamazanKara/Rubylight) by its author, RamazanKara, modified since 2026-12-11. It keeps Rubylight's protocol and its Moonlight compatibility, and adds what ClueHost brought: launch modes, Xbox mode, local PIN entry, and a setup that replaces an old ClueHost and leaves stock Rubylight alone. GPL-3.0, like Rubylight. ClueLight is not affiliated with or supported by Rubylight's author: please report ClueLight problems in [DanielD2G/ClueLight](https://github.com/DanielD2G/ClueLight), not to Rubylight.
+>
+> Until the product rename lands, the installed program still calls itself ClueHost. ClueLight's changes, how it follows Rubylight's releases and what it ported from ClueHost's C++ host: [`cluelight/docs/README.md`](cluelight/docs/README.md). ClueHost's earlier studies and measurements stay in [DanielD2G/ClueHost](https://github.com/DanielD2G/ClueHost/tree/master/docs). The rest of this page is Rubylight's own README: its downloads, releases and support links are Rubylight's, not ClueLight's.
+<!-- /ClueLight -->
+
 <p align="center">
   <img src="docs/media/banner.svg" width="900" alt="Rubylight: Written in Rust. Built for Radeon and NVIDIA. Made for Moonlight.">
 </p>

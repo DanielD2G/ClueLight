@@ -1,0 +1,4 @@
+# ClueLight's own files. Upstream's .gitignore at the repository root covers Rubylight's tree.
+
+# Build products of the measurement tools (cluelight/ui/.gitignore covers its target/)
+/tools/photon/*.exe
