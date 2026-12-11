@@ -587,12 +587,29 @@ fn startup_frames_cap_batch_burst_and_keep_steady_state_unchanged() {
 
 #[test]
 fn enobufs_wait_widens_startup_window_without_changing_steady_state() {
+    let slow = Duration::from_millis(33);
+    let fast = Duration::from_millis(4);
     for frame in 1..=STARTUP_ENOBUFS_FRAMES {
-        assert_eq!(enobufs_frame_wait(frame), STARTUP_ENOBUFS_WAIT);
+        // Startup keeps its wider budget at any refresh rate.
+        assert_eq!(enobufs_frame_wait(frame, slow), STARTUP_ENOBUFS_WAIT);
+        assert_eq!(enobufs_frame_wait(frame, fast), STARTUP_ENOBUFS_WAIT);
     }
-    assert_eq!(enobufs_frame_wait(0), SEND_FRAME_WAIT);
+    // Steady state scales to one frame period, capped at SEND_FRAME_WAIT.
+    assert_eq!(enobufs_frame_wait(0, slow), SEND_FRAME_WAIT);
     assert_eq!(
-        enobufs_frame_wait(STARTUP_ENOBUFS_FRAMES + 1),
+        enobufs_frame_wait(STARTUP_ENOBUFS_FRAMES + 1, slow),
+        SEND_FRAME_WAIT
+    );
+    assert_eq!(enobufs_frame_wait(STARTUP_ENOBUFS_FRAMES + 1, fast), fast);
+    assert_eq!(
+        enobufs_frame_wait(STARTUP_ENOBUFS_FRAMES + 1, SEND_FRAME_WAIT),
+        SEND_FRAME_WAIT
+    );
+    assert_eq!(
+        enobufs_frame_wait(
+            STARTUP_ENOBUFS_FRAMES + 1,
+            SEND_FRAME_WAIT + Duration::from_millis(1)
+        ),
         SEND_FRAME_WAIT
     );
 }

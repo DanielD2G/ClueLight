@@ -219,7 +219,10 @@ impl InlineSender {
         // The frame's batches share one wait for a full socket.
         self.batch.begin_frame_with_enobufs(
             butterpollo_media_policy::network_pacing::frame_send_wait(ctx.stream_period),
-            butterpollo_media_policy::network_pacing::enobufs_frame_wait(wire_frame),
+            butterpollo_media_policy::network_pacing::enobufs_frame_wait(
+                wire_frame,
+                ctx.stream_period,
+            ),
         );
         'blocks: loop {
             let block_started = Instant::now();

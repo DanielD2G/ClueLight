@@ -156,6 +156,7 @@ impl InlineSender {
                             ),
                             butterpollo_media_policy::network_pacing::enobufs_frame_wait(
                                 wire_frame,
+                                ctx.stream_period,
                             ),
                         );
                         self.next_wire_frame
