@@ -35,7 +35,12 @@ fn in_console_session() -> bool {
     // SAFETY: plain queries by value, no pointers to borrowed data beyond the out-param.
     unsafe {
         let mut session = 0u32;
-        if windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(GetCurrentProcessId(), &mut session).is_err() {
+        if windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(
+            GetCurrentProcessId(),
+            &mut session,
+        )
+        .is_err()
+        {
             return true;
         }
         session == windows::Win32::System::RemoteDesktop::WTSGetActiveConsoleSessionId()
