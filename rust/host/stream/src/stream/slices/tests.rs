@@ -13,6 +13,7 @@ fn unit(unit: Unit, bytes: &[u8]) -> Encoded {
         reencoded: false,
         frame_cap_target: None,
         latency: None,
+        ready_at: None,
         presentation: None,
     }
 }
@@ -319,6 +320,7 @@ fn stamps_of_a_streamed_frame_keep_the_stage_order() {
         published: at(150),
         claimed: at(200),
         submitted: at(700),
+        ready: at(700),
     };
     // The first unit came in at 1.0 ms and the last, much later, at 7.9 ms; the
     // first block left at 1.5 ms and the last packet at 8.0 ms.
@@ -332,7 +334,7 @@ fn stamps_of_a_streamed_frame_keep_the_stage_order() {
     );
     assert_eq!(
         stamps.stages(),
-        [0, 100, 50, 50, 500, 7200, 0, 0, 0, 100],
+        [0, 100, 50, 50, 500, 0, 7200, 0, 0, 0, 100],
         "encode ends at the last unit; what left earlier is not counted again"
     );
     assert_eq!(stamps.total(), 8000);

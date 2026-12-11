@@ -218,6 +218,7 @@ impl Session {
                         reencoded: false,
                         frame_cap_target: pending.frame_cap_target,
                         latency: Some(pending.started.elapsed()),
+                        ready_at: Some(Instant::now()),
                         presentation: Some(pending.presentation),
                     });
                 }
@@ -262,6 +263,7 @@ impl Session {
                         reencoded: whole && pending.reencoded,
                         frame_cap_target: pending.frame_cap_target,
                         latency: Some(pending.started.elapsed()),
+                        ready_at: Some(Instant::now()),
                         presentation: Some(pending.presentation),
                     },
                     idr,
@@ -432,6 +434,7 @@ impl Session {
                 reencoded: front.reencoded,
                 frame_cap_target: front.frame_cap_target,
                 latency: Some(front.started.elapsed()),
+                ready_at: Some(extracted.ready_at),
                 presentation: Some(front.presentation),
             };
             encoder::ensure_static_hdr_frame(&self.stream, &front.hdr_metadata, &mut encoded);

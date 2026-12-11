@@ -29,7 +29,10 @@ impl InlineSender {
             let claimed = polled.checked_sub(encode).unwrap_or(polled);
             let captured = frame.presentation.unwrap_or(claimed);
             let age = micros(claimed.saturating_duration_since(captured));
-            let claim = ctx.claims.borrow_mut().take(frame.presentation);
+            let claim = ctx
+                .claims
+                .borrow_mut()
+                .take(frame.presentation, frame.ready_at);
             let stamp = self
                 .present_stamper
                 .as_mut()

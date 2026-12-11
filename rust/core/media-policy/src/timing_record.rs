@@ -188,6 +188,7 @@ mod tests {
             published: us(400),
             claimed: us(500),
             submitted: us(700),
+            ready: us(700),
             encoded: us(3_200),
             packetized: us(3_300),
             prepared: us(3_400),

@@ -45,6 +45,7 @@ fn stopping_interrupts_a_paced_wait_without_sending_another_packet() -> Result<(
             reencoded: false,
             frame_cap_target: None,
             latency: None,
+            ready_at: None,
             presentation: None,
         }],
         client.local_addr()?,
@@ -117,6 +118,7 @@ fn a_pyrowave_picture_yields_host_timing_stages_and_a_record_row() {
         published: ago(4),
         claimed: ago(3),
         submitted: ago(2),
+        ready: ago(2),
     });
     let picture = Encoded {
         framing: None,
@@ -129,6 +131,7 @@ fn a_pyrowave_picture_yields_host_timing_stages_and_a_record_row() {
         reencoded: false,
         frame_cap_target: None,
         latency: Some(Duration::from_millis(3)),
+        ready_at: None,
         presentation: Some(ago(6)),
     };
     sender
@@ -228,6 +231,7 @@ fn a_sent_pyrowave_picture_is_recorded_for_the_link_rate_controller() {
                 reencoded: false,
                 frame_cap_target: None,
                 latency: None,
+                ready_at: None,
                 presentation: None,
             }],
             client.local_addr().unwrap(),
@@ -324,6 +328,7 @@ fn prepared_intra_frames_freeze_timing_and_keep_only_the_newest_waiter() {
             reencoded: false,
             frame_cap_target: None,
             latency: Some(Duration::from_millis(12)),
+            ready_at: None,
             presentation: None,
         };
         let tick = Instant::now() - Duration::from_millis(2);
@@ -434,6 +439,7 @@ fn an_idle_sender_gets_each_block_as_it_is_built() {
                         reencoded: false,
                         frame_cap_target: None,
                         latency: None,
+                        ready_at: None,
                         presentation: None,
                     }],
                     "127.0.0.1:12345".parse().unwrap(),

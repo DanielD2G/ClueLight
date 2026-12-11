@@ -493,6 +493,7 @@ fn a_sent_picture_feeds_the_client_report_and_the_record_sink_alike() {
         published: us(250),
         claimed: us(300),
         submitted: us(500),
+        ready: us(500),
         encoded: us(2_500),
         packetized: us(2_600),
         prepared: us(2_700),
@@ -541,7 +542,7 @@ fn the_session_info_names_the_stage_that_took_the_time_pictures_lost() {
     let session = Session::new(launch("stutter", Role::Stream), Negotiated::default());
     let start = Instant::now();
     let stamped = |stages: [u64; 9], at: Instant| {
-        let mut points = [at; 11];
+        let mut points = [at; 12];
         for (index, us) in stages.into_iter().enumerate() {
             points[index + 2] = points[index + 1] + Duration::from_micros(us);
         }
@@ -552,6 +553,7 @@ fn the_session_info_names_the_stage_that_took_the_time_pictures_lost() {
             published: points[3],
             claimed: points[4],
             submitted: points[5],
+            ready: points[5],
             encoded: points[6],
             packetized: points[7],
             prepared: points[8],

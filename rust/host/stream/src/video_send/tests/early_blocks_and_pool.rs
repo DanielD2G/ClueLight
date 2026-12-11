@@ -117,6 +117,7 @@ fn a_whole_frame_sent_block_by_block_arrives_whole_and_is_timed_once() {
         published: now,
         claimed: now,
         submitted: now,
+        ready: now,
     });
     let mut picture = keyframe(600);
     picture.presentation = Some(now);
@@ -462,6 +463,7 @@ fn gf16_frame_past_four_blocks_sends_early_blocks_without_panic_and_prerecords_l
         reencoded: false,
         frame_cap_target: None,
         latency: None,
+        ready_at: None,
         presentation: None,
     };
 

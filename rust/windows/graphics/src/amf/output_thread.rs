@@ -22,6 +22,8 @@ pub(super) struct ExtractedOutput {
     pub(super) kind: Option<i64>,
     pub(super) picture_type: Option<i64>,
     pub(super) bytes: Vec<u8>,
+    /// When QueryOutput returned the finished picture: the hardware was done.
+    pub(super) ready_at: Instant,
 }
 
 /// One queued item produced by [`OutputThread`].
@@ -91,6 +93,7 @@ unsafe fn extract_and_release(
     read_kind: bool,
     data: *mut AMFData,
 ) -> Result<ExtractedOutput, AMF_RESULT> {
+    let ready_at = Instant::now();
     // SAFETY: `data` is an owned `AMFBuffer` (inherits `AMFData`) returned by `QueryOutput`.
     // We validate size and native pointer before copying, and always Release before returning.
     unsafe {
@@ -139,6 +142,7 @@ unsafe fn extract_and_release(
             kind,
             picture_type,
             bytes,
+            ready_at,
         })
     }
 }

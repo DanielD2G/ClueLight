@@ -28,6 +28,7 @@ pub(super) fn frame(index: u8) -> Encoded {
         reencoded: false,
         frame_cap_target: None,
         latency: None,
+        ready_at: None,
         presentation: None,
     }
 }
@@ -99,6 +100,7 @@ pub(super) fn unit(
         reencoded: false,
         frame_cap_target: None,
         latency: None,
+        ready_at: None,
         presentation: None,
     }
 }

@@ -57,6 +57,8 @@ pub(super) struct ExtractedBitstream {
     pub(super) idr: bool,
     pub(super) size: usize,
     pub(super) bytes: Vec<u8>,
+    /// When the completion event signaled: the hardware was done.
+    pub(super) ready_at: Instant,
 }
 
 struct Shared {
@@ -268,6 +270,7 @@ fn process_job(
     if wait.0 != WAIT_OBJECT_0.0 + 1 {
         bail!("NVENC completion event failed");
     }
+    let ready_at = Instant::now();
 
     let raw = session.raw as *mut c_void;
     let output = job.output as NV_ENC_OUTPUT_PTR;
@@ -319,6 +322,7 @@ fn process_job(
                 idr,
                 size,
                 bytes,
+                ready_at,
             })
         })();
         // SAFETY: `output` was locked by the successful `nvEncLockBitstream` above.

@@ -142,6 +142,7 @@ fn sender_handoff_benchmark() -> Result<()> {
                 reencoded: false,
                 frame_cap_target: None,
                 latency: None,
+                ready_at: None,
                 presentation: None,
             };
             encoded.bytes[..8].copy_from_slice(&(index as u64).to_le_bytes());

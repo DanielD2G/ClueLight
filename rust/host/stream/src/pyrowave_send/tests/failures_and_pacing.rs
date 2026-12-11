@@ -203,6 +203,7 @@ fn a_streamed_frame_goes_out_whole() {
                 reencoded: false,
                 frame_cap_target: None,
                 latency: None,
+                ready_at: None,
                 presentation: None,
             }],
             client.local_addr().unwrap(),

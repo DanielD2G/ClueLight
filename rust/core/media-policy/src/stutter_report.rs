@@ -89,17 +89,17 @@ impl Picture {
         }
     }
 
-    /// Groups the ten stage samples [`crate::performance::STAGES`] taken for a
-    /// picture (the longer slice holds the total and the capture ages, which
-    /// are not stages).
+    /// Groups the eleven stage samples [`crate::performance::STAGES`] taken
+    /// for a picture (the longer slice holds the total and the capture ages,
+    /// which are not stages).
     pub fn of(stages: &[u32]) -> Self {
         let at = |index: usize| u64::from(stages.get(index).copied().unwrap_or(0));
         Self {
             capture: at(0) + at(1) + at(2) + at(3),
             convert: at(4),
-            encode: at(5),
-            packetize: at(6) + at(7),
-            send: at(8) + at(9),
+            encode: at(5) + at(6),
+            packetize: at(7) + at(8),
+            send: at(9) + at(10),
         }
     }
 

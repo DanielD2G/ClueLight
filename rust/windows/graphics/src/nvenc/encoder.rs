@@ -1197,6 +1197,7 @@ mod repeat_dynamic_tests {
             reencoded: false,
             frame_cap_target: None,
             latency: None,
+            ready_at: None,
             presentation: None,
         };
 

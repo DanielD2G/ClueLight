@@ -40,6 +40,11 @@ pub struct Encoded {
     pub frame_cap_target: Option<u64>,
     /// Submission through completed codec output, including asynchronous work.
     pub latency: Option<std::time::Duration>,
+    /// When the hardware first reported the frame complete (the NVENC
+    /// fence/event, AMF's output-thread push, or PyroWave's settle), before
+    /// this thread collected it. `None` for an encoder that does not say:
+    /// the collect stage is then zero and the whole span stays `latency`.
+    pub ready_at: Option<std::time::Instant>,
     pub presentation: Option<std::time::Instant>,
 }
 impl Encoded {

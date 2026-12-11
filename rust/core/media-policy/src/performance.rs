@@ -159,8 +159,12 @@ pub struct Stamps {
     /// The stream thread took the picture to encode.
     pub claimed: Instant,
     /// The encoder accepted the converted picture. An encoder that does not
-    /// say when gives the claim, which puts its conversion in `encode`.
+    /// say when gives the claim, which puts its conversion in `encode_hw`.
     pub submitted: Instant,
+    /// The hardware first reported the picture complete (NVENC's fence/event,
+    /// AMF's output-thread push, or PyroWave's settle), before the stream
+    /// thread collected it. Equal to `encoded` when the encoder does not say.
+    pub ready: Instant,
     /// The encoded frame was in the host's hands.
     pub encoded: Instant,
     /// Packetization began.
@@ -185,13 +189,14 @@ pub struct Streamed {
     pub early_blocks: u32,
 }
 /// The stages between consecutive `Stamps`, in their order.
-pub const STAGES: [&str; 10] = [
+pub const STAGES: [&str; 11] = [
     "delivery",
     "capture",
     "hold",
     "claim",
     "convert",
-    "encode",
+    "encode_hw",
+    "collect",
     "queue",
     "packetize",
     "send_queue",
@@ -201,7 +206,7 @@ impl Stamps {
     /// Microseconds spent in each of `STAGES`. A point earlier than the one
     /// before it (a present stamp clamped to arrival) counts as reached with
     /// it, so no stage is negative and the stages add up to `total`.
-    pub fn stages(&self) -> [u64; 10] {
+    pub fn stages(&self) -> [u64; 11] {
         let points = [
             self.presented,
             self.detected,
@@ -209,6 +214,7 @@ impl Stamps {
             self.published,
             self.claimed,
             self.submitted,
+            self.ready,
             self.encoded,
             self.packetized,
             self.prepared,
@@ -216,7 +222,7 @@ impl Stamps {
             self.last_sent,
         ];
         let mut reached = points[0];
-        let mut stages = [0; 10];
+        let mut stages = [0; 11];
         for (stage, point) in stages.iter_mut().zip(&points[1..]) {
             let next = reached.max(*point);
             *stage = micros(next.duration_since(reached));
@@ -265,6 +271,9 @@ pub struct Claim {
     pub published: Instant,
     pub claimed: Instant,
     pub submitted: Instant,
+    /// When the hardware reported the picture complete; `submitted` when the
+    /// encoder does not say, so no time is claimed as external.
+    pub ready: Instant,
 }
 impl Claim {
     pub fn sent(
@@ -281,6 +290,7 @@ impl Claim {
             published: self.published,
             claimed: self.claimed,
             submitted: self.submitted,
+            ready: self.ready,
             encoded,
             packetized,
             // Inline packetization interleaves with sends. Its old packetize
@@ -307,10 +317,14 @@ impl Claims {
     /// The claim of the picture whose frame the encoder returned with
     /// `presentation`. Encoders return frames in order, so the claims before
     /// it got no frame and are dropped. A static repeat has no claim.
-    pub fn take(&mut self, presentation: Option<Instant>) -> Option<Claim> {
+    /// `ready` is when the hardware reported that frame complete; without it
+    /// the encoder does not say, and the whole encode counts as the host's.
+    pub fn take(&mut self, presentation: Option<Instant>, ready: Option<Instant>) -> Option<Claim> {
         let index = self.0.iter().position(|c| Some(c.key) == presentation)?;
         self.0.drain(..index);
-        self.0.pop_front()
+        let mut claim = self.0.pop_front()?;
+        claim.ready = ready.unwrap_or(claim.submitted);
+        Some(claim)
     }
 }
 /// Stage samples are kept as long as the 5 s timing log apart, so each line
@@ -567,15 +581,16 @@ impl Performance {
             hold_us = micros[2],
             claim_us = micros[3],
             convert_us = micros[4],
-            encode_us = micros[5],
-            queue_us = micros[6],
-            packetize_us = micros[7],
-            send_queue_us = micros[8],
-            send_us = micros[9],
-            present_to_sent_us = micros[10],
-            moonlight_host_us = micros[11],
-            acquire_to_claim_us = micros[12],
-            acquire_to_submit_us = micros[13],
+            encode_hw_us = micros[5],
+            collect_us = micros[6],
+            queue_us = micros[7],
+            packetize_us = micros[8],
+            send_queue_us = micros[9],
+            send_us = micros[10],
+            present_to_sent_us = micros[11],
+            moonlight_host_us = micros[12],
+            acquire_to_claim_us = micros[13],
+            acquire_to_submit_us = micros[14],
             "picture"
         );
         let at = stamps.last_sent;

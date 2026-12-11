@@ -243,10 +243,11 @@ fn fec_frame_slots_report_what_retaining_every_frame_did() {
         );
     }
 }
-/// A picture's stamps from the nine stage times after delivery, in
-/// microseconds; the synthetic picture has no delivery gap.
+/// A picture's stamps from the nine stage times after delivery and ready, in
+/// microseconds; the synthetic picture has no delivery gap and the hardware
+/// is ready at submission.
 fn stamped(start: Instant, stages: [u64; 9]) -> Stamps {
-    let mut points = [start; 11];
+    let mut points = [start; 12];
     for (index, us) in stages.into_iter().enumerate() {
         points[index + 2] = points[index + 1] + Duration::from_micros(us);
     }
@@ -257,6 +258,7 @@ fn stamped(start: Instant, stages: [u64; 9]) -> Stamps {
         published: points[3],
         claimed: points[4],
         submitted: points[5],
+        ready: points[5],
         encoded: points[6],
         packetized: points[7],
         prepared: points[8],

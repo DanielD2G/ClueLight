@@ -350,6 +350,7 @@ impl Fixture {
                         reencoded: false,
                         frame_cap_target: None,
                         latency: Some(Duration::from_millis(2)),
+                        ready_at: None,
                         presentation: Some(started),
                     }],
                     Duration::from_millis(2),

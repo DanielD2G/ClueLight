@@ -512,7 +512,7 @@ impl Sender {
             // One claim per picture: a streamed frame takes it with its first unit.
             let claim = match encoded.unit {
                 Unit::Whole | Unit::Slice { index: 0 } | Unit::Last { index: 0 } => {
-                    claims.take(encoded.presentation)
+                    claims.take(encoded.presentation, encoded.ready_at)
                 }
                 _ => None,
             };

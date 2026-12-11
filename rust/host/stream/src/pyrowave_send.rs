@@ -491,7 +491,7 @@ impl Sender {
         for frame in frames {
             let latency = frame.latency.unwrap_or(latency);
             let claimed = polled.checked_sub(latency).unwrap_or(polled);
-            let claim = claims.take(frame.presentation);
+            let claim = claims.take(frame.presentation, frame.ready_at);
             if pending
                 .replace(Frame {
                     encoded: frame,

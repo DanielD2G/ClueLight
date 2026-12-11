@@ -364,7 +364,8 @@ impl TimingsWindow {
             stage_hold_ms = %stage("hold"),
             stage_claim_ms = %stage("claim"),
             stage_convert_ms = %stage("convert"),
-            stage_encode_ms = %stage("encode"),
+            stage_encode_hw_ms = %stage("encode_hw"),
+            stage_collect_ms = %stage("collect"),
             stage_queue_ms = %stage("queue"),
             stage_packetize_ms = %stage("packetize"),
             stage_send_queue_ms = %stage("send_queue"),
@@ -629,6 +630,7 @@ mod tests {
             published: at(150),
             claimed: at(200),
             submitted: at(700),
+            ready: at(700),
         }
         .sent(at(1000), at(1100), at(1500), at(2000));
         {

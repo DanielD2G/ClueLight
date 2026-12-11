@@ -31,6 +31,7 @@ pub(super) fn frame(idr: bool) -> Encoded {
         reencoded: false,
         frame_cap_target: None,
         latency: None,
+        ready_at: None,
         presentation: None,
     }
 }

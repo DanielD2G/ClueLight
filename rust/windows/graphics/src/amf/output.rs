@@ -225,6 +225,12 @@ impl Encoder {
                     (output_thread::QueuedOutput::Raw(code, data as usize), false)
                 }
             };
+            // The hardware's completion: the output thread's push, or this
+            // thread's own query when it extracts nothing.
+            let ready_at = match &queued {
+                output_thread::QueuedOutput::Extracted(ex) => ex.ready_at,
+                output_thread::QueuedOutput::Raw(..) => Instant::now(),
+            };
             let (pts, kind, picture_type, mut extracted_bytes, raw_buffer) = match queued {
                 output_thread::QueuedOutput::Extracted(ex) => {
                     self.last_query = Some(AMF_RESULT_AMF_OK);
@@ -500,6 +506,7 @@ impl Encoder {
                     reencoded: whole && reencoded,
                     frame_cap_target,
                     latency,
+                    ready_at: Some(ready_at),
                     presentation,
                 });
                 return Ok(more);
@@ -546,6 +553,7 @@ impl Encoder {
                 reencoded,
                 frame_cap_target,
                 latency,
+                ready_at: Some(ready_at),
                 presentation,
             });
             Ok(more)
