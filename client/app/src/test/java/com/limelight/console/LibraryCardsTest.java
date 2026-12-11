@@ -10,6 +10,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -116,6 +117,21 @@ public class LibraryCardsTest {
             if (row.equals(adapter.rowKey(i))) return adapter.cardCount(i);
         }
         return -1;
+    }
+
+    /**
+     * nightjar#346: a card holder keeps the Env of the adapter that made it. The wide hero's panel covers (98dp, the
+     * hero's press) are COVER_GAME like a shelf's, so sharing the shelves' pool put small covers into shelves.
+     */
+    @Test
+    public void theWideHerosPanelCoversNeverReturnIntoTheShelves() throws Exception {
+        tower(Collections.emptyList(), game(1, "Doom", "steam", true, null));
+        ConsoleHomeAdapter adapter = adapter(model());
+        ConsoleHomeAdapter.ShelfHolder row = adapter.onCreateViewHolder(new FrameLayout(context), 0);
+        ConsoleHomeAdapter.ShelfHolder otherRow = adapter.onCreateViewHolder(new FrameLayout(context), 0);
+        ConsoleHomeAdapter.ShelfHolder wide = adapter.onCreateViewHolder(new FrameLayout(context), 2);
+        assertSame("shelves share their cards", row.cards.getRecycledViewPool(), otherRow.cards.getRecycledViewPool());
+        assertNotSame(row.cards.getRecycledViewPool(), wide.cards.getRecycledViewPool());
     }
 
     @Test

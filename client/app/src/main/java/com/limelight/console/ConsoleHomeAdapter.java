@@ -678,7 +678,10 @@ final class ConsoleHomeAdapter extends RecyclerView.Adapter<ConsoleHomeAdapter.S
                 head.setPaddingRelative(head.getPaddingStart(), res.getDimensionPixelSize(R.dimen.home_head_tv_drop), head.getPaddingEnd(), 0);
             }
             cards.setAdapter(adapter);
-            cards.setRecycledViewPool(pool);
+            // A card holder keeps the Env (size, listener) of the adapter that made it, so only adapters on the same
+            // Env share cards: the wide hero's small panel covers are COVER_GAME too, and one taken back by a shelf
+            // kept its 98dp size and the hero's press there (nightjar#346).
+            if (type != HERO_WIDE) cards.setRecycledViewPool(pool);
             cards.setItemAnimator(null);
             cards.setItemViewCacheSize(4);
         }
