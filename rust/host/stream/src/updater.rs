@@ -52,7 +52,8 @@ pub fn now() -> u64 {
 
 /// The host installs its own updates: an installed Windows service.
 pub fn install_supported(h: &Shared) -> bool {
-    supported(h)
+    // ClueHost: and only with a release source, so `/capabilities` lists no `update` without one.
+    crate::cluehost_updates::offered(supported(h))
 }
 
 fn supported(h: &Shared) -> bool {
@@ -85,6 +86,8 @@ fn supported(h: &Shared) -> bool {
 pub fn status(h: &Shared) -> Value {
     let mut state = h.updates.lock().unwrap().clone();
     state["install_supported"] = json!(supported(h));
+    // ClueHost: no release source means no install, and the console shows why.
+    crate::cluehost_updates::report(&mut state);
     state["updates"] = json!(match h.config.read().unwrap().updates() {
         butterpollo_config::config::UpdatesMode::Off => "off",
         butterpollo_config::config::UpdatesMode::TellMe => "tell_me",
@@ -264,6 +267,10 @@ pub fn busy(h: &Shared) -> bool {
 /// ([`held_for_others`]). Whether this queued the update or made it install
 /// now; false when it already did.
 pub fn queue(h: &Shared, automatic: bool, immediately: bool, by: Option<&str>) -> Result<bool> {
+    // ClueHost: refused with the reason while this build has no release source.
+    if !crate::cluehost_updates::available() {
+        bail!(crate::cluehost_updates::UNAVAILABLE);
+    }
     if !supported(h) {
         bail!("Install Rubylight as a Windows service to use in-app updates");
     }

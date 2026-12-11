@@ -90,7 +90,15 @@
     {:else if latest && !updates?.check_failed}<Badge tone="ok">Up to date</Badge>{/if}
   {/snippet}
   {#if settings}<div class="settings">{@render settings()}</div>{/if}
-  {#if updates}
+  <!-- ClueHost: a build without a release source says so, with no check or install to offer (cluehost_updates.rs). -->
+  {#if updates?.updates_unavailable}
+    <div class="stack">
+      <dl class="facts">
+        <dt class="host-version">Installed</dt><dd class="num host-version">{installed || '…'}</dd>
+      </dl>
+      <p class="notice" role="status">{updates.updates_unavailable}</p>
+    </div>
+  {:else if updates}
     <div class="stack">
       <!-- The versions and Check now stay in view; schedule, notes and links fold below. -->
       <dl class="facts">

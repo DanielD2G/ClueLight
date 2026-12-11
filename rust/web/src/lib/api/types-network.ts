@@ -267,6 +267,8 @@ export interface UpdatesState {
   update_available?: boolean;
   latest_version?: string | null;
   install_supported: boolean;
+  /** ClueHost: why this build installs no updates (no release source); null or absent when it can. */
+  updates_unavailable?: string | null;
   auto_update: boolean;
   update_check_interval: number;
   /** HH:MM when the automatic check runs once a day at that time; null when the interval decides. */

@@ -86,8 +86,15 @@ pub fn trigger_update(h: &Shared, tell: bool) {
     let h = h.clone();
     tokio::spawn(async move {
         let result = async {
-            // ClueHost: no release source yet, so the check asks nobody (crate::cluehost_updates).
-            if crate::cluehost_updates::release_repository().is_none() {
+            // ClueHost: no release source yet, so the check asks nobody (crate::cluehost_updates),
+            // and the tray's Check for updates says so instead of "up to date".
+            if !crate::cluehost_updates::available() {
+                if tell {
+                    butterpollo_win_io::tray::notify(
+                        "ClueHost updates",
+                        &format!("{}.", crate::cluehost_updates::UNAVAILABLE),
+                    );
+                }
                 return Ok(Vec::new());
             }
             let client = crate::updater::client(Duration::from_secs(35))?;
@@ -136,7 +143,8 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 drop(state);
                 crate::updater::remember_check(&h);
                 tracing::info!(current, latest = ?latest, "release check succeeded");
-                if tell && latest.is_none() {
+                // ClueHost: only a build with a release source can be up to date.
+                if tell && latest.is_none() && crate::cluehost_updates::available() {
                     butterpollo_win_io::tray::notify(
                         // ClueHost: the tray notice names the product.
                         "ClueHost is up to date",
