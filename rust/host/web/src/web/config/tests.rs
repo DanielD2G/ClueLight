@@ -624,7 +624,7 @@ fn the_console_gets_settings_saved_under_an_earlier_name_under_the_current_one()
 }
 
 #[test]
-fn the_permanent_virtual_display_settings_are_dropped_without_a_warning() {
+fn the_permanent_virtual_display_settings_are_dropped_with_a_warning() {
     let fixture = Fixture::new();
     std::fs::write(
         &fixture.host.config_path,
@@ -647,7 +647,20 @@ fn the_permanent_virtual_display_settings_are_dropped_without_a_warning() {
     }
     assert_eq!(shown["future_setting_extra"], "kept");
     let warnings = host.warnings.snapshot();
-    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert_eq!(warnings[0].code, "settings_retired");
+    for fragment in [
+        "dd_vdd_static_monitor_count 2 was removed",
+        "dd_virtual_display_permanent_count 1 was removed",
+    ] {
+        assert!(warnings[0].message.contains(fragment), "{warnings:?}");
+    }
+    assert!(
+        warnings[0]
+            .message
+            .contains("the setting was removed in an earlier release and is no longer read"),
+        "{warnings:?}"
+    );
     // The next save leaves them out, also when the console still sends one.
     handle(
         &host,
