@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   import BrandMark from '../components/BrandMark.svelte';
   import Button from '../components/Button.svelte';
   import Field from '../components/Field.svelte';

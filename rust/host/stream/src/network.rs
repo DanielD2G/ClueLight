@@ -385,7 +385,8 @@ pub fn host_name(config: &Config) -> String {
     if !configured.is_empty() {
         return configured.to_owned();
     }
-    pc_name().unwrap_or_else(|| "Rubylight".into())
+    // ClueLight: its own name when the PC's cannot be read.
+    pc_name().unwrap_or_else(|| butterpollo_session::cluelight_identity::PRODUCT.into())
 }
 
 /// The PC's DNS host name, read from Windows once: a new name takes a restart of

@@ -1,8 +1,7 @@
-//! ClueHost: enter a device's pairing PIN from this PC, without the web console.
+//! ClueLight: enter a device's pairing PIN from this PC, without the web console.
 //!
-//! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
-//! repository. It serves the named pipe `\\.\pipe\ClueHost.Pairing`, which ClueHost's
-//! `cluehostctl.exe pin <PIN>` talks to, so that a person or a test agent on this PC can pair a
+//! ClueLight addition to Rubylight (2026-12-11); see `cluelight/docs/README.md`. It serves the named pipe `\\.\pipe\ClueLight.Pairing`, which ClueLight's
+//! `cluelightctl.exe pin <PIN>` talks to, so that a person or a test agent on this PC can pair a
 //! Moonlight device without the console's password.
 //!
 //! Only this PC reaches it:
@@ -28,10 +27,10 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::windows::named_pipe::{NamedPipeServer, PipeMode, ServerOptions};
 
-/// The pipe `cluehostctl.exe` connects to.
-pub const PIPE_NAME: &str = r"\\.\pipe\ClueHost.Pairing";
+/// The pipe `cluelightctl.exe` connects to.
+pub const PIPE_NAME: &str = r"\\.\pipe\ClueLight.Pairing";
 /// Deny network logons; full access for SYSTEM and Administrators; read and write for users
-/// signed in at this PC (interactive), which is how `cluehostctl.exe` runs.
+/// signed in at this PC (interactive), which is how `cluelightctl.exe` runs.
 const PIPE_SDDL: &str = "D:P(D;;GA;;;NU)(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)";
 /// A request is one short JSON line.
 const REQUEST_LIMIT: usize = 4096;
@@ -44,7 +43,7 @@ pub const DEFAULT_ACCESS: &str = "play";
 /// Windows' answer when the pipe's client is on this computer.
 const ERROR_PIPE_LOCAL: i32 = 229;
 
-/// What `cluehostctl.exe pin` sends.
+/// What `cluelightctl.exe pin` sends.
 #[derive(Deserialize, Serialize, Debug, Default)]
 #[serde(deny_unknown_fields)]
 pub struct PinRequest {
@@ -76,7 +75,7 @@ pub struct PinReply {
 /// Serve the pipe for as long as the host runs.
 pub async fn serve(h: Shared) {
     if let Err(error) = run(h).await {
-        tracing::error!(error = %format!("{error:#}"), pipe = PIPE_NAME, "ClueHost's local pairing pipe stopped; cluehostctl pin will not reach the host");
+        tracing::error!(error = %format!("{error:#}"), pipe = PIPE_NAME, "ClueLight's local pairing pipe stopped; cluelightctl pin will not reach the host");
     }
 }
 
@@ -107,7 +106,7 @@ async fn answer(h: &Host, mut client: NamedPipeServer) -> Result<()> {
             Ok(Err(error)) => refused(format!("{error:#}")),
             Ok(Ok(request)) => match submit(h, &request) {
                 Ok(device) => {
-                    tracing::info!(%device, caller_pid = pid, access = access(&request), "pairing PIN entered on this PC with cluehostctl");
+                    tracing::info!(%device, caller_pid = pid, access = access(&request), "pairing PIN entered on this PC with cluelightctl");
                     PinReply {
                         status: true,
                         device: Some(device),
@@ -116,7 +115,7 @@ async fn answer(h: &Host, mut client: NamedPipeServer) -> Result<()> {
                 }
                 Err(error) => {
                     let error = format!("{error:#}");
-                    tracing::info!(%error, caller_pid = pid, "pairing PIN from cluehostctl refused");
+                    tracing::info!(%error, caller_pid = pid, "pairing PIN from cluelightctl refused");
                     refused(error)
                 }
             },

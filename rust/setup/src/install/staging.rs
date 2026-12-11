@@ -1,5 +1,5 @@
 //! Package staging, installation file copying, service switching and Windows registration.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use crate::{
     detect::{self, UNINSTALL},
     log::line,
@@ -111,7 +111,7 @@ pub(super) fn unpack(
     created: bool,
     progress: &Progress,
 ) -> Result<(Staging, Vec<payload::Entry>)> {
-    progress.set("Unpacking ClueHost…");
+    progress.set("Unpacking ClueLight…");
     let staging = prepare_staging(install, created)?;
     payload.extract(staging.path())?;
     let entries = payload::verify(staging.path())?;
@@ -122,9 +122,9 @@ pub(super) fn unpack(
 /// never followed.
 pub(crate) fn remove_legacy_staging(program_data: &Path) -> Result<()> {
     use std::os::windows::fs::MetadataExt;
-    // ClueHost: under its own data folder, never stock Rubylight's.
+    // ClueLight: under its own data folder, never stock Rubylight's.
     let folder = program_data
-        .join(crate::cluehost_identity::DATA_FOLDER)
+        .join(crate::cluelight_identity::DATA_FOLDER)
         .join("setup");
     let removed = match std::fs::symlink_metadata(&folder) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -296,17 +296,17 @@ pub(crate) fn register(install: &Path, entries: &[payload::Entry]) -> Result<()>
     let icon = install.join("butterpollo.exe").display().to_string();
     system::write_key(
         HKEY_LOCAL_MACHINE,
-        // ClueHost: its own Apps & features entry.
-        &format!("{UNINSTALL}\\{}", crate::cluehost_identity::UNINSTALL_KEY),
+        // ClueLight: its own Apps & features entry.
+        &format!("{UNINSTALL}\\{}", crate::cluelight_identity::UNINSTALL_KEY),
         &[
             (
                 "DisplayName",
-                Value::Text(crate::cluehost_identity::PRODUCT),
+                Value::Text(crate::cluelight_identity::PRODUCT),
             ),
             ("DisplayVersion", Value::Text(env!("CARGO_PKG_VERSION"))),
             (
                 "Publisher",
-                Value::Text(crate::cluehost_identity::PUBLISHER),
+                Value::Text(crate::cluelight_identity::PUBLISHER),
             ),
             ("InstallLocation", Value::Text(&location)),
             ("DisplayIcon", Value::Text(&icon)),
@@ -314,7 +314,7 @@ pub(crate) fn register(install: &Path, entries: &[payload::Entry]) -> Result<()>
             ("QuietUninstallString", Value::Text(&quiet)),
             (
                 "URLInfoAbout",
-                Value::Text(crate::cluehost_identity::ABOUT_URL),
+                Value::Text(crate::cluelight_identity::ABOUT_URL),
             ),
             ("NoModify", Value::Number(1)),
             ("NoRepair", Value::Number(1)),

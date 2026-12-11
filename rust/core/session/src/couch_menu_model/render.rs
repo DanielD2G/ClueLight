@@ -213,7 +213,7 @@ fn hint_bar(canvas: &mut Canvas, grid: &Grid, y: u32, raw: &str) {
     }
 }
 
-/// The header strip: the badge (ClueHost: its mark), the title in semibold INK, and a hairline
+/// The header strip: the badge (ClueLight: its mark), the title in semibold INK, and a hairline
 /// rule under the strip across the container.
 fn header(canvas: &mut Canvas, grid: &Grid, y: u32, title: &str) {
     let cell = grid.font.height as f32;

@@ -1,6 +1,6 @@
 //! Virtual display, gamepad and USBip driver setup; their repair is in
 //! `driver_repair`.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use super::profile;
 use crate::{detect, log::line, system, ui::Progress};
 use std::{
@@ -44,8 +44,8 @@ pub(super) fn run_drivers(
     notes: &mut Vec<String>,
 ) -> bool {
     let mut restart_needed = false;
-    // ClueHost: never another release's drivers over stock Rubylight's (crate::cluehost_drivers).
-    if !crate::cluehost_drivers::may_install(notes) {
+    // ClueLight: never another release's drivers over stock Rubylight's (crate::cluelight_drivers).
+    if !crate::cluelight_drivers::may_install(notes) {
         return restart_needed;
     }
     if display {
@@ -62,7 +62,7 @@ pub(super) fn run_drivers(
             restart_needed |=
                 run_driver_script(install, &script, &[], notes, "USB audio and haptics");
         } else {
-            notes.push("The USB audio and haptics package is missing. Run the complete ClueHost installer to add it.".into());
+            notes.push("The USB audio and haptics package is missing. Run the complete ClueLight installer to add it.".into());
         }
     }
     restart_needed
@@ -122,7 +122,7 @@ pub(super) fn rubylight_gamepad_driver(
 ) -> (bool, bool) {
     let script = install.join(RUBYLIGHT_GAMEPAD_SCRIPT);
     if !script.is_file() {
-        notes.push("The virtual gamepad driver is missing from this package. Run the complete ClueHost installer to add it.".into());
+        notes.push("The virtual gamepad driver is missing from this package. Run the complete ClueLight installer to add it.".into());
         return (false, false);
     }
     progress.set("Installing the virtual gamepad driver…");
@@ -240,7 +240,7 @@ fn rubylight_display_driver_for_build_outcome(
     }
     let script = install.join(RUBYLIGHT_DISPLAY_SCRIPT);
     if !script.is_file() {
-        notes.push("The virtual display driver is missing from this package. Run the complete ClueHost installer to add it.".into());
+        notes.push("The virtual display driver is missing from this package. Run the complete ClueLight installer to add it.".into());
         return (false, false);
     }
     progress.set("Installing the virtual display driver…");
@@ -375,7 +375,7 @@ pub(super) fn driver_result(code: i32, output: &str, notes: &mut Vec<String>, na
         } else {
             // The service looks for the display and gamepad drivers every
             // minute.
-            "The ClueHost service tries again within a day, or run \"butterpollo-setup.exe --repair-drivers --now\" in an administrator shell; the setup log has the details."
+            "The ClueLight service tries again within a day, or run \"butterpollo-setup.exe --repair-drivers --now\" in an administrator shell; the setup log has the details."
         };
         notes.push(match reason {
             Some(reason) => format!("The {name} driver could not be set up: {reason} {retry}"),

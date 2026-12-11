@@ -578,7 +578,7 @@ fn the_console_names_why_setup_did_not_install_the_driver() {
     for recorded in [None, Some(" ".into())] {
         assert!(
             crate::display::virtual_display::problem_text(&missing, recorded)
-                // ClueHost: its wording (driver.rs `problem_text`).
+                // ClueLight: its wording (driver.rs `problem_text`).
                 .starts_with("The virtual display driver is not installed")
         );
     }

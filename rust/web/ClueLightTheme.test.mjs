@@ -1,4 +1,4 @@
-// ClueHost: checks ClueHost's colours (src/styles/cluehost-theme.css) as they land over
+// ClueLight: checks ClueLight's colours (src/styles/cluelight-theme.css) as they land over
 // Rubylight's tokens (src/styles/tokens.css): the contrast pairs Tokens.test.mjs checks, the two
 // dark blocks kept equal, only colour tokens set, and no Rubylight accent left in either theme.
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const read = (name) =>
   readFileSync(new URL(`./src/styles/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const tokensCss = read('tokens.css');
-const themeCss = read('cluehost-theme.css');
+const themeCss = read('cluelight-theme.css');
 
 function block(css, selector, from = 0) {
   const start = css.indexOf(selector + ' {', from);
@@ -61,21 +61,21 @@ const uiPairs = [
 ];
 
 for (const [name, theme] of Object.entries(themes)) {
-  test(`ClueHost's ${name} theme text meets 4.5:1 on every surface it is drawn on`, () => {
+  test(`ClueLight's ${name} theme text meets 4.5:1 on every surface it is drawn on`, () => {
     const failures = textPairs.map(([fg, bg]) => [fg, bg, contrast(theme, fg, bg)]).filter(([, , ratio]) => ratio < 4.5);
     assert.deepEqual(failures.map(([fg, bg, ratio]) => `${fg} on ${bg}: ${ratio.toFixed(2)}`), []);
   });
-  test(`ClueHost's ${name} theme focus rings and control outlines meet 3:1`, () => {
+  test(`ClueLight's ${name} theme focus rings and control outlines meet 3:1`, () => {
     const failures = uiPairs.map(([fg, bg]) => [fg, bg, contrast(theme, fg, bg)]).filter(([, , ratio]) => ratio < 3);
     assert.deepEqual(failures.map(([fg, bg, ratio]) => `${fg} on ${bg}: ${ratio.toFixed(2)}`), []);
   });
 }
 
-test("ClueHost's system dark theme is the same as its chosen dark theme", () => {
+test("ClueLight's system dark theme is the same as its chosen dark theme", () => {
   assert.deepEqual(ours.systemDark, ours.dark);
 });
 
-test('the ClueHost theme sets only colour tokens that tokens.css has', () => {
+test('the ClueLight theme sets only colour tokens that tokens.css has', () => {
   for (const [selector, values] of Object.entries(ours)) {
     const known = selector === 'light' ? base.light : base[selector];
     for (const [name, value] of Object.entries(values)) {
@@ -85,15 +85,15 @@ test('the ClueHost theme sets only colour tokens that tokens.css has', () => {
   }
 });
 
-test("no Rubylight accent is left: every accent and brand token is ClueHost's", () => {
+test("no Rubylight accent is left: every accent and brand token is ClueLight's", () => {
   const accent = /^--(?:accent|brand|focus$|shadow-accent|wash-accent|media-(?:accent|focus|glow|viz))/;
   for (const selector of ['light', 'dark', 'systemDark']) {
     const left = Object.keys(base[selector]).filter((name) => accent.test(name) && !(name in ours[selector]));
-    assert.deepEqual(left, [], `tokens.css ${selector} accent tokens the ClueHost theme does not set`);
+    assert.deepEqual(left, [], `tokens.css ${selector} accent tokens the ClueLight theme does not set`);
   }
 });
 
-test("the palette is ClueHost's Graphite and its app icon's", () => {
+test("the palette is ClueLight's Graphite and its app icon's", () => {
   assert.deepEqual([dark['--bg'], dark['--panel'], dark['--accent'], dark['--ink']], ['#0a0b0d', '#121417', '#1a9fff', '#f2f4f7']);
   assert.deepEqual([light['--brand'], light['--brand-ink'], dark['--brand'], dark['--brand-ink']], ['#0f1720', '#1a9fff', '#0f1720', '#1a9fff']);
 });

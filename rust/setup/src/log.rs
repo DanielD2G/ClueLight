@@ -1,5 +1,5 @@
 //! The setup log in %TEMP%, kept for support whether setup succeeds or not.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use std::{
     io::Write,
     path::PathBuf,
@@ -45,7 +45,7 @@ pub fn open_at(path: PathBuf, append: bool) -> Option<PathBuf> {
         started: Instant::now(),
     });
     line(format!(
-        "ClueHost setup {} (unix time {seconds})",
+        "ClueLight setup {} (unix time {seconds})",
         env!("CARGO_PKG_VERSION")
     ));
     Some(path)

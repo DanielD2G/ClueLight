@@ -9,7 +9,7 @@ const fn hex(value: u32) -> Rgb {
     [(value >> 16) as u8, (value >> 8) as u8, value as u8]
 }
 
-// ClueHost: ClueHost's Graphite colours (rust/web/src/styles/cluehost-theme.css), not Rubylight's.
+// ClueLight: ClueLight's Graphite colours (rust/web/src/styles/cluelight-theme.css), not Rubylight's.
 /// The container behind everything.
 pub const STAGE: Rgb = hex(0x0e1013);
 /// A row card.
@@ -45,9 +45,9 @@ pub const ERROR: Rgb = hex(0xff8a80);
 mod tests {
     use super::*;
 
-    // ClueHost: its theme sets the colours over tokens.css, so its blocks are found first.
+    // ClueLight: its theme sets the colours over tokens.css, so its blocks are found first.
     const TOKENS: &str = concat!(
-        include_str!("../../../../web/src/styles/cluehost-theme.css"),
+        include_str!("../../../../web/src/styles/cluelight-theme.css"),
         include_str!("../../../../web/src/styles/tokens.css")
     );
 

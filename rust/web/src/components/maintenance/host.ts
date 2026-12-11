@@ -1,6 +1,6 @@
 // Restarting Rubylight, from Troubleshoot's Rubylight panel and from the quick switcher (Ctrl+K).
-// ClueHost: the product name (lib/cluehost.ts).
-import { PRODUCT } from '../../lib/cluehost';
+// ClueLight: the product name (lib/cluelight.ts).
+import { PRODUCT } from '../../lib/cluelight';
 import { confirm } from '../../lib/feedback.svelte';
 import { refreshMetadata } from '../../lib/session.svelte';
 import { sleep } from './util';

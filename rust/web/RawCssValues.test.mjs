@@ -9,8 +9,8 @@ import { test } from 'node:test';
 // <style> block and inline style, and names each declaration that carries a raw value.
 const root = fileURLToPath(new URL('./src/', import.meta.url));
 const TOKENS = join('styles', 'tokens.css');
-// ClueHost: its colour tokens, set over tokens.css (ClueHostTheme.test.mjs checks them).
-const CLUEHOST_THEME = join('styles', 'cluehost-theme.css');
+// ClueLight: its colour tokens, set over tokens.css (ClueLightTheme.test.mjs checks them).
+const CLUELIGHT_THEME = join('styles', 'cluelight-theme.css');
 
 const files = dir => readdirSync(dir).flatMap(name => {
   const path = join(dir, name);
@@ -108,7 +108,7 @@ test('the walk finds the console, /play and /guest', () => {
 });
 
 test('no stylesheet or component outside tokens.css carries a raw colour, shadow, radius, layer, duration, type size or space', () => {
-  const found = sources.filter(([path]) => path !== TOKENS && path !== CLUEHOST_THEME).flatMap(([path, source]) => faults(path.replaceAll('\\', '/'), source));
+  const found = sources.filter(([path]) => path !== TOKENS && path !== CLUELIGHT_THEME).flatMap(([path, source]) => faults(path.replaceAll('\\', '/'), source));
   assert.deepEqual(found, []);
 });
 

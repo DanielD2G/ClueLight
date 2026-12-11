@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   /**
    * The play page's pairing screen: the PIN this browser made, one digit to a cell and large
    * enough to read from the couch, with the three steps to take at the PC.

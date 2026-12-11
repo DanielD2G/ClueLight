@@ -1,9 +1,9 @@
-# ClueHost: renders butterpollo.ico as ClueHost's mark, its app icon (docs/readme/icons/app.svg)
+# ClueLight: renders butterpollo.ico as ClueLight's mark, its app icon (docs/readme/icons/app.svg in DanielD2G/ClueHost)
 # in place of Rubylight's "R": a #1A9FFF window glyph on a navy square (#18293C to #0F1720) with
 # a faint #1A9FFF outline. Same geometry as the console's mark (web/src/components/BrandMark.svelte)
 # and the favicon, at the sizes Windows asks for. make-icon.ps1 is upstream's and still draws the
 # "R"; run this one instead. The file keeps its name so build scripts and upgrades find it.
-#   powershell -File rust/assets/make-cluehost-icon.ps1
+#   powershell -File rust/assets/make-cluelight-icon.ps1
 Add-Type -AssemblyName System.Drawing
 $sizes = 16, 20, 24, 32, 40, 48, 64, 96, 128, 256
 $blue = [Drawing.Color]::FromArgb(0x1a, 0x9f, 0xff)

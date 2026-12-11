@@ -1,4 +1,4 @@
-// ClueHost: a build without a release source installs no updates (host/stream/src/cluehost_updates.rs).
+// ClueLight: a build without a release source installs no updates (host/stream/src/cluelight_updates.rs).
 // The Updates panel then shows the host's reason, `updates_unavailable`, ahead of Rubylight's own
 // status, and offers no Check now or Install. An upstream merge that reorders the panel fails here.
 import assert from 'node:assert/strict';

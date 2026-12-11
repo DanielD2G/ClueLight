@@ -1,4 +1,4 @@
-//! Switches Windows into and out of its Xbox mode (the "full screen experience") for ClueHost's
+//! Switches Windows into and out of its Xbox mode (the "full screen experience") for ClueLight's
 //! Xbox mode launch mode. The host runs `enter` as the last preparation of the session and `exit`
 //! when the session ends, both as the user that owns the desktop. When the host starts it runs
 //! `recover`, for the session whose `exit` never ran because the host died.
@@ -19,7 +19,7 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-const USAGE: &str = "Usage: cluehost-xbox-mode <command>
+const USAGE: &str = "Usage: cluelight-xbox-mode <command>
 
 Commands:
   status   Print what Windows says about its Xbox mode, as JSON
@@ -369,7 +369,7 @@ fn main() -> ExitCode {
         }
         Ok(command) => command,
         Err(message) => {
-            eprintln!("cluehost-xbox-mode: {message}\n\n{USAGE}");
+            eprintln!("cluelight-xbox-mode: {message}\n\n{USAGE}");
             return ExitCode::from(EXIT_USAGE);
         }
     };
@@ -389,7 +389,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(failure) => {
-            eprintln!("cluehost-xbox-mode: {}", failure.message);
+            eprintln!("cluelight-xbox-mode: {}", failure.message);
             ExitCode::from(failure.code)
         }
     }

@@ -329,8 +329,8 @@ impl Identity {
 }
 /// The name of the root that issues the console's certificate; setup trusts
 /// it on install and removes every root by this name on uninstall.
-// ClueHost: its own name (core/session/src/cluehost_identity.rs keeps the copies equal).
-pub const CONSOLE_ROOT_NAME: &str = "ClueHost local console";
+// ClueLight: its own name (core/session/src/cluelight_identity.rs keeps the copies equal).
+pub const CONSOLE_ROOT_NAME: &str = "ClueLight local console";
 /// The console's own TLS certificate. The pairing identity is self-signed,
 /// so browsers warned on https://localhost; this one comes from a root made
 /// for it alone, which setup adds to Windows' trusted roots. The root may

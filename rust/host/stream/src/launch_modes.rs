@@ -1,8 +1,7 @@
-//! ClueHost's launch modes: Desktop, Second screen, Mirror and Xbox mode, built into the app
+//! ClueLight's launch modes: Desktop, Second screen, Mirror and Xbox mode, built into the app
 //! library so that Clue shows them above the apps without an `apps.json` entry.
 //!
-//! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
-//! repository. Clue recognises a mode by its fixed app ID or by its reserved UUID (the ID in hex,
+//! ClueLight addition to Rubylight (2026-12-11); see `cluelight/docs/README.md`. Clue recognises a mode by its fixed app ID or by its reserved UUID (the ID in hex,
 //! then a fixed tail), so both are published:
 //!
 //! | Mode | ID | UUID | The PC's displays (`hostDisplay`) |
@@ -15,7 +14,7 @@
 //! The mode decides the PC's displays: a launch of a mode carries the mode's `hostDisplay`,
 //! whatever the client, the device or the host's settings say (see [`apply_launch_options`]).
 //!
-//! Xbox mode runs ClueHost's `cluehost-xbox-mode.exe` (installed next to the host) as the
+//! Xbox mode runs ClueLight's `cluelight-xbox-mode.exe` (installed next to the host) as the
 //! signed-in user: `enter` as the last preparation of the session, `exit` when it ends. It is
 //! published only when the helper is installed and Windows does not say it lacks its Xbox mode
 //! (the "full screen experience"). At start the host runs the helper's `recover`
@@ -35,7 +34,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 /// The Xbox mode helper's file name, looked up next to the host's executable.
-pub const XBOX_HELPER: &str = "cluehost-xbox-mode.exe";
+pub const XBOX_HELPER: &str = "cluelight-xbox-mode.exe";
 /// The helper gives Windows up to 20 s to leave the mode, then waits for the desktop.
 const RECOVER_TIMEOUT: Duration = Duration::from_secs(35);
 /// `status` only reads Windows' state.
@@ -43,7 +42,7 @@ const STATUS_TIMEOUT: Duration = Duration::from_secs(5);
 /// The tail every reserved UUID shares; the head is the mode's ID in hex.
 const UUID_TAIL: &str = "-0000-4000-8000-00000000c1e0";
 
-/// One of ClueHost's launch modes.
+/// One of ClueLight's launch modes.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
     Desktop,
@@ -56,7 +55,7 @@ impl Mode {
     pub const ALL: [Mode; 4] = [Mode::Desktop, Mode::SecondScreen, Mode::Mirror, Mode::Xbox];
 
     /// The fixed app ID Clue matches (`LaunchModes.java` in Clue, `src/launch_modes.h` on
-    /// ClueHost's master).
+    /// the C++ ClueHost's `master` in DanielD2G/ClueHost).
     pub const fn id(self) -> u32 {
         match self {
             Mode::Desktop => 2_147_483_620,
@@ -81,7 +80,7 @@ impl Mode {
     }
 
     /// The mode's cover, a file of the package's `assets` folder (`rust/assets/package`):
-    /// Rubylight's own for Desktop, ClueHost's in the same style for the others. With a cover
+    /// Rubylight's own for Desktop, ClueLight's in the same style for the others. With a cover
     /// set, nothing looks one up for it (`steamgriddb.rs` also skips the modes outright).
     pub const fn cover(self) -> &'static str {
         match self {
@@ -162,7 +161,7 @@ pub fn refuse_change(key: &str) -> anyhow::Result<()> {
     let mode = Mode::from_uuid(key).or_else(|| key.parse().ok().and_then(Mode::from_id));
     match mode {
         Some(mode) => anyhow::bail!(
-            "{} is one of ClueHost's built-in launch modes and cannot be changed or deleted.",
+            "{} is one of ClueLight's built-in launch modes and cannot be changed or deleted.",
             mode.name()
         ),
         None => Ok(()),
@@ -576,18 +575,18 @@ mod tests {
     #[test]
     fn xbox_mode_runs_the_helper_as_the_user() {
         let xbox = Mode::Xbox.app(Some(Path::new(
-            r"C:\Program Files\ClueHost\cluehost-xbox-mode.exe",
+            r"C:\Program Files\ClueLight\cluelight-xbox-mode.exe",
         )));
         assert_eq!(xbox.extra["virtual-display-layout"], "exclusive");
         assert_eq!(xbox.prep.len(), 1);
         let prep = &xbox.prep[0];
         assert_eq!(
             prep.r#do,
-            r#""C:\Program Files\ClueHost\cluehost-xbox-mode.exe" enter"#
+            r#""C:\Program Files\ClueLight\cluelight-xbox-mode.exe" enter"#
         );
         assert_eq!(
             prep.undo,
-            r#""C:\Program Files\ClueHost\cluehost-xbox-mode.exe" exit"#
+            r#""C:\Program Files\ClueLight\cluelight-xbox-mode.exe" exit"#
         );
         assert!(!prep.elevated);
     }

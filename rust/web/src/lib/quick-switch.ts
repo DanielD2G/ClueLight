@@ -1,7 +1,7 @@
 // The quick switcher's results (Ctrl+K, QuickSwitcher.svelte): pages, actions, games, devices and
 // settings for one query. Pure, so QuickSwitch.test.mjs checks the ranking without a browser.
-// ClueHost: the product name (lib/cluehost.ts).
-import { PRODUCT } from './cluehost';
+// ClueLight: the product name (lib/cluelight.ts).
+import { PRODUCT } from './cluelight';
 import type { IconName } from '../components/Icon.svelte';
 import { LAUNCHER_NAMES, launcherOf } from '../components/library/selection.svelte';
 import { matchesWords, searchSettings, searchWords } from '../components/settings/search';

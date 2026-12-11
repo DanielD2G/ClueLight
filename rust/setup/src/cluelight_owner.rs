@@ -1,32 +1,32 @@
-//! What a ClueHost setup may stop, end or delete: only what is ClueHost's or a host it replaces,
+//! What a ClueLight setup may stop, end or delete: only what is ClueLight's or a host it replaces,
 //! never stock Rubylight's.
 //!
-//! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` section 6.3 in the
-//! ClueHost repository. ClueHost keeps Rubylight's executable names (`butterpollo.exe`,
+//! ClueLight addition to Rubylight (2026-12-11); see `cluelight/docs/README.md`, section 6.3.
+//! ClueLight keeps Rubylight's executable names (`butterpollo.exe`,
 //! `butterpollo-service.exe`), so a file name says nothing about whose a program is:
 //!
-//! - A service is ClueHost's by its name (`cluehost_identity::SERVICE` or
+//! - A service is ClueLight's by its name (`cluelight_identity::SERVICE` or
 //!   `SIDE_BY_SIDE_SERVICE`). Any other service that runs `butterpollo-service.exe` is stock
 //!   Rubylight's (`ApolloService`, `RubylightService`), and is never stopped or deleted.
-//! - A process is ClueHost's when its program lies in a ClueHost folder. Only those are ended,
+//! - A process is ClueLight's when its program lies in a ClueLight folder. Only those are ended,
 //!   by path; the hosts a full installation replaces (Sunshine, Apollo, Vibepollo) are still
 //!   ended by their own executable names (`install::HOST_PROCESSES`).
 use crate::host_service;
 use std::path::{Path, PathBuf};
 
 /// Whether the service `name`, which runs `program`, is stock Rubylight's: not one of
-/// ClueHost's names, yet running Rubylight's service program.
+/// ClueLight's names, yet running Rubylight's service program.
 pub fn stock_rubylight_service(name: &str, program: Option<&Path>) -> bool {
-    !is_cluehost_service(name) && program.is_some_and(host_service::our_service)
+    !is_cluelight_service(name) && program.is_some_and(host_service::our_service)
 }
 
-fn is_cluehost_service(name: &str) -> bool {
+fn is_cluelight_service(name: &str) -> bool {
     [host_service::DEFAULT, host_service::SIDE_BY_SIDE]
         .iter()
         .any(|ours| ours.eq_ignore_ascii_case(name))
 }
 
-/// The services a full installation stops before it changes anything: ClueHost's own service
+/// The services a full installation stops before it changes anything: ClueLight's own service
 /// `own` first (upstream's own service, `ApolloService`, was in `planned` itself), then the
 /// planned ones, less any that is stock Rubylight's.
 pub fn services_to_stop(
@@ -41,7 +41,7 @@ pub fn services_to_stop(
 }
 
 /// The earlier hosts' services a replacing installation deletes: every one of `old` but
-/// ClueHost's `own` and stock Rubylight's.
+/// ClueLight's `own` and stock Rubylight's.
 pub fn services_to_delete(
     old: &[&'static str],
     own: &str,
@@ -54,8 +54,8 @@ pub fn services_to_delete(
         .collect()
 }
 
-/// Whether `program` lies in `folder`: with the separator, so `...\ClueHost` never matches
-/// `...\ClueHost2`, and with verbatim prefixes (`\\?\`) and case ignored.
+/// Whether `program` lies in `folder`: with the separator, so `...\ClueLight` never matches
+/// `...\ClueLight2`, and with verbatim prefixes (`\\?\`) and case ignored.
 pub fn inside(program: &Path, folder: &Path) -> bool {
     fn plain(path: &Path) -> String {
         let text = path.display().to_string().replace('/', "\\");
@@ -153,15 +153,15 @@ mod tests {
                 r"C:\Program Files\Rubylight\butterpollo-service.exe",
             )),
             "SunshineService" => Some(PathBuf::from(r"C:\Sunshine\tools\sunshinesvc.exe")),
-            "ClueHost" => Some(PathBuf::from(
-                r"C:\Program Files\ClueHost\butterpollo-service.exe",
+            "ClueLight" => Some(PathBuf::from(
+                r"C:\Program Files\ClueLight\butterpollo-service.exe",
             )),
             _ => None,
         }
     }
 
     #[test]
-    fn a_service_is_stock_rubylights_by_its_program_unless_it_has_a_cluehost_name() {
+    fn a_service_is_stock_rubylights_by_its_program_unless_it_has_a_cluelight_name() {
         let stock = Path::new(r"C:\Program Files\Rubylight\butterpollo-service.exe");
         assert!(stock_rubylight_service("ApolloService", Some(stock)));
         assert!(stock_rubylight_service("RubylightService", Some(stock)));
@@ -216,28 +216,28 @@ mod tests {
 
     #[test]
     fn a_program_is_inside_a_folder_by_its_whole_path() {
-        let folder = Path::new(r"C:\Program Files\ClueHost");
+        let folder = Path::new(r"C:\Program Files\ClueLight");
         assert!(inside(
-            Path::new(r"C:\Program Files\ClueHost\butterpollo.exe"),
+            Path::new(r"C:\Program Files\ClueLight\butterpollo.exe"),
             folder
         ));
         assert!(inside(
-            Path::new(r"\\?\c:\program files\cluehost\tools\x.exe"),
+            Path::new(r"\\?\c:\program files\cluelight\tools\x.exe"),
             folder
         ));
         assert!(inside(
-            Path::new(r"C:\Program Files\ClueHost\butterpollo.exe"),
-            Path::new(r"C:\Program Files\ClueHost\")
+            Path::new(r"C:\Program Files\ClueLight\butterpollo.exe"),
+            Path::new(r"C:\Program Files\ClueLight\")
         ));
         assert!(!inside(
-            Path::new(r"C:\Program Files\ClueHost2\butterpollo.exe"),
+            Path::new(r"C:\Program Files\ClueLight2\butterpollo.exe"),
             folder
         ));
         assert!(!inside(
             Path::new(r"C:\Program Files\Rubylight\butterpollo.exe"),
             folder
         ));
-        assert!(!inside(Path::new(r"C:\Program Files\ClueHost"), folder));
+        assert!(!inside(Path::new(r"C:\Program Files\ClueLight"), folder));
         assert!(!inside(Path::new(r"C:\x.exe"), Path::new("")));
     }
 
@@ -273,11 +273,11 @@ mod tests {
                 assert!(!code.contains(stock), "the setup names {stock}");
             }
         }
-        assert!(install.contains("crate::cluehost_owner::services_to_stop("));
-        assert!(install.contains("crate::cluehost_owner::services_to_delete("));
+        assert!(install.contains("crate::cluelight_owner::services_to_stop("));
+        assert!(install.contains("crate::cluelight_owner::services_to_delete("));
         assert!(!install.contains("for old in OLD_SERVICES"));
-        assert!(install.contains("crate::cluehost_owner::end_processes_in("));
-        assert!(uninstall.contains("crate::cluehost_owner::end_processes_in("));
+        assert!(install.contains("crate::cluelight_owner::end_processes_in("));
+        assert!(uninstall.contains("crate::cluelight_owner::end_processes_in("));
         let earlier = include_str!("uninstall/files.rs");
         assert!(!earlier.contains("join(\"ButterpolloRust\")"));
     }

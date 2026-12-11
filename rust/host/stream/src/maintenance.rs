@@ -86,13 +86,13 @@ pub fn trigger_update(h: &Shared, tell: bool) {
     let h = h.clone();
     tokio::spawn(async move {
         let result = async {
-            // ClueHost: no release source yet, so the check asks nobody (crate::cluehost_updates),
+            // ClueLight: no release source yet, so the check asks nobody (crate::cluelight_updates),
             // and the tray's Check for updates says so instead of "up to date".
-            if !crate::cluehost_updates::available() {
+            if !crate::cluelight_updates::available() {
                 if tell {
                     butterpollo_win_io::tray::notify(
-                        "ClueHost updates",
-                        &format!("{}.", crate::cluehost_updates::UNAVAILABLE),
+                        "ClueLight updates",
+                        &format!("{}.", crate::cluelight_updates::UNAVAILABLE),
                     );
                 }
                 return Ok(Vec::new());
@@ -143,11 +143,11 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 drop(state);
                 crate::updater::remember_check(&h);
                 tracing::info!(current, latest = ?latest, "release check succeeded");
-                // ClueHost: only a build with a release source can be up to date.
-                if tell && latest.is_none() && crate::cluehost_updates::available() {
+                // ClueLight: only a build with a release source can be up to date.
+                if tell && latest.is_none() && crate::cluelight_updates::available() {
                     butterpollo_win_io::tray::notify(
-                        // ClueHost: the tray notice names the product.
-                        "ClueHost is up to date",
+                        // ClueLight: the tray notice names the product.
+                        "ClueLight is up to date",
                         &format!("Version {current} is the latest."),
                     );
                 }
@@ -218,8 +218,8 @@ fn announce(h: &Shared, version: &str) -> bool {
 }
 fn notify_update(version: &str) {
     butterpollo_win_io::tray::notify(
-        // ClueHost: the tray notice names the product.
-        "ClueHost update",
+        // ClueLight: the tray notice names the product.
+        "ClueLight update",
         &format!(
             "Version {} is available. See Maintenance in the console.",
             version.trim_start_matches('v')

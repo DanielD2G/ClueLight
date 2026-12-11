@@ -1,6 +1,6 @@
 # ClueLight — fork rules (branch `clue/main`)
 
-ClueLight is ClueHost on the Rubylight base: Clue's streaming host, built on Rubylight, the Rust host by its author, RamazanKara ([`RamazanKara/Rubylight`](https://github.com/RamazanKara/Rubylight), GPL-3.0). This repository is a GitHub fork of Rubylight. Upstream's tree sits at the repository root with its full history, and ClueLight's changes are on top in the branch `clue/main`. `main` is an untouched mirror of upstream. The installed product is still named ClueHost until the rename lands. How the base was made, how to merge a newer Rubylight release and what has been ported from ClueHost's C++ host are in [`cluelight/docs/README.md`](docs/README.md). These rules apply to any person or agent who touches this repository, and **where upstream's root `AGENTS.md` says otherwise, this file wins**.
+ClueLight is Clue's streaming host, the successor of ClueHost's Rubylight base, built on Rubylight, the Rust host by its author, RamazanKara ([`RamazanKara/Rubylight`](https://github.com/RamazanKara/Rubylight), GPL-3.0). This repository is a GitHub fork of Rubylight. Upstream's tree sits at the repository root with its full history, and ClueLight's changes are on top in the branch `clue/main`. `main` is an untouched mirror of upstream. How the base was made, how to merge a newer Rubylight release and what has been ported from ClueHost's C++ host are in [`cluelight/docs/README.md`](docs/README.md). These rules apply to any person or agent who touches this repository, and **where upstream's root `AGENTS.md` says otherwise, this file wins**.
 
 ## Language
 
@@ -18,7 +18,7 @@ ClueLight is ClueHost on the Rubylight base: Clue's streaming host, built on Rub
 
 - The repository root is Rubylight's tree. Upstream releases several times a day, and every line ClueLight changes in it can conflict at the next merge. So:
   - Put ClueLight's code in **new files** (new modules, new crates) wherever possible, and keep edits to upstream files to the few lines that wire them in.
-  - Mark every edit to an upstream file with a `// ClueHost:` comment (`<!-- ClueHost: -->`, `/* ClueHost: */`), and list the file in `cluelight/docs/README.md`, section "Upstream files ClueHost changes". The markers become `ClueLight:` with the product rename.
+  - Mark every edit to an upstream file with a `// ClueLight:` comment (`<!-- ClueLight: -->`, `/* ClueLight: */`), and list the file in `cluelight/docs/README.md`, section "Upstream files ClueLight changes".
   - Never reformat, rename or move upstream files. Never delete upstream files you don't use: a deleted file turns each upstream change to it into a conflict.
 - Everything ClueLight owns outside upstream's tree lives in `cluelight/`. The exceptions are `.github/workflows/cluelight.yml`, `.github/CODEOWNERS`, `.github/pull_request_template.md`, and the marked blocks at the top of the root `README.md`, `AGENTS.md` and `CLAUDE.md`.
 - Edit upstream's root `AGENTS.md` and `CLAUDE.md` only inside their ClueLight block. They are upstream's rules for Rubylight itself; where they conflict with this file (product name, update source, client, repository), this file wins.
@@ -36,15 +36,15 @@ ClueLight is ClueHost on the Rubylight base: Clue's streaming host, built on Rub
   - **Desktop** `7fffffe4-0000-4000-8000-00000000c1e0`: a single virtual screen that replaces the user's monitor (`exclusive` layout).
   - **Second screen** `7fffffe5-0000-4000-8000-00000000c1e0`: adds a virtual screen and leaves the monitor on (`extended` layout).
   - **Mirror** `7fffffe6-0000-4000-8000-00000000c1e0`: streams the user's monitor as it is, with no virtual screen.
-  - **Xbox mode** `7fffffe7-0000-4000-8000-00000000c1e0`: Desktop's screen, with Windows in its Xbox mode (the full screen experience) for the length of the session. Published only if Windows supports it on that PC and `cluehost-xbox-mode.exe` is installed next to the host.
-- Xbox mode is turned on and off by `cluehost-xbox-mode.exe` (`cluelight/ui/cluehost-xbox-mode`), which the host runs as the user. `enter` is the last step of preparing the session, and `exit` the first step when it ends. `exit` also puts back the windows that Windows minimizes when leaving the mode. On startup the host runs `recover`, which undoes a session that never ended; it never touches an Xbox mode the user turned on.
+  - **Xbox mode** `7fffffe7-0000-4000-8000-00000000c1e0`: Desktop's screen, with Windows in its Xbox mode (the full screen experience) for the length of the session. Published only if Windows supports it on that PC and `cluelight-xbox-mode.exe` is installed next to the host.
+- Xbox mode is turned on and off by `cluelight-xbox-mode.exe` (`cluelight/ui/cluelight-xbox-mode`), which the host runs as the user. `enter` is the last step of preparing the session, and `exit` the first step when it ends. `exit` also puts back the windows that Windows minimizes when leaving the mode. On startup the host runs `recover`, which undoes a session that never ended; it never touches an Xbox mode the user turned on.
 
 ## Build and tests
 
 - Rubylight's build: from a VS 2022 developer PowerShell, `rust\build.ps1 -MsysRoot C:\msys64 -FetchDependencies -Stage Build`. `cluelight/docs/README.md` lists what it needs and downloads.
-- ClueLight's tools in `cluelight/ui/` (the Xbox mode helper and `cluehostctl`): from `cluelight/ui/`, under `vcvars64.bat`, run `cargo test --workspace` and `cargo clippy --workspace --all-targets`. Don't use Git Bash: its `link.exe` shadows MSVC's.
-- To pair a test device from this PC without the console: `cluehostctl.exe pin <PIN> --name <NAME>` ([`cluelight/docs/pairing.md`](docs/pairing.md)).
-- Do not run the built host on a PC where Rubylight or ClueHost is installed and running: it uses the same ports and the same drivers.
+- ClueLight's tools in `cluelight/ui/` (the Xbox mode helper and `cluelightctl`): from `cluelight/ui/`, under `vcvars64.bat`, run `cargo test --workspace` and `cargo clippy --workspace --all-targets`. Don't use Git Bash: its `link.exe` shadows MSVC's.
+- To pair a test device from this PC without the console: `cluelightctl.exe pin <PIN> --name <NAME>` ([`cluelight/docs/pairing.md`](docs/pairing.md)).
+- Do not run the built host on a PC where Rubylight, ClueLight or ClueHost is installed and running: it uses the same ports and the same drivers.
 
 ## Repository
 

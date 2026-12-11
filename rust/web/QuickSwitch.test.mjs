@@ -1,4 +1,4 @@
-// ClueHost: the console names the product ClueHost (src/lib/cluehost.ts).
+// ClueLight: the console names the product ClueLight (src/lib/cluelight.ts).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
@@ -33,7 +33,7 @@ test('with nothing typed it offers the everyday pages and the actions', () => {
   const groups = results('  ', found);
   assert.deepEqual(titles(groups), ['Pages', 'Actions']);
   assert.deepEqual(labels(groups, 'pages'), ['Home', 'Games', 'Devices', 'Settings', 'Help']);
-  assert.deepEqual(labels(groups, 'actions'), ['Pair a device', 'Sync games now', 'Restart ClueHost', 'Download support bundle']);
+  assert.deepEqual(labels(groups, 'actions'), ['Pair a device', 'Sync games now', 'Restart ClueLight', 'Download support bundle']);
   assert.equal(ACTIONS.find((entry) => entry.label === 'Pair a device').href, '/devices?pair=qr');
 });
 

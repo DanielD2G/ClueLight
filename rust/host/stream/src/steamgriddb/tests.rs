@@ -817,7 +817,7 @@ fn should_poll_skips_idle_checks_without_api_key_until_key_or_config_changes() {
     assert!(should_poll(&f.host));
 }
 
-// ClueHost: the built-in launch modes are no games, and never looked up (crate::launch_modes).
+// ClueLight: the built-in launch modes are no games, and never looked up (crate::launch_modes).
 #[test]
 fn a_library_holding_the_four_launch_modes_asks_nothing_for_them() {
     let f = Fixture::new();

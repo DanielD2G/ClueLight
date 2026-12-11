@@ -6,7 +6,7 @@
 //! install), and puts back the Windows Firewall rule and the Start menu
 //! shortcut. A step that fails does not stop the next; the result lists what
 //! was done and what failed.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use crate::{
     detect,
     install::{self, Driver, RepairRun},
@@ -77,9 +77,9 @@ impl Outcome {
     /// The heading of the result.
     pub fn heading(&self) -> &'static str {
         if self.problems.is_empty() {
-            "ClueHost is repaired"
+            "ClueLight is repaired"
         } else {
-            "ClueHost could not be repaired completely"
+            "ClueLight could not be repaired completely"
         }
     }
     /// The result's text: what was done, then what failed.
@@ -107,9 +107,12 @@ impl Outcome {
 /// `--repair`, with the progress window unless `quiet`; returns setup's exit
 /// code. Setup has already elevated itself, as for every other mode.
 pub fn run_repair(quiet: bool) -> i32 {
-    match ui::progress(crate::TITLE, "Repairing ClueHost", quiet, move |progress| {
-        repair(&progress)
-    }) {
+    match ui::progress(
+        crate::TITLE,
+        "Repairing ClueLight",
+        quiet,
+        move |progress| repair(&progress),
+    ) {
         Ok(outcome) => {
             for line_text in outcome.done.iter().chain(&outcome.problems) {
                 line(format!("repair: {line_text}"));
@@ -125,25 +128,25 @@ pub fn run_repair(quiet: bool) -> i32 {
             }
             outcome.exit_code()
         }
-        Err(error) => crate::failed(quiet, "ClueHost could not be repaired", &error),
+        Err(error) => crate::failed(quiet, "ClueLight could not be repaired", &error),
     }
 }
 /// Find the installation from its service and run the [`plan`].
 fn repair(progress: &Progress) -> Result<Outcome> {
     let service = detect::service();
     let program = system::service_program(service)
-        .context("ClueHost is not installed here; run the ClueHost installer")?;
+        .context("ClueLight is not installed here; run the ClueLight installer")?;
     let install = system::win32_path(program.parent().context("the service has no folder")?)?;
     let profile = install::profile();
     // Read and run scripts as an administrator/SYSTEM below: verified and
     // locked down first, rejecting any reparse points under install\drivers.
     install::prepare_profile(&profile, true)
-        .context("checking the ClueHost settings folder before repairing")?;
+        .context("checking the ClueLight settings folder before repairing")?;
     install::prepare_install(&install)
-        .context("checking the ClueHost installation folder before repairing")?;
+        .context("checking the ClueLight installation folder before repairing")?;
     install::verify_drivers_tree(&install)
-        .context("checking the ClueHost driver scripts before repairing")?;
-    progress.set("Checking the ClueHost service…");
+        .context("checking the ClueLight driver scripts before repairing")?;
+    progress.set("Checking the ClueLight service…");
     let found = if !system::service_running(service) {
         Service::Stopped
     } else if install::wait_ready(install::probe(&profile), None).is_ok() {
@@ -156,12 +159,12 @@ fn repair(progress: &Progress) -> Result<Outcome> {
     for step in plan(found) {
         let done = match step {
             Step::StartService | Step::RestartService => {
-                progress.set("Starting the ClueHost service…");
+                progress.set("Starting the ClueLight service…");
                 // Ends a stop that hangs, or the service whose host is silent.
                 system::stop_service(service)
                     .and_then(|()| start(service, &profile, &mut outcome.problems))
                     .map(|started| {
-                        started.then(|| "The ClueHost service was started again.".to_owned())
+                        started.then(|| "The ClueLight service was started again.".to_owned())
                     })
             }
             Step::Drivers => {
@@ -226,7 +229,7 @@ mod tests {
             done: vec!["The virtual display and gamepad drivers were set up again.".into()],
             problems: Vec::new(),
         };
-        assert_eq!(outcome.heading(), "ClueHost is repaired");
+        assert_eq!(outcome.heading(), "ClueLight is repaired");
         assert_eq!(outcome.exit_code(), 0);
         outcome.restart = true;
         assert_eq!(outcome.exit_code(), 3010);
@@ -241,7 +244,7 @@ mod tests {
         assert_eq!(outcome.exit_code(), 1);
         assert_eq!(
             outcome.heading(),
-            "ClueHost could not be repaired completely"
+            "ClueLight could not be repaired completely"
         );
         let text = outcome.text();
         assert!(text.starts_with("The virtual display"), "{text}");

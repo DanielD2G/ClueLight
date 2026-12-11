@@ -407,7 +407,7 @@ pub const RULES: &[Rule] = &[
             "virtual display driver is missing",
             "display driver recovery did not complete",
             "the Rubylight display driver speaks protocol",
-            // ClueHost: its message for a shared driver of another release.
+            // ClueLight: its message for a shared driver of another release.
             "The virtual display driver on this PC speaks protocol",
         ],
         at_least: None,

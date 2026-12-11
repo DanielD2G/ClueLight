@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   /**
    * The play page's library: the PC's games as covers, with the one in focus named large above
    * the grid and its cover lighting the page behind it.

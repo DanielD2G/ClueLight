@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   /**
    * The play page's launch curtain: shown while the host starts the game and negotiates the
    * WebRTC picture, and as a compact solid status pill while quitting. Solid media tokens only,

@@ -10,8 +10,8 @@
 </script>
 
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   /**
    * The guest page's join card, alone on the stage until the picture plays: the name the host
    * will see, a calm wait while the host is not streaming, and a plain sentence when the stream

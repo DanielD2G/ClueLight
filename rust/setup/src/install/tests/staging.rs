@@ -1,6 +1,6 @@
 //! Tests for installation targets, service moves, legacy migration and package staging.
-// ClueHost: expects the user-facing text that names ClueHost (cluehost_branding.rs).
-// ClueHost: expects the user-facing text that names ClueHost (cluehost_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
 use super::super::*;
 
 #[test]
@@ -173,7 +173,7 @@ fn updates_repair_a_user_owned_install_folder_only_under_trusted_parents() -> Re
     assert!(error.contains("must be owned by"), "{error}");
     assert!(
         error.contains(&format!(
-            "moves ClueHost to {}",
+            "moves ClueLight to {}",
             detect::default_folder().display()
         )),
         "{error}"
@@ -604,8 +604,8 @@ fn a_link_in_the_staging_folder_is_refused_not_followed() -> Result<()> {
 #[test]
 fn the_earlier_staging_folder_in_program_data_is_removed() -> Result<()> {
     let temp = tempfile::tempdir()?;
-    // ClueHost: under its own data folder.
-    let data = temp.path().join(crate::cluehost_identity::DATA_FOLDER);
+    // ClueLight: under its own data folder.
+    let data = temp.path().join(crate::cluelight_identity::DATA_FOLDER);
     let setup = data.join("setup");
     let profile = data.join("config");
     std::fs::create_dir_all(setup.join("drivers"))?;

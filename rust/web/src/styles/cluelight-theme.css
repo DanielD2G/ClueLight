@@ -1,9 +1,9 @@
-/* ClueHost: ClueHost's colours over Rubylight's tokens (tokens.css), loaded right after it by
+/* ClueLight: ClueLight's colours over Rubylight's tokens (tokens.css), loaded right after it by
    each entry (main.ts, guest/main.ts, play/main.ts, design/gallery.ts). Only colour tokens are
-   set here; type, space, shape and motion stay Rubylight's. The dark theme is ClueHost's
-   Graphite palette (docs/cluehost/mockups/cluehost-steam/identity.md) and the brand is its app
-   icon (docs/readme/icons/app.svg): a navy square with a #1A9FFF mark. The light theme keeps
-   Rubylight's neutrals with ClueHost's blue, darkened to keep 4.5:1. ClueHostTheme.test.mjs
+   set here; type, space, shape and motion stay Rubylight's. The dark theme is ClueLight's
+   Graphite palette (docs/cluehost/mockups/cluehost-steam/identity.md in DanielD2G/ClueHost) and the brand is its app
+   icon (docs/readme/icons/app.svg in DanielD2G/ClueHost): a navy square with a #1A9FFF mark. The light theme keeps
+   Rubylight's neutrals with ClueLight's blue, darkened to keep 4.5:1. ClueLightTheme.test.mjs
    checks the merged tokens with Tokens.test.mjs's contrast pairs. */
 :root {
   --accent: #0a6cc0;

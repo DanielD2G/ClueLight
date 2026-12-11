@@ -19,15 +19,15 @@ fn token(css: &str, name: &str) -> [u8; 3] {
 fn the_status_colours_are_the_70_tokens() {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/src/styles/tokens.css");
-    // ClueHost: its theme sets these tokens over tokens.css, so it is read first.
-    let theme = path.with_file_name("cluehost-theme.css");
-    let css = std::fs::read_to_string(&theme).expect("rust/web/src/styles/cluehost-theme.css")
+    // ClueLight: its theme sets these tokens over tokens.css, so it is read first.
+    let theme = path.with_file_name("cluelight-theme.css");
+    let css = std::fs::read_to_string(&theme).expect("rust/web/src/styles/cluelight-theme.css")
         + &std::fs::read_to_string(&path).expect("rust/web/src/styles/tokens.css");
     assert_eq!(Status::Idle.color(), token(&css, "--brand"));
     assert_eq!(Status::Streaming.color(), token(&css, "--media-ok"));
     assert_eq!(Status::Attention.color(), token(&css, "--media-warn"));
     assert_eq!(Status::Error.color(), token(&css, "--media-danger"));
-    // ClueHost: the navy of ClueHost's mark.
+    // ClueLight: the navy of ClueLight's mark.
     assert_eq!(BRAND, [0x0f, 0x17, 0x20]);
 }
 
@@ -69,7 +69,7 @@ fn icon(size: usize) -> Vec<u8> {
     let mut pixels = vec![0u8; size * size * 4];
     for y in 1..size - 1 {
         for x in 1..size - 1 {
-            // ClueHost: BRAND, as BGRA.
+            // ClueLight: BRAND, as BGRA.
             pixels[(y * size + x) * 4..][..4]
                 .copy_from_slice(&[BRAND[2], BRAND[1], BRAND[0], 0xff]);
         }

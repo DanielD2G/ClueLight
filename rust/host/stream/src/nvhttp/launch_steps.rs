@@ -333,7 +333,7 @@ pub fn build_launch(
         held: None,
         warnings: Default::default(),
     };
-    // ClueHost: a launch mode decides the PC's displays.
+    // ClueLight: a launch mode decides the PC's displays.
     crate::launch_modes::apply_launch_options(app_id, &mut launch.options);
     launch
 }

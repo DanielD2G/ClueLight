@@ -100,12 +100,12 @@ fn numbers<const N: usize>(value: &Value) -> Option<[i32; N]> {
     Some(out)
 }
 
-/// The state file of the user running this program: `%LOCALAPPDATA%\ClueHost\xbox-mode.json`.
+/// The state file of the user running this program: `%LOCALAPPDATA%\ClueLight\xbox-mode.json`.
 pub fn default_path() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    base.join("ClueHost").join("xbox-mode.json")
+    base.join("ClueLight").join("xbox-mode.json")
 }
 
 pub fn load(path: &Path) -> Option<State> {
@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn save_creates_the_folder_and_load_reads_it_back() {
-        let dir = std::env::temp_dir().join(format!("cluehost-xbox-mode-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("cluelight-xbox-mode-{}", std::process::id()));
         let path = dir.join("nested").join("xbox-mode.json");
         save(&path, &sample()).unwrap();
         assert_eq!(load(&path), Some(sample()));

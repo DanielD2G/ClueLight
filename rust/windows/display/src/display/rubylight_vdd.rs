@@ -152,14 +152,14 @@ impl Control {
         let info =
             InfoReply::decode(&control.ioctl(proto::IOCTL_GET_INFO, &[], InfoReply::SIZE)?)
                 .map_err(|e| anyhow::anyhow!("Rubylight display driver info: {e}"))?;
-        // ClueHost: the driver is shared with an installed Rubylight, which may have set up
+        // ClueLight: the driver is shared with an installed Rubylight, which may have set up
         // another release's; say so, in the log once and in the console's driver status.
         if !info.compatible() {
             let problem = format!(
-                "The virtual display driver on this PC speaks protocol {}, but ClueHost speaks {}. \
-                 ClueHost shares this driver with Rubylight; an installed Rubylight of another \
-                 release has probably set up its own. Install a ClueHost built on the same \
-                 Rubylight release, or uninstall Rubylight and run ClueHost's setup again.",
+                "The virtual display driver on this PC speaks protocol {}, but ClueLight speaks {}. \
+                 ClueLight shares this driver with Rubylight; an installed Rubylight of another \
+                 release has probably set up its own. Install a ClueLight built on the same \
+                 Rubylight release, or uninstall Rubylight and run ClueLight's setup again.",
                 info.protocol_version,
                 rubylight_vdisplay_proto::PROTOCOL_VERSION
             );

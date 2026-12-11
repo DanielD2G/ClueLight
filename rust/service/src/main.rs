@@ -37,8 +37,8 @@ pub fn installed_profile() -> std::path::PathBuf {
     std::path::PathBuf::from(
         std::env::var_os("PROGRAMDATA").unwrap_or_else(|| r"C:\ProgramData".into()),
     )
-    // ClueHost: its own profile (core/session/src/cluehost_identity.rs, DATA_FOLDER).
-    .join("ClueHost")
+    // ClueLight: its own profile (core/session/src/cluelight_identity.rs, DATA_FOLDER).
+    .join("ClueLight")
     .join("config")
 }
 

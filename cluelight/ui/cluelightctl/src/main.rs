@@ -1,7 +1,7 @@
-//! `cluehostctl`: commands for the ClueHost host running on this PC.
+//! `cluelightctl`: commands for the ClueLight host running on this PC.
 //!
-//! `cluehostctl pin <PIN>` enters the PIN a Moonlight client (Clue) shows into the host, through
-//! the host's local pipe `\\.\pipe\ClueHost.Pairing` (`cluehost_pairing.rs` in the host), so that
+//! `cluelightctl pin <PIN>` enters the PIN a Moonlight client (Clue) shows into the host, through
+//! the host's local pipe `\\.\pipe\ClueLight.Pairing` (`cluelight_pairing.rs` in the host), so that
 //! a person or a test agent on this PC can pair a device without the web console's password.
 //! The pipe only accepts callers on this PC.
 
@@ -10,10 +10,10 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-const PIPE_NAME: &str = r"\\.\pipe\ClueHost.Pairing";
+const PIPE_NAME: &str = r"\\.\pipe\ClueLight.Pairing";
 const USAGE: &str = "\
 Usage:
-  cluehostctl pin <PIN> [--name <NAME>] [--device <WAITING DEVICE>] [--access play|view|all]
+  cluelightctl pin <PIN> [--name <NAME>] [--device <WAITING DEVICE>] [--access play|view|all]
 
   Enters the four-digit PIN a device shows while it pairs with this PC.
   --name     the name the device gets (default: the name it asked with)
@@ -119,7 +119,7 @@ fn open_pipe() -> std::io::Result<std::fs::File> {
 fn send(pin: &Pin) -> Result<Result<String, String>, String> {
     let mut pipe = open_pipe().map_err(|error| {
         format!(
-            "the ClueHost host is not reachable on this PC ({error}); is a ClueHost build of the host running?"
+            "the ClueLight host is not reachable on this PC ({error}); is a ClueLight build of the host running?"
         )
     })?;
     let mut line = serde_json::to_vec(&request(pin)).map_err(|error| error.to_string())?;
@@ -147,7 +147,7 @@ fn main() -> ExitCode {
     let pin = match parse(&args) {
         Ok(pin) => pin,
         Err(error) => {
-            eprintln!("cluehostctl: {error}\n\n{USAGE}");
+            eprintln!("cluelightctl: {error}\n\n{USAGE}");
             return ExitCode::from(EXIT_USAGE);
         }
     };
@@ -157,11 +157,11 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Ok(Err(error)) => {
-            eprintln!("cluehostctl: the host refused the PIN: {error}");
+            eprintln!("cluelightctl: the host refused the PIN: {error}");
             ExitCode::from(EXIT_REFUSED)
         }
         Err(error) => {
-            eprintln!("cluehostctl: {error}");
+            eprintln!("cluelightctl: {error}");
             ExitCode::from(EXIT_UNREACHABLE)
         }
     }

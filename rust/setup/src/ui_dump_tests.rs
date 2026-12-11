@@ -1,7 +1,7 @@
 //! The setup dialog dump: shows setup's real task dialogs one by one, captures each
 //! with PrintWindow and closes it. `RUBYLIGHT_SETUP_DUMP_DIR=<folder>` turns it on;
 //! it needs an interactive desktop.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use super::*;
 use windows::Win32::{
     Foundation::RECT,
@@ -126,9 +126,9 @@ fn setup_dialog_dump() {
         shot("question");
         ask(
             crate::TITLE,
-            "Install ClueHost 7.0.0",
-            "ClueHost installs in C:\\Program Files\\ClueHost and replaces Vibepollo, keeping its settings and paired devices.",
-            "Install ClueHost",
+            "Install ClueLight 7.0.0",
+            "ClueLight installs in C:\\Program Files\\ClueLight and replaces Vibepollo, keeping its settings and paired devices.",
+            "Install ClueLight",
             Some("Change folder…"),
             Some(("Install the virtual gamepad driver for controllers", true)),
         );
@@ -151,8 +151,8 @@ fn setup_dialog_dump() {
         shot("error");
         finished(
             crate::TITLE,
-            "ClueHost could not be installed",
-            "The ClueHost service did not start.\n\nSetup log: C:\\Users\\you\\AppData\\Local\\Temp\\rubylight-setup.log",
+            "ClueLight could not be installed",
+            "The ClueLight service did not start.\n\nSetup log: C:\\Users\\you\\AppData\\Local\\Temp\\rubylight-setup.log",
             false,
             None,
         );

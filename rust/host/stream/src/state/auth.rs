@@ -22,7 +22,7 @@ impl Host {
     /// Write the app library and remember the file as written, so [`Host::reload_apps`] does
     /// not read the host's own save back. Call it with [`Host::apps`] write-locked.
     pub fn save_apps(&self, document: &Value) -> Result<()> {
-        // ClueHost: the built-in launch modes are never saved (crate::launch_modes).
+        // ClueLight: the built-in launch modes are never saved (crate::launch_modes).
         let document = &*crate::launch_modes::without_modes(document);
         butterpollo_session::state::write_json(&self.apps_path, document)?;
         *self.apps_stamp.lock().unwrap() = file_stamp(&self.apps_path);
@@ -74,11 +74,11 @@ impl Host {
         }
     }
 
-    // ClueHost: takes the Vec (was a slice) so that the launch modes can be added.
+    // ClueLight: takes the Vec (was a slice) so that the launch modes can be added.
     pub fn assign_apps(&self, apps: &mut Vec<App>) -> Result<()> {
         let mut aliases = self.aliases.lock().unwrap();
         let mut next = aliases.clone();
-        // ClueHost: the launch modes keep their fixed IDs, outside Rubylight's ID assignment.
+        // ClueLight: the launch modes keep their fixed IDs, outside Rubylight's ID assignment.
         crate::launch_modes::withdraw(apps);
         butterpollo_session::catalog::assign(
             apps,

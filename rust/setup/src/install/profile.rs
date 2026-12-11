@@ -1,5 +1,5 @@
 //! Installation targeting, profile trust repair, migration checks and console CA trust.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use super::{moved_aside, secure_install};
 use crate::{detect, host_service, log::line, payload, system};
 use anyhow::{Context, Result, anyhow, bail};
@@ -44,7 +44,7 @@ pub(super) fn target(found: &detect::Found, install: &Path) -> Result<Target> {
             return Ok(Target::Move(current.to_owned()));
         }
         bail!(
-            "ClueHost is installed in {}. Install the update into that folder so the previous version can be restored if needed. Nothing has been changed.",
+            "ClueLight is installed in {}. Install the update into that folder so the previous version can be restored if needed. Nothing has been changed.",
             current.display()
         );
     }
@@ -83,7 +83,7 @@ pub(crate) fn unrepairable(install: &Path) -> Option<anyhow::Error> {
 pub(crate) fn prepare_install(install: &Path) -> Result<()> {
     if let Some(reason) = unrepairable(install) {
         bail!(
-            "ClueHost cannot be updated in {}: {reason:#}. Its service runs as SYSTEM from this folder, so only administrators may be allowed to change it. Run the ClueHost installer from the release page: it moves ClueHost to {} and keeps its settings and paired devices.",
+            "ClueLight cannot be updated in {}: {reason:#}. Its service runs as SYSTEM from this folder, so only administrators may be allowed to change it. Run the ClueLight installer from the release page: it moves ClueLight to {} and keeps its settings and paired devices.",
             install.display(),
             detect::default_folder().display()
         );
@@ -166,8 +166,8 @@ pub(super) fn outside_other_hosts(found: &detect::Found, install: &Path) -> Resu
 pub(super) fn refuse_foreign_service(program: Option<&Path>) -> Result<()> {
     match program {
         Some(program) if !detect::our_service(program) => bail!(
-            // ClueHost: names the product it installs.
-            "A service named {} already exists and runs {}, which is not ClueHost. Setup does not stop or change it, and ClueHost needs that name to install side by side. Remove that service, then run setup again. Nothing has been changed.",
+            // ClueLight: names the product it installs.
+            "A service named {} already exists and runs {}, which is not ClueLight. Setup does not stop or change it, and ClueLight needs that name to install side by side. Remove that service, then run setup again. Nothing has been changed.",
             host_service::SIDE_BY_SIDE,
             program.display()
         ),
@@ -178,7 +178,7 @@ pub(super) fn profile_empty(profile: &Path) -> Result<bool> {
     match std::fs::read_dir(profile) {
         Ok(mut entries) => Ok(entries.next().transpose()?.is_none()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(error).context("checking the existing ClueHost profile"),
+        Err(error) => Err(error).context("checking the existing ClueLight profile"),
     }
 }
 pub(super) fn migration_source(
@@ -209,7 +209,7 @@ pub(super) fn migration_source(
         let root = system::win32_path(&root)?;
         if folder_inside(install, &root)? {
             bail!(
-                "Choose an installation folder outside {}; removing the previous host could delete ClueHost's files",
+                "Choose an installation folder outside {}; removing the previous host could delete ClueLight's files",
                 root.display()
             );
         }
@@ -240,7 +240,7 @@ pub(super) fn migration_source(
     }
     if !profile_empty(profile)? {
         bail!(
-            "ClueHost already has settings in {}, and {name} has its own in {}. To keep ClueHost's, uninstall {name} first; to import {name}'s instead, move the ClueHost folder elsewhere. Then run setup again. Nothing has been changed.",
+            "ClueLight already has settings in {}, and {name} has its own in {}. To keep ClueLight's, uninstall {name} first; to import {name}'s instead, move the ClueLight folder elsewhere. Then run setup again. Nothing has been changed.",
             profile.display(),
             source.display()
         );
@@ -415,8 +415,8 @@ pub(super) fn secure_profile_with(
 /// The name of the root the host makes for the console's certificate
 /// (`butterpollo_crypto::crypto::CONSOLE_ROOT_NAME`). certutil's `-delstore`
 /// by this name also removes the roots whose name adds a host's own unit.
-// ClueHost: its own name, so neither product's uninstall removes the other's trusted root.
-pub(super) const CONSOLE_ROOT_NAME: &str = "ClueHost local console";
+// ClueLight: its own name, so neither product's uninstall removes the other's trusted root.
+pub(super) const CONSOLE_ROOT_NAME: &str = "ClueLight local console";
 /// Browsers open the console without a warning once its root is trusted
 /// (see `ConsoleCertificate`). Roots of an earlier console certificate go.
 /// [`trust_console`] where setup has no notes to show, as in an update.
@@ -537,7 +537,7 @@ pub(super) fn repair_profile(profile: &Path) -> Result<()> {
                 && error.downcast_ref::<system::Untrusted>().is_some()
             {
                 return Err(error.context(format!(
-                    "an administrator can delete {} (ClueHost copies the co-op helper for each user again), then run setup again",
+                    "an administrator can delete {} (ClueLight copies the co-op helper for each user again), then run setup again",
                     nucleus.display()
                 )));
             }

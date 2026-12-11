@@ -386,7 +386,7 @@ impl Host {
         // Display leases restore Windows settings; do that outside the lock.
         drop(released);
         drop(teardown);
-        // ClueHost: Xbox mode ends with its session (crate::launch_modes).
+        // ClueLight: Xbox mode ends with its session (crate::launch_modes).
         crate::launch_modes::end_with_session(self, &expired);
     }
 
@@ -530,7 +530,7 @@ impl Host {
         let mut app_document = load_library(
             &apps_path,
             // Vibepollo's default library.
-            // ClueHost: without its "Desktop" app, which the Desktop mode replaces.
+            // ClueLight: without its "Desktop" app, which the Desktop mode replaces.
             crate::launch_modes::new_library(json!({"env":{},"apps":[
                 {"name":"Desktop","image-path":"desktop.png","allow-client-commands":false},
                 {"name":"Steam Big Picture","prep-cmd":[{"do":"","undo":"steam://close/bigpicture","elevated":false}],
@@ -543,7 +543,7 @@ impl Host {
         let apps_stamp = file_stamp(&apps_path);
         let mut apps: Vec<App> =
             serde_json::from_value(app_document.get("apps").cloned().unwrap_or(json!([])))?;
-        // ClueHost: the launch modes keep their fixed IDs, outside Rubylight's ID assignment.
+        // ClueLight: the launch modes keep their fixed IDs, outside Rubylight's ID assignment.
         crate::launch_modes::withdraw(&mut apps);
         butterpollo_session::catalog::assign(
             &mut apps,
@@ -599,7 +599,7 @@ impl Host {
             }
         }
         crate::privacy_curtain::PrivacyCurtain::recover_on_startup(&directory);
-        // ClueHost: undo an Xbox mode session the host died in, before any session starts.
+        // ClueLight: undo an Xbox mode session the host died in, before any session starts.
         crate::launch_modes::recover_xbox_mode();
         let maintain_wake = Arc::new(tokio::sync::Notify::new());
         let device_guests = crate::multiclient::DeviceGuests::default();

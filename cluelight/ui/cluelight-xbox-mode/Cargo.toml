@@ -1,8 +1,8 @@
 [package]
-name = "cluehost-xbox-mode"
+name = "cluelight-xbox-mode"
 version = "0.1.0"
 edition = "2021"
-description = "Enters and exits Windows' Xbox mode for ClueHost's Xbox launch mode"
+description = "Enters and exits Windows' Xbox mode for ClueLight's Xbox launch mode"
 
 [dependencies]
 serde_json = "1.0.154"

@@ -208,8 +208,8 @@ jobs:
           Import-Module "$vs\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           .\rust\build.ps1 -MsysRoot '${{ steps.msys.outputs.msys2-location }}' -FetchDependencies -Stage Build -Package -TargetDirectory "$env:RUNNER_TEMP\cluelight-target"
-      # The package carries ClueHost's identity and names nothing of stock Rubylight's, so that
-      # installing, replacing or uninstalling ClueHost never touches an installed Rubylight.
+      # The package carries ClueLight's identity and names nothing of stock Rubylight's, so that
+      # installing, replacing or uninstalling ClueLight never touches an installed Rubylight.
       - name: Check the package names nothing of stock Rubylight's
         run: python cluelight/tools/check_package.py "$env:RUNNER_TEMP\cluelight-target\butterpollo-rust-release"
       - *sdk-save
@@ -221,7 +221,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # ClueLight's own tools in cluelight/ui/: the Xbox mode helper and cluehostctl.
+  # ClueLight's own tools in cluelight/ui/: the Xbox mode helper and cluelightctl.
   xbox-mode-helper:
     runs-on: windows-2022
     timeout-minutes: 30
@@ -256,13 +256,13 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cluehost-xbox-mode
-          path: cluelight/ui/target/release/cluehost-xbox-mode.exe
+          name: cluelight-xbox-mode
+          path: cluelight/ui/target/release/cluelight-xbox-mode.exe
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: cluehostctl
-          path: cluelight/ui/target/release/cluehostctl.exe
+          name: cluelightctl
+          path: cluelight/ui/target/release/cluelightctl.exe
           if-no-files-found: error
           retention-days: 14

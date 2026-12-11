@@ -1,4 +1,4 @@
-// ClueHost: expects the user-facing text that names ClueHost (cluehost_branding.rs).
+// ClueLight: expects the user-facing text that names ClueLight (cluelight_branding.rs).
 use super::*;
 fn product(name: &str, key: &str) -> Product {
     Product {
@@ -49,8 +49,8 @@ fn an_apollo_service_with_another_program_is_never_rubylights() {
 #[test]
 fn the_profiles_mark_keeps_an_installation_side_by_side() {
     let entry = || {
-        // ClueHost: its own Apps & features entry.
-        let mut ours = product("ClueHost", crate::cluehost_identity::UNINSTALL_KEY);
+        // ClueLight: its own Apps & features entry.
+        let mut ours = product("ClueLight", crate::cluelight_identity::UNINSTALL_KEY);
         ours.location = Some(PathBuf::from(r"C:\Program Files\Rubylight"));
         ours
     };
@@ -127,7 +127,7 @@ fn the_mode_follows_the_installation_then_the_request() {
     assert!(!normal.side_by_side(false).unwrap());
     let refused = format!("{:#}", normal.side_by_side(true).unwrap_err());
     assert!(refused.contains("Nothing has been changed"), "{refused}");
-    assert!(refused.contains("Uninstall ClueHost first"), "{refused}");
+    assert!(refused.contains("Uninstall ClueLight first"), "{refused}");
     let side = Found {
         service: host_service::SIDE_BY_SIDE,
         service_install: rubylight,
@@ -190,7 +190,7 @@ fn side_by_side_promises_no_change_and_no_replacement() {
     let keeping = summary(&found, &folder, true, false);
     assert!(!keeping.contains("replaced"), "{keeping}");
     assert!(keeping.contains("Sunshine and its drivers are not changed"));
-    // ClueHost: its own second name.
+    // ClueLight: its own second name.
     assert!(keeping.contains(host_service::SIDE_BY_SIDE), "{keeping}");
     assert!(keeping.contains("nothing is imported"), "{keeping}");
     assert!(keeping.ends_with(SYSTEM_CHANGES));
@@ -203,7 +203,7 @@ fn side_by_side_promises_no_change_and_no_replacement() {
 fn a_conversion_is_refused_with_the_way_to_do_it() {
     let text = conversion_refusal(&["Vibepollo".to_owned()]);
     assert!(text.contains("To replace Vibepollo"), "{text}");
-    assert!(text.contains("uninstall ClueHost"), "{text}");
+    assert!(text.contains("uninstall ClueLight"), "{text}");
     assert!(text.contains("Nothing has been changed"), "{text}");
 }
 #[test]
@@ -225,10 +225,10 @@ fn a_picked_folder_is_used_only_when_empty_or_already_rubylight() {
     let games = root.path().join("games");
     std::fs::create_dir(&games).unwrap();
     std::fs::write(games.join("game.exe"), b"").unwrap();
-    // ClueHost: its own folder.
+    // ClueLight: its own folder.
     assert_eq!(
         chosen_folder(&games),
-        games.join(crate::cluehost_identity::INSTALL_FOLDER)
+        games.join(crate::cluelight_identity::INSTALL_FOLDER)
     );
     let ours = root.path().join("ours");
     std::fs::create_dir(&ours).unwrap();
@@ -237,7 +237,7 @@ fn a_picked_folder_is_used_only_when_empty_or_already_rubylight() {
     let drive = std::path::Path::new("C:\\");
     assert_eq!(
         chosen_folder(drive),
-        drive.join(crate::cluehost_identity::INSTALL_FOLDER)
+        drive.join(crate::cluelight_identity::INSTALL_FOLDER)
     );
 }
 #[test]
@@ -251,14 +251,14 @@ fn an_installation_that_cannot_stay_offers_program_files_instead() {
     };
     assert_eq!(install_dir(&found, None), installed);
     assert!(!folder_choosable(&found));
-    assert!(!summary(&found, &installed, false, false).contains("ClueHost moves out of"));
+    assert!(!summary(&found, &installed, false, false).contains("ClueLight moves out of"));
     found.relocate = Some("Games must be owned by Administrators".into());
     assert_eq!(install_dir(&found, None), default_folder());
     assert!(folder_choosable(&found));
     let text = summary(&found, &default_folder(), false, false);
     assert!(
         text.contains(&format!(
-            "ClueHost moves out of {}: its service runs as SYSTEM",
+            "ClueLight moves out of {}: its service runs as SYSTEM",
             installed.display()
         )),
         "{text}"
@@ -275,9 +275,9 @@ fn an_installation_that_cannot_stay_offers_program_files_instead() {
     // Without a service, the Apps entry names the folder.
     let entry = Found {
         butterpollo: Some(Product {
-            // ClueHost: its own Apps & features entry.
-            key: crate::cluehost_identity::UNINSTALL_KEY.into(),
-            name: "ClueHost".into(),
+            // ClueLight: its own Apps & features entry.
+            key: crate::cluelight_identity::UNINSTALL_KEY.into(),
+            name: "ClueLight".into(),
             version: "2.1.0".into(),
             location: Some(installed.clone()),
             uninstall: None,

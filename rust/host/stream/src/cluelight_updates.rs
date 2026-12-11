@@ -1,9 +1,8 @@
-//! ClueHost: where a ClueHost build looks for updates.
+//! ClueLight: where a ClueLight build looks for updates.
 //!
-//! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
-//! repository. Rubylight's updater reads Rubylight's own releases. Installing one would replace
-//! ClueHost with stock Rubylight and drop ClueHost's changes (the launch modes, Xbox mode), so a
-//! ClueHost build never asks Rubylight's repository. ClueHost publishes no releases of this host
+//! ClueLight addition to Rubylight (2026-12-11); see `cluelight/docs/README.md`. Rubylight's updater reads Rubylight's own releases. Installing one would replace
+//! ClueLight with stock Rubylight and drop ClueLight's changes (the launch modes, Xbox mode), so a
+//! ClueLight build never asks Rubylight's repository. ClueLight publishes no releases of this host
 //! yet: until it does, the release check contacts nobody, no installer can be offered or
 //! downloaded, and the host says so instead of calling itself up to date:
 //!
@@ -18,9 +17,9 @@ use serde_json::{Value, json};
 
 /// Why this build installs no updates. No final period, like the updater's other refusals,
 /// which callers end with one.
-pub const UNAVAILABLE: &str = "In-app updates are not available in this ClueHost build";
+pub const UNAVAILABLE: &str = "In-app updates are not available in this ClueLight build";
 
-/// The GitHub repository ClueHost publishes this host's releases in; `None` while there is none.
+/// The GitHub repository ClueLight publishes this host's releases in; `None` while there is none.
 pub fn release_repository() -> Option<&'static str> {
     None
 }
@@ -52,8 +51,8 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn no_release_source_until_cluehost_publishes_one() {
-        // Never Rubylight's repository, whose installer would replace ClueHost.
+    fn no_release_source_until_cluelight_publishes_one() {
+        // Never Rubylight's repository, whose installer would replace ClueLight.
         assert!(
             super::release_repository()
                 .is_none_or(|repository| !repository.starts_with("RamazanKara/"))
@@ -73,7 +72,7 @@ mod tests {
         assert_eq!(status["install_supported"], false);
         assert_eq!(
             status["updates_unavailable"],
-            "In-app updates are not available in this ClueHost build."
+            "In-app updates are not available in this ClueLight build."
         );
         assert_eq!(status["phase"], "idle");
     }
@@ -92,8 +91,8 @@ mod tests {
     }
 
     #[test]
-    fn the_reason_names_cluehost() {
-        assert!(super::UNAVAILABLE.contains("ClueHost"));
+    fn the_reason_names_cluelight() {
+        assert!(super::UNAVAILABLE.contains("ClueLight"));
         assert!(!super::UNAVAILABLE.contains("Rubylight"));
         assert!(!super::UNAVAILABLE.ends_with('.'));
     }

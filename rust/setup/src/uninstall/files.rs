@@ -149,8 +149,8 @@ pub(super) fn stale_layer(value: &str, exists: impl Fn(&Path) -> bool) -> bool {
 /// from it, what can remain is empty folders (files deleted at a restart
 /// leave theirs behind); they go, anything else in it stays.
 pub(crate) fn remove_earlier_folder(install: &Path) {
-    // ClueHost: its own default folder, never stock Rubylight's earlier ButterpolloRust.
-    let earlier = system::program_files().join(crate::cluehost_identity::INSTALL_FOLDER);
+    // ClueLight: its own default folder, never stock Rubylight's earlier ButterpolloRust.
+    let earlier = system::program_files().join(crate::cluelight_identity::INSTALL_FOLDER);
     if !plain(&install.display().to_string()).eq_ignore_ascii_case(&earlier.display().to_string())
         && !is_package(&earlier)
     {

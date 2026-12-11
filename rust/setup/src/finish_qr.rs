@@ -8,7 +8,7 @@
 //! mints a new one-time PIN, so calling it would write host state. Until the
 //! host offers a legitimate read-only path, the finish screen is the fallback
 //! prompt; the console's Devices page shows the QR code.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueLight, not Rubylight (checked by cluelight_branding.rs).
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
     time::{Duration, Instant},
@@ -21,10 +21,10 @@ const POLL: Duration = Duration::from_millis(250);
 /// One look at the host's port.
 const CONNECT: Duration = Duration::from_millis(200);
 
-pub const HEADING: &str = "ClueHost is installed";
-pub const OPEN_CONSOLE: &str = "Open ClueHost Console";
+pub const HEADING: &str = "ClueLight is installed";
+pub const OPEN_CONSOLE: &str = "Open ClueLight Console";
 const STARTING: &str =
-    "ClueHost is still starting. If the console does not load yet, try again in a minute.";
+    "ClueLight is still starting. If the console does not load yet, try again in a minute.";
 
 /// The host after an install, as the finish screen tells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
