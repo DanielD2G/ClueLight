@@ -9,8 +9,8 @@
 use std::sync::{Arc, Condvar, Mutex, RwLock};
 
 use rubylight_vgamepad_proto::lifecycle::{
-    DeviceState, DriverStatus, OwnerToken, PendingSubmit, VhidKind, VhidPendingSubmit,
-    VhfHandleToken, matches_cm_child_instance_list,
+    DeviceState, DriverStatus, OwnerToken, PendingSubmit, VhfHandleToken, VhidKind,
+    VhidPendingSubmit, matches_cm_child_instance_list,
 };
 use rubylight_vgamepad_proto::protocol::{
     self, BatteryStateRequest, ControllerIdRequest, CreateControllerRequest, FeedbackEvent,
@@ -272,9 +272,15 @@ impl DeviceContext {
                 // EvtVhfReady callback (<= DISPATCH_LEVEL): VhfDelete(Wait=TRUE) needs
                 // PASSIVE_LEVEL and waits on these callbacks, so defer the delete to the
                 // next PASSIVE-level open/close/cleanup instead.
-                self.retired_vhid.lock().unwrap().push((pending.kind, token));
+                self.retired_vhid
+                    .lock()
+                    .unwrap()
+                    .push((pending.kind, token));
             } else {
-                dbglog!("VHF write failed for {:?}; child retired for recreation", pending.kind);
+                dbglog!(
+                    "VHF write failed for {:?}; child retired for recreation",
+                    pending.kind
+                );
                 self.drain_and_delete_vhid(pending.kind, token as VHFHANDLE);
             }
         }
