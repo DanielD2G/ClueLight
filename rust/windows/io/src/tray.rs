@@ -113,8 +113,9 @@ fn enable_dark_menus(flush: bool) {
 
 fn tooltip_text(summary: Option<&str>, status: Status, app: Option<&str>) -> String {
     match summary {
-        Some(summary) => format!("Rubylight — {summary}"),
-        None => format!("Rubylight — {}", status::header(status, app)),
+        // ClueHost: the tray names the product.
+        Some(summary) => format!("ClueHost — {summary}"),
+        None => format!("ClueHost — {}", status::header(status, app)),
     }
 }
 /// How long the taskbar may refuse the icon before the log says so again.

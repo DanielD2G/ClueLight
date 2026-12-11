@@ -1,4 +1,5 @@
 //! Side-by-side port allocation, profile creation and host health probing.
+// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
 use super::profile::profile_empty;
 use crate::{detect, host_service, log::line};
 use anyhow::{Context, Result, bail};
@@ -258,7 +259,7 @@ pub(super) fn pick_base_port(free: impl Fn(u16) -> bool) -> Result<u16> {
         .find(|&base| ports_of(base).all(&free))
         .with_context(|| {
             format!(
-                "no free ports for Rubylight beside another host: every range from {} to {} is in use. Close what uses them, then run setup again. Nothing has been changed.",
+                "no free ports for ClueHost beside another host: every range from {} to {} is in use. Close what uses them, then run setup again. Nothing has been changed.",
                 ports_of(SIDE_BY_SIDE_PORTS[0]).start(),
                 ports_of(SIDE_BY_SIDE_PORTS[5]).end(),
             )
@@ -268,8 +269,8 @@ pub(super) fn pick_base_port(free: impl Fn(u16) -> bool) -> Result<u16> {
 /// which would otherwise show two hosts with the PC's name.
 pub(super) fn side_by_side_conf(base: u16, pc: Option<&str>) -> String {
     let name = match pc.map(str::trim).filter(|pc| !pc.is_empty()) {
-        Some(pc) => format!("{pc} (Rubylight)"),
-        None => "Rubylight".to_owned(),
+        Some(pc) => format!("{pc} (ClueHost)"),
+        None => "ClueHost".to_owned(),
     };
     format!(
         "port = {base}\nwebrtc_port = {}\nwebrtc_media_port = {}\nsunshine_name = {name}\n",
@@ -301,7 +302,7 @@ pub(super) fn prepare_side_by_side_profile(
             let base = web_port(profile) - 1;
             if !ports_of(base).all(&free) {
                 bail!(
-                    "Rubylight's kept settings in {} use base port {base}, and a port of its range is in use now. Close what uses it, or set another port in sunshine.conf there, then run setup again. Nothing has been changed.",
+                    "ClueHost's kept settings in {} use base port {base}, and a port of its range is in use now. Close what uses it, or set another port in sunshine.conf there, then run setup again. Nothing has been changed.",
                     profile.display()
                 );
             }
@@ -331,7 +332,7 @@ pub(super) fn prepare_side_by_side_profile(
 }
 pub(super) fn earlier_settings_moved(aside: &Path) -> String {
     format!(
-        "Side by side starts with new settings, so setup moved the earlier Rubylight settings to {}.",
+        "Side by side starts with new settings, so setup moved the earlier ClueHost settings to {}.",
         aside.display()
     )
 }
@@ -571,5 +572,5 @@ pub(crate) fn wait_ready(address: SocketAddr, version: Option<&str>) -> Result<(
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    bail!("Rubylight did not start within 90 seconds; see logs\\service.log in the profile")
+    bail!("ClueHost did not start within 90 seconds; see logs\\service.log in the profile")
 }

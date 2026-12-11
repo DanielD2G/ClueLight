@@ -1,4 +1,5 @@
 //! Installing, upgrading and replacing a previous Vibepollo-family host.
+// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
 mod driver_repair;
 mod drivers;
 mod profile;
@@ -118,7 +119,7 @@ pub fn refresh_entries(install: &Path, notes: &mut Vec<String>) {
     match system::shortcut(
         &start_menu_link(),
         &install.join(crate::cluehost_identity::START_EXE),
-        "Open the Rubylight console",
+        "Open the ClueHost console",
     ) {
         Ok(()) => {
             let _ = std::fs::remove_file(legacy_start_menu_link());
@@ -191,7 +192,7 @@ pub fn install(options: &Options, progress: &Progress) -> Result<Outcome> {
 /// run no longer finds it to say so.
 fn moved_aside(error: anyhow::Error, aside: &Path) -> anyhow::Error {
     anyhow!(
-        "{error:#}\n\nAn earlier Rubylight settings folder could be changed by accounts other than Administrators, so setup moved it to {}.",
+        "{error:#}\n\nAn earlier ClueHost settings folder could be changed by accounts other than Administrators, so setup moved it to {}.",
         aside.display()
     )
 }
@@ -234,7 +235,7 @@ fn install_with(
     let mut notes = Vec::new();
     if let Some(aside) = set_aside {
         notes.push(format!(
-            "An earlier Rubylight settings folder could be changed by accounts other than Administrators, so setup moved it to {} and Rubylight starts with new settings. You can delete that folder.",
+            "An earlier ClueHost settings folder could be changed by accounts other than Administrators, so setup moved it to {} and ClueHost starts with new settings. You can delete that folder.",
             aside.display()
         ));
     }
@@ -437,7 +438,7 @@ fn install_with(
         restart_needed |= remove_hosts(&found, progress, &mut notes)?;
     }
 
-    progress.set("Registering the Rubylight service…");
+    progress.set("Registering the ClueHost service…");
     if plan.remove_hosts {
         // Remaining old services would hold the streaming ports.
         // ClueHost: never stock Rubylight's (crate::cluehost_owner).
@@ -478,11 +479,11 @@ fn install_with(
         ));
     }
 
-    progress.set("Adding Rubylight to Start and Apps…");
+    progress.set("Adding ClueHost to Start and Apps…");
     match system::shortcut(
         &start_menu_link(),
         &install.join(crate::cluehost_identity::START_EXE),
-        "Open the Rubylight console",
+        "Open the ClueHost console",
     ) {
         Ok(()) => {
             let _ = std::fs::remove_file(legacy_start_menu_link());
@@ -509,7 +510,7 @@ fn install_with(
 
     let web_port = web_port(&profile);
     if options.start {
-        progress.set("Starting Rubylight…");
+        progress.set("Starting ClueHost…");
         if system::start_service_unless_disabled(service)? {
             wait_ready(probe(&profile), Some(env!("CARGO_PKG_VERSION")))?;
             // The host made the console's certificate as it started.
@@ -667,7 +668,7 @@ fn move_install(
     mut notes: Vec<String>,
 ) -> Result<Outcome> {
     line(format!(
-        "moving Rubylight from {} to {}",
+        "moving ClueHost from {} to {}",
         old.display(),
         install.display()
     ));
@@ -676,7 +677,7 @@ fn move_install(
     let created = create_install(install)?;
     let (staging, entries) = unpack(payload, install, created, progress)?;
     ensure_idle(probe(profile), options.end_streams)?;
-    progress.set("Stopping Rubylight…");
+    progress.set("Stopping ClueHost…");
     // Until the service has started from `install`, a failure starts it
     // again from the old folder.
     let mut restart = stop_running(
@@ -702,7 +703,7 @@ fn move_install(
             &folder.join("butterpollo-service.exe"),
         )
     };
-    progress.set("Moving the Rubylight service…");
+    progress.set("Moving the ClueHost service…");
     let switched = switch_service(
         || point_at(install),
         || {
@@ -716,7 +717,7 @@ fn move_install(
                 &mut notes,
             );
             if options.start {
-                progress.set("Starting Rubylight…");
+                progress.set("Starting ClueHost…");
                 if system::start_service_unless_disabled(service)? {
                     wait_ready(probe(profile), Some(env!("CARGO_PKG_VERSION")))?;
                     trust_console_or_warn(profile);
@@ -735,12 +736,12 @@ fn move_install(
     if let Err(SwitchFailure { error, back }) = switched {
         bail!(match back {
             Ok(()) => format!(
-                "Rubylight could not be moved to {}: {error:#}. The service runs from {} again, as before.",
+                "ClueHost could not be moved to {}: {error:#}. The service runs from {} again, as before.",
                 install.display(),
                 old.display()
             ),
             Err(back) => format!(
-                "Rubylight could not be moved to {}: {error:#}. Its service could not be pointed back at {}: {back:#}. Run setup again.",
+                "ClueHost could not be moved to {}: {error:#}. Its service could not be pointed back at {}: {back:#}. Run setup again.",
                 install.display(),
                 old.display()
             ),
@@ -752,7 +753,7 @@ fn move_install(
     crate::uninstall::remove_layers(old);
     crate::uninstall::remove_earlier_folder(install);
     if let Err(error) = register(install, &entries) {
-        notes.push(format!("Rubylight could not be listed in Apps: {error:#}"));
+        notes.push(format!("ClueHost could not be listed in Apps: {error:#}"));
     }
     if let Err(error) = secure_profile(profile) {
         notes.push(format!(
@@ -769,7 +770,7 @@ fn move_install(
     }
     crate::update::record_installed(profile);
     notes.push(format!(
-        "Rubylight was moved from {} and nothing uses that folder any more. Delete it once you no longer need anything in it.",
+        "ClueHost was moved from {} and nothing uses that folder any more. Delete it once you no longer need anything in it.",
         old.display()
     ));
     drop(staging);

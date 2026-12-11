@@ -1,4 +1,5 @@
 //! Installation targeting, profile trust repair, migration checks and console CA trust.
+// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
 use super::{moved_aside, secure_install};
 use crate::{detect, host_service, log::line, payload, system};
 use anyhow::{Context, Result, anyhow, bail};
@@ -43,7 +44,7 @@ pub(super) fn target(found: &detect::Found, install: &Path) -> Result<Target> {
             return Ok(Target::Move(current.to_owned()));
         }
         bail!(
-            "Rubylight is installed in {}. Install the update into that folder so the previous version can be restored if needed. Nothing has been changed.",
+            "ClueHost is installed in {}. Install the update into that folder so the previous version can be restored if needed. Nothing has been changed.",
             current.display()
         );
     }
@@ -82,7 +83,7 @@ pub(crate) fn unrepairable(install: &Path) -> Option<anyhow::Error> {
 pub(crate) fn prepare_install(install: &Path) -> Result<()> {
     if let Some(reason) = unrepairable(install) {
         bail!(
-            "Rubylight cannot be updated in {}: {reason:#}. Its service runs as SYSTEM from this folder, so only administrators may be allowed to change it. Run the Rubylight installer from the release page: it moves Rubylight to {} and keeps its settings and paired devices.",
+            "ClueHost cannot be updated in {}: {reason:#}. Its service runs as SYSTEM from this folder, so only administrators may be allowed to change it. Run the ClueHost installer from the release page: it moves ClueHost to {} and keeps its settings and paired devices.",
             install.display(),
             detect::default_folder().display()
         );
@@ -177,7 +178,7 @@ pub(super) fn profile_empty(profile: &Path) -> Result<bool> {
     match std::fs::read_dir(profile) {
         Ok(mut entries) => Ok(entries.next().transpose()?.is_none()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(true),
-        Err(error) => Err(error).context("checking the existing Rubylight profile"),
+        Err(error) => Err(error).context("checking the existing ClueHost profile"),
     }
 }
 pub(super) fn migration_source(
@@ -208,7 +209,7 @@ pub(super) fn migration_source(
         let root = system::win32_path(&root)?;
         if folder_inside(install, &root)? {
             bail!(
-                "Choose an installation folder outside {}; removing the previous host could delete Rubylight's files",
+                "Choose an installation folder outside {}; removing the previous host could delete ClueHost's files",
                 root.display()
             );
         }
@@ -239,7 +240,7 @@ pub(super) fn migration_source(
     }
     if !profile_empty(profile)? {
         bail!(
-            "Rubylight already has settings in {}, and {name} has its own in {}. To keep Rubylight's, uninstall {name} first; to import {name}'s instead, move the Rubylight folder elsewhere. Then run setup again. Nothing has been changed.",
+            "ClueHost already has settings in {}, and {name} has its own in {}. To keep ClueHost's, uninstall {name} first; to import {name}'s instead, move the ClueHost folder elsewhere. Then run setup again. Nothing has been changed.",
             profile.display(),
             source.display()
         );
@@ -536,7 +537,7 @@ pub(super) fn repair_profile(profile: &Path) -> Result<()> {
                 && error.downcast_ref::<system::Untrusted>().is_some()
             {
                 return Err(error.context(format!(
-                    "an administrator can delete {} (Rubylight copies the co-op helper for each user again), then run setup again",
+                    "an administrator can delete {} (ClueHost copies the co-op helper for each user again), then run setup again",
                     nucleus.display()
                 )));
             }

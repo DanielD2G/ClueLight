@@ -1,5 +1,6 @@
 //! What is installed: Rubylight itself, Vibepollo-family MSI packages
 //! (Vibepollo, Rubylight C++, Apollo, Sunshine) and legacy NSIS installs.
+// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
 use crate::{
     host_service,
     system::{self, registry_dword, registry_string_view, service_program, subkeys},
@@ -157,7 +158,7 @@ impl Found {
         }
         if requested && self.current().is_some() {
             anyhow::bail!(
-                "Rubylight is already installed on this PC as the {} service, so it cannot also install side by side. Uninstall Rubylight first, then run setup with --side-by-side. Side by side starts with new settings; the current ones are moved aside, not deleted. Nothing has been changed.",
+                "ClueHost is already installed on this PC as the {} service, so it cannot also install side by side. Uninstall ClueHost first, then run setup with --side-by-side. Side by side starts with new settings; the current ones are moved aside, not deleted. Nothing has been changed.",
                 host_service::DEFAULT
             );
         }
@@ -229,13 +230,13 @@ fn check_version(installed: &str, incoming: &str) -> anyhow::Result<()> {
     if release.split('.').count() < 3 || release.split('.').any(|part| part.parse::<u64>().is_err())
     {
         crate::log::line(format!(
-            "the installed Rubylight version {installed:?} is unreadable; not checking for a downgrade"
+            "the installed ClueHost version {installed:?} is unreadable; not checking for a downgrade"
         ));
         return Ok(());
     }
     if crate::version::newer(installed, incoming) {
         anyhow::bail!(
-            "Rubylight {installed} is newer than this installer ({incoming}). Downgrades are not supported; your settings have not been changed."
+            "ClueHost {installed} is newer than this installer ({incoming}). Downgrades are not supported; your settings have not been changed."
         );
     }
     Ok(())
@@ -511,7 +512,7 @@ pub fn host_choice(found: &Found) -> Option<HostChoice> {
     Some(HostChoice {
         heading: format!("Replace {hosts}?"),
         text: format!(
-            "Replace: setup uninstalls {hosts} and imports its settings, paired devices and apps into Rubylight, so your devices stay paired.\n\nKeep: Rubylight installs alongside it, with its own service, its own ports and new settings. {hosts} is not changed and keeps its drivers, and you pair your devices with Rubylight separately."
+            "Replace: setup uninstalls {hosts} and imports its settings, paired devices and apps into ClueHost, so your devices stay paired.\n\nKeep: ClueHost installs alongside it, with its own service, its own ports and new settings. {hosts} is not changed and keeps its drivers, and you pair your devices with ClueHost separately."
         ),
         replace: format!("Replace {hosts} (uninstalls it)"),
         keep: format!("Keep {hosts} and install alongside"),
@@ -526,7 +527,7 @@ pub fn conversion_refusal(names: &[String]) -> String {
         in_words(names)
     };
     format!(
-        "Rubylight stays side by side: setup does not convert it in place. To replace {hosts} instead, uninstall Rubylight and delete its settings when asked, then run setup again and choose Replace. Nothing has been changed."
+        "ClueHost stays side by side: setup does not convert it in place. To replace {hosts} instead, uninstall ClueHost and delete its settings when asked, then run setup again and choose Replace. Nothing has been changed."
     )
 }
 /// A short description for the confirmation dialog. `side_by_side`: this run
@@ -540,20 +541,20 @@ pub fn summary(
 ) -> String {
     let mut lines = Vec::new();
     if let Some(ours) = &found.butterpollo {
-        lines.push(format!("Rubylight {} will be updated.", ours.version));
+        lines.push(format!("ClueHost {} will be updated.", ours.version));
     } else if found.service_install.is_some() {
-        lines.push("The Rubylight host already running as a service will be updated.".to_owned());
+        lines.push("The ClueHost host already running as a service will be updated.".to_owned());
     }
     if let (Some(current), Some(_)) = (found.current(), &found.relocate) {
         let why = "its service runs as SYSTEM, and users other than administrators could change that folder";
         lines.push(if same_folder(current, install) {
             format!(
-                "Rubylight cannot stay in {}: {why}. Choose another folder.",
+                "ClueHost cannot stay in {}: {why}. Choose another folder.",
                 current.display()
             )
         } else {
             format!(
-                "Rubylight moves out of {}: {why}. Settings and paired devices are kept. Nothing uses {} afterwards, and you can delete it.",
+                "ClueHost moves out of {}: {why}. Settings and paired devices are kept. Nothing uses {} afterwards, and you can delete it.",
                 current.display(),
                 current.display()
             )
@@ -562,7 +563,7 @@ pub fn summary(
     let hosts = in_words(&found.other_hosts());
     if side_by_side {
         lines.push(format!(
-            "Rubylight runs side by side, with its own service ({}), its own ports and its own settings; nothing is imported.",
+            "ClueHost runs side by side, with its own service ({}), its own ports and its own settings; nothing is imported.",
             host_service::SIDE_BY_SIDE
         ));
         lines.push(if hosts.is_empty() {
@@ -606,7 +607,7 @@ pub fn summary(
     lines.join("\n")
 }
 /// What setup changes beyond the install folder, and what Rubylight sends.
-pub const SYSTEM_CHANGES: &str = "Setup installs the Rubylight service, a firewall rule for streaming, and virtual display and virtual gamepad drivers. It adds certificates to Windows so those drivers and the local web console are trusted; uninstalling removes them. Rubylight checks GitHub for updates once a day; you can turn that off in Settings. Privacy: ramazankara.github.io/Rubylight/docs/privacy.html";
+pub const SYSTEM_CHANGES: &str = "Setup installs the ClueHost service, a firewall rule for streaming, and virtual display and virtual gamepad drivers. It adds certificates to Windows so those drivers and the local web console are trusted; uninstalling removes them. ClueHost checks GitHub for updates once a day; you can turn that off in Settings. Privacy: ramazankara.github.io/ClueHost/docs/privacy.html";
 
 #[cfg(test)]
 mod tests;

@@ -10,6 +10,7 @@
 //! where setups before the gamepad driver had one wrote and read it; the
 //! gamepad driver's is under `gamepad`. The service reads `declined`; keep
 //! the two in step.
+// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
 use super::{
     drivers::{DriverStepOutcome, display_step_outcome, driver_lock, gamepad_step_outcome},
     probe, profile,
@@ -282,11 +283,11 @@ pub(crate) fn repair_drivers_in(
     // (including install\drivers) before reading or writing state or executing
     // driver scripts as SYSTEM.
     super::prepare_profile(&profile, true)
-        .context("checking the Rubylight settings folder before repairing drivers")?;
+        .context("checking the ClueHost settings folder before repairing drivers")?;
     super::prepare_install(install)
-        .context("checking the Rubylight installation folder before repairing drivers")?;
+        .context("checking the ClueHost installation folder before repairing drivers")?;
     verify_drivers_tree(install)
-        .context("checking the Rubylight driver scripts before repairing drivers")?;
+        .context("checking the ClueHost driver scripts before repairing drivers")?;
     let path = profile.join(REPAIR_RECORD);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)?

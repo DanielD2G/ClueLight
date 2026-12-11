@@ -317,7 +317,8 @@ pub fn menu_with_bitrate(
     let mut items = vec![
         Item::Header(header(status, app)),
         Item::Separator,
-        entry(Action::Open, "Open Rubylight"),
+        // ClueHost: the tray names the product.
+        entry(Action::Open, "Open ClueHost"),
         entry(Action::PairDevice, "Pair a device"),
         entry(Action::EnterPin, "Enter PIN"),
     ];
@@ -350,8 +351,9 @@ pub fn menu_with_bitrate(
             entry(Action::BackupSettings, "Back up settings"),
             entry(Action::RestoreSettings, "Restore settings..."),
             Item::Separator,
-            entry(Action::Restart, "Restart Rubylight"),
-            entry(Action::Quit, "Quit Rubylight"),
+            // ClueHost: the tray names the product.
+            entry(Action::Restart, "Restart ClueHost"),
+            entry(Action::Quit, "Quit ClueHost"),
         ]);
     }
     items

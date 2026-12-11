@@ -10,7 +10,11 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(version, about = "Rubylight's Rust Moonlight streaming host")]
+// ClueHost: names the product, which is built on Rubylight.
+#[command(
+    version,
+    about = "ClueHost, the streaming host for Clue, built on Rubylight"
+)]
 pub struct Args {
     #[arg(long)]
     pub config_dir: Option<PathBuf>,
@@ -254,7 +258,7 @@ pub fn run() -> Result<()> {
         let saved_dir =
             reset_credentials(directory, assets, args.port, creds[0].clone(), &creds[1])?;
         println!(
-            "Saved the web console sign-in in {}. Sign in with it now; a running Rubylight takes it up without a restart.",
+            "Saved the web console sign-in in {}. Sign in with it now; a running ClueHost takes it up without a restart.",
             saved_dir.display()
         );
         return Ok(());
