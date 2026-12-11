@@ -18,7 +18,7 @@ Keeping FFmpeg in the video decode hot path imposes five concrete costs across W
    - Sharing SDL's Vulkan device with FFmpeg requires hand-maintained ABI structs (`DeviceContext60` / `DeviceContext61`, `FramesContext`, `VkFrame`) that break across distro FFmpeg major upgrades (e.g. Arch FFmpeg 9 / `libavutil` 61).
    - `dmabuf::export` / `SurfaceImports::map` calls `vaSyncSurface()` synchronously on the CPU decoder thread instead of chaining DMA-BUF `sync_file` / Vulkan timeline semaphores on the GPU.
 3. **Unwired native stubs from Item 21:**
-   - `stream/macos_vt.rs`, `stream/win_d3d12_decode.rs`, and `stream/v4l2_m2m.rs` currently hold framing/policy logic only and are not wired into `stream/pipeline.rs` because `pipeline.rs` and `present/upload.rs` still assume `media::Frame` wraps `NonNull<AVFrame>`.
+   - Resolved since: `stream/macos_vt.rs` is wired end-to-end (direct `VTDecompressionSession` via `stream/pipeline/macos_vt_direct.rs`, presenting through `media::Picture::VtPixelBuffer` zero-copy); `stream/win_d3d12_decode.rs` and `stream/v4l2_m2m.rs` were pruned rather than wired.
 4. **Distribution & build footprint:**
    - Windows ships ~21+ MB of FFmpeg DLLs (`avcodec-62.dll` 19.5 MB + `avutil-60.dll` 1.2 MB + transitive codec DLLs) and requires MSYS2 `clang` + `bindgen` at build time. Linux AppImage/Flatpak bundles FFmpeg `.so`s or fights distro `libavutil` ABI drift.
 5. **Reference architecture (Punktfunk):**
@@ -122,8 +122,7 @@ Zero-risk wins that improve current Windows/Linux streaming latency and establis
 - **Native VA-API (`libloading` `libva.so.2`, already loaded in `dmabuf/linux.rs`):**
   - Reuses Phase 1 `nightjar-bitstream` parser + DPB -> `VAPictureParameterBuffer*` / `VASliceParameterBuffer*` -> `vaBeginPicture`/`vaRenderPicture`/`vaEndPicture`.
   - **Key Linux win over FFmpeg VA-API:** Replace CPU-blocking `vaSyncSurface()` with `DMA_BUF_IOCTL_EXPORT_SYNC_FILE` -> `vkImportSemaphoreFdKHR` (async GPU-to-GPU sync between VA-API decode and Vulkan/Wayland scanout, with safe fallback to `vaSyncSurface` on kernels `< 5.20` or drivers lacking implicit fence export).
-- **Wire existing `stream/v4l2_m2m.rs` (Linux ARM/SBC) and `stream/macos_vt.rs` (macOS):**
-  - Both emit `media::Frame` (`raw: None`) directly into `stream/pipeline.rs`!
+- **macOS VideoToolbox is already wired** (`stream/macos_vt.rs` + `stream/pipeline/macos_vt_direct.rs` emit `media::Picture::VtPixelBuffer` directly, no `media::Frame`); `stream/v4l2_m2m.rs` was pruned, so a Linux V4L2 rung starts fresh if ever needed.
 - **Software floor & FFmpeg retirement:**
   - Wire `rav1d` (AV1) + `openh264` (H.264) for headless/VM/CI fallback, then move FFmpeg behind an opt-in Cargo feature (`--features ffmpeg-fallback`, default OFF once H.264/HEVC/AV1 pass full hardware + soak matrices), eliminating `avcodec`/`avutil` DLL/SO bundling and `bindgen` from default Nightjar Desktop builds!
 
