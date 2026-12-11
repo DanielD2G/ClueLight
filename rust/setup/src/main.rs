@@ -25,6 +25,8 @@ mod gpu;
 #[allow(dead_code)]
 #[path = "../../core/session/src/cluehost_identity.rs"]
 mod cluehost_identity;
+// ClueHost: the drivers stay as an installed stock Rubylight set them up.
+mod cluehost_drivers;
 // ClueHost: what the setup may stop, end or delete; never stock Rubylight's.
 mod cluehost_owner;
 #[path = "../../core/session/src/host_service.rs"]

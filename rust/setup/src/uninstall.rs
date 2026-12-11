@@ -112,6 +112,8 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
     remove_layers(&install);
     remove_earlier_folder(&install);
     let mut notes = Vec::new();
+    // ClueHost: the drivers stay while stock Rubylight uses them (crate::cluehost_drivers).
+    let keep_drivers = !crate::cluehost_drivers::may_remove(&mut notes);
 
     let powershell = format!(
         "{}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
@@ -135,7 +137,8 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
         ),
     ] {
         let script = install.join(script_rel);
-        if script.is_file() {
+        // ClueHost: see keep_drivers.
+        if script.is_file() && !keep_drivers {
             progress.set(progress_label);
             let path = script.display().to_string();
             let arguments = [
@@ -156,7 +159,10 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
             notes.extend(removal_note(name, &fallback, result));
         }
     }
-    if options.remove_drivers && side_by_side {
+    // ClueHost: see keep_drivers; its note is already in `notes`.
+    if options.remove_drivers && keep_drivers {
+        line("note: the drivers stay installed for Rubylight");
+    } else if options.remove_drivers && side_by_side {
         line(format!("note: {SHARED_DRIVERS_KEPT}"));
         notes.push(SHARED_DRIVERS_KEPT.to_owned());
     } else if options.remove_drivers {

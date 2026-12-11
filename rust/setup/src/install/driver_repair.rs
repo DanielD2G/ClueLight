@@ -313,6 +313,10 @@ pub(crate) fn repair_drivers_in(
     if due.is_empty() {
         return Ok(DriverRepair::default());
     }
+    // ClueHost: never another release's drivers over stock Rubylight's (crate::cluehost_drivers).
+    if !crate::cluehost_drivers::may_install(&mut Vec::new()) {
+        return Ok(DriverRepair::default());
+    }
     // Setup or an update that is installing the drivers right now restarts
     // the service when done, and the service checks again.
     let Some(_turn) = driver_lock(Duration::ZERO) else {

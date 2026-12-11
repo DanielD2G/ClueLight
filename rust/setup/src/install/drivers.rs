@@ -43,6 +43,10 @@ pub(super) fn run_drivers(
     notes: &mut Vec<String>,
 ) -> bool {
     let mut restart_needed = false;
+    // ClueHost: never another release's drivers over stock Rubylight's (crate::cluehost_drivers).
+    if !crate::cluehost_drivers::may_install(notes) {
+        return restart_needed;
+    }
     if display {
         restart_needed |= display_step(install, progress, notes).0;
     }

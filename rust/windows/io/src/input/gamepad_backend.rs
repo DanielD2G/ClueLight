@@ -238,7 +238,22 @@ impl Backend {
             || u16::from_le_bytes(out[4..6].try_into().unwrap())
                 != rubylight_vgamepad_proto::protocol::PROTOCOL_VERSION
         {
-            bail!("incompatible VHF gamepad protocol");
+            // ClueHost: the driver is shared with an installed Rubylight, which may have set
+            // up another release's; say so, in the log once.
+            let spoken = out
+                .get(4..6)
+                .map(|bytes| u16::from_le_bytes([bytes[0], bytes[1]]).to_string())
+                .unwrap_or_else(|| "an unknown protocol".into());
+            let problem = format!(
+                "The virtual gamepad driver on this PC speaks protocol {spoken}, but ClueHost speaks {}. \
+                 ClueHost shares this driver with Rubylight; an installed Rubylight of another \
+                 release has probably set up its own. Install a ClueHost built on the same \
+                 Rubylight release, or uninstall Rubylight and run ClueHost's setup again.",
+                rubylight_vgamepad_proto::protocol::PROTOCOL_VERSION
+            );
+            static LOGGED: std::sync::Once = std::sync::Once::new();
+            LOGGED.call_once(|| tracing::error!("{problem}"));
+            bail!("incompatible VHF gamepad protocol: {problem}");
         }
         let available = u32::from_le_bytes(out[12..16].try_into().unwrap());
         if !matches!(profile, 0 | VHF_AUTO) && available & (1 << (profile - 1)) == 0 {

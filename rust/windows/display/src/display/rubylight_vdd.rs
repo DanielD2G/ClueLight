@@ -152,12 +152,21 @@ impl Control {
         let info =
             InfoReply::decode(&control.ioctl(proto::IOCTL_GET_INFO, &[], InfoReply::SIZE)?)
                 .map_err(|e| anyhow::anyhow!("Rubylight display driver info: {e}"))?;
-        anyhow::ensure!(
-            info.compatible(),
-            "the Rubylight display driver speaks protocol {}, this host {}; reinstall Rubylight",
-            info.protocol_version,
-            rubylight_vdisplay_proto::PROTOCOL_VERSION
-        );
+        // ClueHost: the driver is shared with an installed Rubylight, which may have set up
+        // another release's; say so, in the log once and in the console's driver status.
+        if !info.compatible() {
+            let problem = format!(
+                "The virtual display driver on this PC speaks protocol {}, but ClueHost speaks {}. \
+                 ClueHost shares this driver with Rubylight; an installed Rubylight of another \
+                 release has probably set up its own. Install a ClueHost built on the same \
+                 Rubylight release, or uninstall Rubylight and run ClueHost's setup again.",
+                info.protocol_version,
+                rubylight_vdisplay_proto::PROTOCOL_VERSION
+            );
+            static LOGGED: std::sync::Once = std::sync::Once::new();
+            LOGGED.call_once(|| tracing::error!("{problem}"));
+            anyhow::bail!(problem);
+        }
         control.info = info;
         Ok(control)
     }
