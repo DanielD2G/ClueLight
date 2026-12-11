@@ -48,7 +48,7 @@ export interface Phase {
 }
 
 const PHASES: { id: PhaseId; label: string; parts: (keyof StageTimings)[] }[] = [
-  { id: 'capture', label: 'Capture', parts: ['capture', 'hold', 'claim'] },
+  { id: 'capture', label: 'Capture', parts: ['delivery', 'capture', 'hold', 'claim'] },
   { id: 'convert', label: 'Convert', parts: ['convert'] },
   { id: 'encode', label: 'Encode', parts: ['encode', 'queue'] },
   { id: 'send', label: 'Pace and send', parts: ['packetize', 'send_queue', 'send'] },

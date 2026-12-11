@@ -23,6 +23,7 @@ export interface StageTimings {
   frames: number;
   window_seconds: number;
   capture: StageTiming;
+  delivery: StageTiming;
   hold: StageTiming;
   claim: StageTiming;
   convert: StageTiming;
