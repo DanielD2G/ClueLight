@@ -59,6 +59,11 @@ pub fn tunnelled(peer: SocketAddr) -> bool {
     rubylight_traverse::peers::is_tunnelled(peer)
 }
 
+/// Whether any tunnelled peer uses `ip`, whatever its port (shared-address mode).
+pub fn tunnelled_ip(ip: IpAddr) -> bool {
+    rubylight_traverse::peers::is_tunnelled_ip(ip)
+}
+
 /// Whether a connection from `peer` is a program on this PC: over loopback, and not through an
 /// internet play tunnel.
 pub fn from_this_pc(peer: SocketAddr) -> bool {

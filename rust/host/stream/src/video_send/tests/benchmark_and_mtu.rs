@@ -264,6 +264,22 @@ fn a_tunnelled_peers_packet_size_is_capped_to_fit_the_outer_wire() {
     assert_eq!(tunnel_capped_packet_size(8192, true, lan), 8192);
     // The capped encrypted datagram plus sealing and outer headers fits 1400.
     assert!(tunnel_capped_packet_size(1392, true, tunnel) + 16 + 32 + 40 + 28 <= 1400);
+    // Shared-address (bind_address) mode: the tunnel source registers the
+    // service IP with an ephemeral port, so a port-0 lookup missed it. Any
+    // registered entry with this IP caps the size.
+    let shared: std::net::IpAddr = "192.168.4.20".parse().unwrap();
+    let mark =
+        rubylight_traverse::peers::register(std::net::SocketAddr::new(shared, 50011), "phone");
+    assert_eq!(tunnel_capped_packet_size(1392, true, shared), 1280);
+    drop(mark);
+    assert_eq!(tunnel_capped_packet_size(1392, true, shared), 1392);
+    // IPv6's 48-byte outer header leaves less room than IPv4's 28.
+    let tunnel6: std::net::IpAddr = "2001:db8::1".parse().unwrap();
+    let mark =
+        rubylight_traverse::peers::register(std::net::SocketAddr::new(tunnel6, 50011), "phone");
+    assert_eq!(tunnel_capped_packet_size(1392, true, tunnel6), 1264);
+    assert!(tunnel_capped_packet_size(1392, true, tunnel6) + 16 + 32 + 40 + 48 <= 1400);
+    drop(mark);
 }
 
 #[test]
