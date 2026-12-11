@@ -1173,9 +1173,7 @@ mod roam_pacing_tests {
         // An explicit `fec_percentage` is a user setting, not the wired
         // default: it stands before and after the roam.
         let mut explicit = Config::default();
-        explicit
-            .values
-            .insert("fec_percentage".into(), "30".into());
+        explicit.values.insert("fec_percentage".into(), "30".into());
         let s = wired_session(1000);
         configure_video_fec(&s, &explicit).unwrap();
         assert_eq!(s.fec_percent(), 30);

@@ -826,8 +826,8 @@ impl Encoder {
                 self.input_full += 1;
                 full_retries += 1;
                 let wait_started = *full_started.get_or_insert_with(Instant::now);
-                let deadline =
-                    *full_deadline.get_or_insert_with(|| input_full_deadline(wait_started, idr, budget));
+                let deadline = *full_deadline
+                    .get_or_insert_with(|| input_full_deadline(wait_started, idr, budget));
                 // This input's references are planned: a re-encode now would
                 // drop the ones it may name.
                 self.preparing = true;
