@@ -588,6 +588,18 @@ pub(in crate::stream) fn restart_roamed_session(h: &Shared, s: &Session) {
     });
     restart_on_new_path(s, &config);
 }
+/// Whether the link-aware FEC default applies to a stream: a measured wired
+/// hint from the client (`client_link_mbps() > 0`), not its wireless route,
+/// on a conventional codec, with no explicit `fec_percentage` at any layer;
+/// an unmeasured client is unknown, not wired.
+pub(crate) fn wired_lan_fec_default(
+    codec: u8,
+    client_link_mbps: u32,
+    client_wireless: bool,
+    fec_explicit: bool,
+) -> bool {
+    codec != 3 && client_link_mbps > 0 && !client_wireless && !fec_explicit
+}
 /// The stream's video FEC at its start: the configured percentage, for every
 /// frame (`fec_percentage`, PyroWave included unless it keeps a share of its
 /// own), unless the client chose its own with `rlFecPercentage`.
@@ -601,18 +613,6 @@ pub(in crate::stream) fn restart_roamed_session(h: &Shared, s: &Session) {
 /// look local — is unknown, not wired, and keeps the configured share, as
 /// do wireless, PyroWave and explicitly configured streams; a client's own
 /// `rlFecPercentage` is untouched either way.
-/// Whether the link-aware FEC default applies to a stream: a measured wired
-/// hint from the client (`client_link_mbps() > 0`), not its wireless route,
-/// on a conventional codec, with no explicit `fec_percentage` at any layer.
-/// An unmeasured client is unknown, not wired.
-pub(crate) fn wired_lan_fec_default(
-    codec: u8,
-    client_link_mbps: u32,
-    client_wireless: bool,
-    fec_explicit: bool,
-) -> bool {
-    codec != 3 && client_link_mbps > 0 && !client_wireless && !fec_explicit
-}
 fn configure_video_fec(s: &Session, c: &Config) -> Result<()> {
     let requested_fec = config::fec_percentage(c);
     // A conventional codec's FEC stops at 80, the share the bitrate budget
