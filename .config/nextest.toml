@@ -1,9 +1,11 @@
 [profile.default]
 slow-timeout = { period = "15s", terminate-after = 4 }
 
-# Unoptimized CPU rasterization / full-window layout sweeps that take 45-65s under load.
+# Unoptimized CPU rasterization / full-window layout sweeps that take 45-65s under load:
+# the frame-warp mesh sweep, every_option_is_reachable_with_the_keyboard, and the
+# cards_and_hover full-window layout tests (arrow-keys focus, tabs vs search button).
 [[profile.default.overrides]]
-filter = 'test(=stream::frame_warp::tests::the_mesh_turns_a_picture_through_a_lens_as_the_shaders_do) | test(=ui::tests::layout_and_dialog_tests::every_option_is_reachable_with_the_keyboard)'
+filter = 'test(=stream::frame_warp::tests::the_mesh_turns_a_picture_through_a_lens_as_the_shaders_do) | test(=ui::tests::layout_and_dialog_tests::every_option_is_reachable_with_the_keyboard) | test(=ui::tests::cards_and_hover_tests::the_arrow_keys_keep_the_focus_clear_of_the_chrome_on_every_long_page) | test(=ui::tests::cards_and_hover_tests::the_tabs_never_run_under_the_search_button_in_a_narrow_window)'
 slow-timeout = { period = "30s", terminate-after = 4 }
 
 # Stack-overflow crash-dump test: spawns a child that overflows and writes a minidump;
