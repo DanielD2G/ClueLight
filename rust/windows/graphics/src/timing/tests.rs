@@ -63,6 +63,18 @@ fn precise_waits_end_on_the_signal_or_at_the_deadline() -> Result<()> {
     assert!(!timer.until_or_signal_precise(expired, &signal)?);
     signal.set()?;
     assert!(timer.until_or_signal_precise(expired, &signal)?);
+    // A signal published before the tail is seen inside the spin (the timer
+    // is not armed this close to the deadline), which reports it at once.
+    let start = Instant::now();
+    assert!(timer.until_or_signal_precise(start + Duration::from_micros(200), &signal)?);
+    // The no-signal tail ends at the deadline, never before, and within the
+    // timer's coarse overshoot.
+    signal.reset()?;
+    let start = Instant::now();
+    let deadline = start + Duration::from_micros(900);
+    assert!(!timer.until_or_signal_precise(deadline, &signal)?);
+    assert!(Instant::now() >= deadline);
+    assert!(start.elapsed() < Duration::from_millis(5));
     Ok(())
 }
 #[test]
