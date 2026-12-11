@@ -10,7 +10,7 @@ use super::topology::{Route, activate_target, is_rubylight_monitor, is_virtual_m
 use super::*;
 use butterpollo_media_policy::virtual_output::{DisplayProvider, Mode};
 #[cfg(test)]
-use driver::problem_text;
+use driver::problem_text_for;
 pub use driver::{
     RenderAdapter, RenderResolver, VirtualOptions, configured_render_adapter_with,
     ensure_virtual_display_available, virtual_display_available, virtual_display_installed,

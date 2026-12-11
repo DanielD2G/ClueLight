@@ -190,7 +190,10 @@ fn side_by_side_promises_no_change_and_no_replacement() {
     assert!(keeping.contains("Sunshine and its drivers are not changed"));
     assert!(keeping.contains("RubylightService"), "{keeping}");
     assert!(keeping.contains("nothing is imported"), "{keeping}");
-    assert!(keeping.ends_with(SYSTEM_CHANGES));
+    // The tail is the system-changes text for this Windows build (the driver
+    // sentence differs below build 22631, e.g. on CI runners).
+    let tail = system_changes(system::windows_build());
+    assert!(keeping.ends_with(&tail), "{keeping}");
     // An update of an installed Rubylight removes no host, and says so.
     let updating = summary(&found, &folder, false, true);
     assert!(!updating.contains("replaced"), "{updating}");
@@ -206,7 +209,8 @@ fn a_conversion_is_refused_with_the_way_to_do_it() {
 #[test]
 fn the_summary_names_system_changes_and_the_privacy_statement() {
     let text = summary(&Found::default(), &default_folder(), false, false);
-    assert!(text.ends_with(SYSTEM_CHANGES), "{text}");
+    let tail = system_changes(system::windows_build());
+    assert!(text.ends_with(&tail), "{text}");
     assert!(text.contains("service") && text.contains("firewall rule"));
     assert!(text.contains("certificates") && text.contains("removes them"));
     assert!(text.contains("updates") && text.contains("privacy.html"));

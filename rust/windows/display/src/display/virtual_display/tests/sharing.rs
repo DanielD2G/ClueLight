@@ -570,14 +570,27 @@ fn the_console_names_why_setup_did_not_install_the_driver() {
     use windows::Win32::Foundation::ERROR_NO_MORE_ITEMS;
     let missing = anyhow::Error::new(windows::core::Error::from(ERROR_NO_MORE_ITEMS.to_hresult()));
     let refused = "Smart App Control is on, and it refuses a display driver signed on this PC, so streams use a physical display.";
+    // On a supported build the recorded refusal is what the console shows.
     assert_eq!(
-        crate::display::virtual_display::problem_text(&missing, Some(refused.into())),
+        crate::display::virtual_display::problem_text_for(
+            &missing,
+            Some(refused.into()),
+            Some(22631)
+        ),
         refused
     );
+    // Below build 22631 the OS gate outranks the recorded refusal, on the CI
+    // runner's Windows version as much as anywhere.
+    let old = crate::display::virtual_display::problem_text_for(
+        &missing,
+        Some(refused.into()),
+        Some(20348),
+    );
+    assert!(old.contains("22631") && old.contains("20348"), "{old}");
     // Nothing recorded, or an empty value: the error explains it.
     for recorded in [None, Some(" ".into())] {
         assert!(
-            crate::display::virtual_display::problem_text(&missing, recorded)
+            crate::display::virtual_display::problem_text_for(&missing, recorded, Some(22631))
                 .starts_with("Rubylight's display driver is not installed")
         );
     }

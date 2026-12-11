@@ -96,10 +96,20 @@ fn driver_problem(error: &anyhow::Error) -> String {
 /// policy refusing the driver signed on the PC, or a failed install) comes first: it says what
 /// the user can do. Otherwise the error explains it.
 pub(super) fn problem_text(error: &anyhow::Error, recorded: Option<String>) -> String {
+    problem_text_for(error, recorded, windows_build())
+}
+
+/// [`problem_text`] for an explicit Windows build, so tests do not depend on the
+/// build of the machine running them.
+pub(super) fn problem_text_for(
+    error: &anyhow::Error,
+    recorded: Option<String>,
+    build: Option<u32>,
+) -> String {
     use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_NO_MORE_ITEMS};
     // An unsupported Windows build outranks any recorded Problem: the driver
     // cannot bind there, so a repair instruction would be false comfort.
-    if let Some(reason) = unsupported_os_reason(windows_build()) {
+    if let Some(reason) = unsupported_os_reason(build) {
         return reason;
     }
     if let Some(recorded) = recorded.filter(|text| !text.trim().is_empty()) {
