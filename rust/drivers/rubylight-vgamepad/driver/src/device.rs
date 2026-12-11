@@ -250,10 +250,17 @@ impl DeviceContext {
     fn vhid_finish_submit(&self, pending: VhidPendingSubmit, pkt_ptr: *mut HID_XFER_PACKET) {
         // SAFETY: `pending.vhf` stays live until `submits_in_flight` drops to zero; `pkt_ptr` stays valid while ready == false.
         let st = unsafe { vhf::submit_read_report(pending.vhf as VHFHANDLE, pkt_ptr) };
-        let mut state = self.state_lock.lock().unwrap();
-        state.vhid_submit_finish(pending.kind, nt_success(st));
-        if state.vhid.header(pending.kind).submits_in_flight == 0 {
-            self.submits_cv.notify_all();
+        let retired = {
+            let mut state = self.state_lock.lock().unwrap();
+            let retired = state.vhid_submit_finish(pending.kind, nt_success(st));
+            if state.vhid.header(pending.kind).submits_in_flight == 0 {
+                self.submits_cv.notify_all();
+            }
+            retired
+        };
+        if let Some(token) = retired {
+            dbglog!("VHF write failed for {:?}; child retired for recreation", pending.kind);
+            self.drain_and_delete_vhid(pending.kind, token as VHFHANDLE);
         }
     }
 

@@ -322,6 +322,31 @@ fn keyboard_nkro_modifiers_consumer_leds_and_disconnect_release() {
 }
 
 #[test]
+fn failed_write_retires_the_child_so_the_next_open_recreates_it() {
+    let mut state = DeviceState::new();
+    activate(&mut state, 10, VhidKind::Keyboard, 0x1001);
+    let _sub = state
+        .vhid_submit_keyboard(10, &VhidKeyboardSubmitRequest::key(0x04, true))
+        .unwrap()
+        .unwrap();
+    // The write to the child fails (removed or never started): the slot retires and hands
+    // back the handle for deletion instead of re-readying a dead queue.
+    assert_eq!(
+        state.vhid_submit_finish(VhidKind::Keyboard, false),
+        Some(0x1001)
+    );
+    assert_eq!(state.vhid.keyboard.hdr.state, SlotState::Empty);
+    // The next submit errors (the host falls back to SendInput) ...
+    assert!(
+        state
+            .vhid_submit_keyboard(10, &VhidKeyboardSubmitRequest::key(0x04, true))
+            .is_err()
+    );
+    // ... and the next open, even from a new owner, recreates the child.
+    assert!(state.vhid_begin_open(11, VhidKind::Keyboard, None).is_ok());
+}
+
+#[test]
 fn mouse_coalescing_multiplier_absolute_and_cursor_wake() {
     let mut state = DeviceState::new();
     activate(&mut state, 20, VhidKind::Mouse, 0x2002);

@@ -1222,15 +1222,34 @@ impl super::DeviceState {
         hdr.take_pending(kind)
     }
 
-    pub fn vhid_submit_finish(&mut self, kind: VhidKind, submitted: bool) {
+    /// Finishes one in-flight report write. A failed write (the child was removed or never
+    /// started, e.g. a PnP restart still in flight after a driver reinstall) retires the slot
+    /// and returns its handle for deletion: the next submit then errors back to the host
+    /// (which falls back to SendInput) and the next open recreates the child, instead of
+    /// re-readying a dead queue and losing every key behind SUCCESS IOCTL completions.
+    pub fn vhid_submit_finish(
+        &mut self,
+        kind: VhidKind,
+        submitted: bool,
+    ) -> Option<VhfHandleToken> {
         let stopping = self.stopping;
         let powered = self.powered;
-        let hdr = self.vhid.header_mut(kind);
-        if hdr.submits_in_flight > 0 {
-            hdr.submits_in_flight -= 1;
+        {
+            let hdr = self.vhid.header_mut(kind);
+            if hdr.submits_in_flight > 0 {
+                hdr.submits_in_flight -= 1;
+            }
         }
-        if !submitted && hdr.accepts_vhf_callbacks(stopping, powered) {
-            hdr.queue.set_ready();
+        if submitted {
+            return None;
+        }
+        if self.vhid.header(kind).accepts_vhf_callbacks(stopping, powered) {
+            let token = self.vhid.header_mut(kind).vhf.take();
+            self.vhid.reset_kind(kind);
+            token
+        } else {
+            self.vhid.header_mut(kind).queue.set_ready();
+            None
         }
     }
 
