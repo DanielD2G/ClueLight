@@ -67,18 +67,13 @@ pub struct Outcome {
     pub notes: Vec<String>,
 }
 /// Rubylight's own processes.
-pub const OWN_PROCESSES: [&str; 4] = [
-    "butterpollo.exe",
-    "butterpollo-service.exe",
-    "Start Rubylight.exe",
-    "Start Butterpollo.exe",
-];
+// ClueHost: none by name; its own processes are ended by folder instead
+// (crate::cluehost_owner::end_processes_in), so that stock Rubylight's, which have the same
+// file names, are never ended.
+pub const OWN_PROCESSES: [&str; 0] = [];
 /// Processes of Rubylight and of the hosts it replaces.
-pub const HOST_PROCESSES: [&str; 10] = [
-    "butterpollo.exe",
-    "butterpollo-service.exe",
-    "Start Rubylight.exe",
-    "Start Butterpollo.exe",
+// ClueHost: only the replaced hosts', as OWN_PROCESSES is empty.
+pub const HOST_PROCESSES: [&str; 6] = [
     "sunshine.exe",
     "sunshinesvc.exe",
     "sunshine_wgc_capture.exe",
@@ -121,7 +116,7 @@ pub fn refresh_entries(install: &Path, notes: &mut Vec<String>) {
     }
     match system::shortcut(
         &start_menu_link(),
-        &install.join("Start Rubylight.exe"),
+        &install.join(crate::cluehost_identity::START_EXE),
         "Open the Rubylight console",
     ) {
         Ok(()) => {
@@ -339,13 +334,20 @@ fn install_with(
     progress.set("Stopping the streaming host…");
     // Until the previous host is removed, a failure starts again exactly the
     // services that were running.
+    // ClueHost: its own service too, and never stock Rubylight's (crate::cluehost_owner).
+    let stop = crate::cluehost_owner::services_to_stop(plan.stop, service, system::service_program);
     let mut restart = stop_running(
-        plan.stop,
+        &stop,
         system::service_running,
         system::stop_service,
         system::start_service,
     )?;
     system::kill(plan.end);
+    // ClueHost: its own processes by folder, never by file name.
+    let own_folders: Vec<&Path> = std::iter::once(install.as_path())
+        .chain(found.current())
+        .collect();
+    crate::cluehost_owner::end_processes_in(&own_folders);
     // An update that did not finish is rolled back first; its record would
     // otherwise make the service put that backup over this installation.
     crate::update::recover(&profile)?;
@@ -434,7 +436,13 @@ fn install_with(
     progress.set("Registering the Rubylight service…");
     if plan.remove_hosts {
         // Remaining old services would hold the streaming ports.
-        for old in OLD_SERVICES.iter().filter(|s| **s != service) {
+        // ClueHost: never stock Rubylight's (crate::cluehost_owner).
+        let old_services = crate::cluehost_owner::services_to_delete(
+            OLD_SERVICES.as_slice(),
+            service,
+            system::service_program,
+        );
+        for old in old_services {
             let _ = system::delete_service(old);
         }
     }
@@ -469,7 +477,7 @@ fn install_with(
     progress.set("Adding Rubylight to Start and Apps…");
     match system::shortcut(
         &start_menu_link(),
-        &install.join("Start Rubylight.exe"),
+        &install.join(crate::cluehost_identity::START_EXE),
         "Open the Rubylight console",
     ) {
         Ok(()) => {

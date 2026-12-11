@@ -25,6 +25,8 @@ mod gpu;
 #[allow(dead_code)]
 #[path = "../../core/session/src/cluehost_identity.rs"]
 mod cluehost_identity;
+// ClueHost: what the setup may stop, end or delete; never stock Rubylight's.
+mod cluehost_owner;
 #[path = "../../core/session/src/host_service.rs"]
 mod host_service;
 mod install;
@@ -166,6 +168,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Arguments, 
     }
     Ok(parsed)
 }
+// ClueHost: the side-by-side paragraph names ClueHost's services, not stock Rubylight's.
 const USAGE: &str = "rubylight-setup.exe [--quiet] [--install-dir <folder>] [--no-gamepad-driver] [--no-display-driver] [--usbip-driver | --no-usbip-driver] [--wake-on-lan | --no-wake-on-lan] [--no-start] [--end-streams] [--side-by-side]\n\
 rubylight-setup.exe --uninstall [--quiet] [--factory-reset] [--remove-drivers]\n\
 rubylight-setup.exe --repair-drivers [--driver display|gamepad]... [--now]\n\
@@ -175,7 +178,7 @@ rubylight-setup.exe --repair [--quiet]\n\n\
 A quiet setup refuses to install while Rubylight is streaming; --end-streams ends the stream instead, and the client can reconnect once setup has finished.\n\n\
 --usbip-driver installs the bundled Steam Deck and DualSense USB audio and haptics driver. It is optional, off by default, and its choice is kept for updates. --no-usbip-driver skips it without removing a shared driver.\n\n\
 --wake-on-lan turns on the wake settings of the wired network adapters, so a client can wake this PC from sleep. It is optional, off by default, and its choice is kept for updates. --no-wake-on-lan leaves the adapters as they are.\n\n\
-By default setup uninstalls Vibepollo, Apollo and Sunshine and imports their settings. --side-by-side keeps them instead: Rubylight installs alongside with its own service (RubylightService), its own ports and new settings, and clients add this PC with the port setup reports. Updates, repairs and uninstalling keep to that. Without another host on this PC it installs the same way, so another host can follow. An installed Rubylight that runs as ApolloService is refused: uninstall it first. Setup does not turn a side-by-side installation into a replacing one; uninstall it and delete its settings first.\n\n\
+By default setup uninstalls Vibepollo, Apollo and Sunshine and imports their settings. --side-by-side keeps them instead: Rubylight installs alongside with its own service (ClueHostBeside), its own ports and new settings, and clients add this PC with the port setup reports. Updates, repairs and uninstalling keep to that. Without another host on this PC it installs the same way, so another host can follow. An installed ClueHost that runs as the ClueHost service is refused: uninstall it first. Setup does not turn a side-by-side installation into a replacing one; uninstall it and delete its settings first.\n\n\
 Rubylight needs an AMD Radeon GPU with its AMF video encoder or an NVIDIA GPU with its NVENC video encoder; setup explains and stops on any other PC. Intel graphics stay on Rubylight 2.6.x.\n\n\
 Exit codes: 0 done, 3010 done but Windows must restart, 1223 cancelled, 1 failed.";
 
@@ -767,7 +770,8 @@ mod tests {
             assert!(error.contains("--side-by-side only applies"), "{error}");
         }
         assert!(USAGE.contains("[--side-by-side]"));
-        assert!(USAGE.contains("RubylightService"));
+        // ClueHost: its own side-by-side service.
+        assert!(USAGE.contains("ClueHostBeside"));
         assert!(USAGE.contains("uninstalls Vibepollo"));
     }
     #[test]

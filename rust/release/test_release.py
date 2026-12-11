@@ -948,18 +948,22 @@ class Signing(unittest.TestCase):
         # A side-by-side installation's service is not ApolloService, which may
         # be another host's there. The scripts read setup's record, whose
         # names live in one place; the service itself names nobody.
+        # ClueHost: its own record and services, from its identity module.
         names = (ROOT / 'rust/core/session/src/host_service.rs').read_text(encoding='utf-8')
-        self.assertIn(r'KEY: &str = "SOFTWARE\\Rubylight"', names)
         self.assertIn('VALUE: &str = "ServiceName"', names)
-        self.assertIn('DEFAULT: &str = "ApolloService"', names)
-        self.assertIn('SIDE_BY_SIDE: &str = "RubylightService"', names)
+        identity = (ROOT / 'rust/core/session/src/cluehost_identity.rs').read_text(encoding='utf-8')
+        self.assertIn(r'REGISTRY_KEY: &str = "SOFTWARE\\Clue\\ClueHost"', identity)
+        self.assertIn('SERVICE: &str = "ClueHost"', identity)
+        self.assertIn('SIDE_BY_SIDE_SERVICE: &str = "ClueHostBeside"', identity)
         for script in ('rust/service.ps1', 'rust/release/elevated.ps1',
                        'rust/tests/collect_environment.ps1'):
             text = (ROOT / script).read_text(encoding='utf-8')
-            self.assertIn(r"'HKLM:\SOFTWARE\Rubylight' -Name ServiceName", text, script)
-            self.assertIn("-ne 'RubylightService')", text, script)
-            # The default only as the fallback, assigned once.
-            self.assertEqual(text.count('ApolloService'), 1, script)
+            self.assertIn(r"'HKLM:\SOFTWARE\Clue\ClueHost' -Name ServiceName", text, script)
+            self.assertIn("-ne 'ClueHostBeside')", text, script)
+            # The default only as the fallback, assigned once; never stock Rubylight's.
+            self.assertEqual(text.count("'ClueHost'"), 1, script)
+            self.assertNotIn('ApolloService', text, script)
+            self.assertNotIn('RubylightService', text, script)
         # The one that manages the service must not refuse over a lost record.
         script = (ROOT / 'rust/service.ps1').read_text(encoding='utf-8')
         self.assertIn(r"$own.PathName -like '*\butterpollo-service.exe*'", script)

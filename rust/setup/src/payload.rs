@@ -268,7 +268,8 @@ pub fn verify(root: &Path) -> Result<Vec<Entry>> {
     for required in [
         "butterpollo.exe",
         "butterpollo-service.exe",
-        "Start Rubylight.exe",
+        // ClueHost: its own launcher.
+        crate::cluehost_identity::START_EXE,
         "assets/web/index.html",
     ] {
         if !entries
@@ -469,7 +470,8 @@ mod tests {
         let paths = [
             "butterpollo.exe",
             "butterpollo-service.exe",
-            "Start Rubylight.exe",
+            // ClueHost: its own launcher.
+            "Start ClueHost.exe",
             "assets/web/index.html",
         ];
         let entries: Vec<_> = paths

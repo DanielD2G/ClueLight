@@ -57,7 +57,8 @@ mod tests {
             let package = root.path().join(name);
             let profile = package.join("config");
             std::fs::create_dir_all(&profile).unwrap();
-            for binary in ["butterpollo.exe", "Start Rubylight.exe"] {
+            // ClueHost: its own launcher.
+            for binary in ["butterpollo.exe", crate::cluehost_identity::START_EXE] {
                 assert_eq!(
                     portable_profile_at(&package.join(binary), Some(local.as_os_str())).unwrap(),
                     profile

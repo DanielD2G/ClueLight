@@ -16,13 +16,11 @@ fn main() {
     let icon = format!("1 ICON \"{path}\"\n");
     // The service is a crate of its own, rust/service.
     for (bin, file, description) in [
-        ("butterpollo", "butterpollo.exe", "Rubylight host"),
+        // ClueHost: its own product name.
+        ("butterpollo", "butterpollo.exe", "ClueHost host"),
         // rust/build.ps1 packages it under this name.
-        (
-            "butterpollo-start",
-            "Start Rubylight.exe",
-            "Start Rubylight",
-        ),
+        // ClueHost: its own launcher (core/session/src/cluehost_identity.rs, START_EXE).
+        ("butterpollo-start", "Start ClueHost.exe", "Start ClueHost"),
     ] {
         let rc = write_resource(bin, Some(file), &icon, description, false);
         embed_resource::compile_for(&rc, [bin], embed_resource::NONE)

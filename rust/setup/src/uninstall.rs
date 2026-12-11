@@ -8,8 +8,7 @@ pub(crate) use files::{remove_earlier_folder, remove_layers, remove_stale_layers
 use crate::{
     detect::{self, UNINSTALL},
     install::{
-        FIREWALL_RULE, LEGACY_FIREWALL_RULE, OWN_PROCESSES, legacy_start_menu_link, profile,
-        start_menu_link,
+        FIREWALL_RULE, LEGACY_FIREWALL_RULE, legacy_start_menu_link, profile, start_menu_link,
     },
     log::line,
     payload, system,
@@ -102,7 +101,8 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
         system::stop_service(service)
             .with_context(|| format!("stopping the {service} service before uninstall"))?;
     }
-    system::kill(&OWN_PROCESSES);
+    // ClueHost: its own processes by folder, never stock Rubylight's by file name.
+    crate::cluehost_owner::end_processes_in(&[install.as_path()]);
     if delete {
         system::delete_service(service)?;
     }

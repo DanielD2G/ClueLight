@@ -117,8 +117,9 @@ fn replacing_stays_as_it_was_and_side_by_side_touches_only_rubylight() {
     for service in OLD_SERVICES {
         assert!(!keeping.stop.contains(&service), "{service}");
     }
-    assert_eq!(HOST_PROCESSES[..4], OWN_PROCESSES);
-    for other in &HOST_PROCESSES[4..] {
+    // ClueHost: its own processes are ended by folder, none by name.
+    assert!(OWN_PROCESSES.is_empty());
+    for other in &HOST_PROCESSES {
         assert!(!keeping.end.contains(other), "{other}");
     }
 }
@@ -140,7 +141,8 @@ fn a_full_installation_gates_each_removal_on_the_plan() {
         "if plan.remove_hosts {\n        crate::uninstall::remove_stale_layers();",
         "for rule in plan.firewall_rules {",
         "system::kill(plan.end);",
-        "        plan.stop,\n",
+        // ClueHost: the planned services pass through crate::cluehost_owner.
+        "services_to_stop(plan.stop,",
     ] {
         assert!(code.contains(gated), "{gated}");
     }

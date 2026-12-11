@@ -56,8 +56,9 @@ try {
         if ($info -match '<RustHostVersion>([^<]+)</RustHostVersion>') { $reported = $Matches[1] }
     } until ($reported -eq $expectedVersion -or (Get-Date) -gt $deadline)
     # The service setup recorded for a side-by-side installation (rust/core/src/host_service.rs).
-    $serviceName = (Get-ItemProperty 'HKLM:\SOFTWARE\Rubylight' -Name ServiceName -ErrorAction SilentlyContinue).ServiceName
-    if ($serviceName -ne 'RubylightService') { $serviceName = 'ApolloService' }
+    # ClueHost: its own record and services (rust/core/session/src/cluehost_identity.rs).
+    $serviceName = (Get-ItemProperty 'HKLM:\SOFTWARE\Clue\ClueHost' -Name ServiceName -ErrorAction SilentlyContinue).ServiceName
+    if ($serviceName -ne 'ClueHostBeside') { $serviceName = 'ClueHost' }
     $installed = [ordered]@{
         setup = "$(Split-Path $Installer -Leaf) --quiet over the running host"
         setup_exit = $setup.ExitCode

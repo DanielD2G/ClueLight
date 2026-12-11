@@ -5,14 +5,16 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # The service setup recorded for a side-by-side installation (rust/core/src/host_service.rs).
-$name = (Get-ItemProperty 'HKLM:\SOFTWARE\Rubylight' -Name ServiceName -ErrorAction SilentlyContinue).ServiceName
-if ($name -ne 'RubylightService') {
+# ClueHost: its own record, services and profile (rust/core/session/src/cluehost_identity.rs),
+# never stock Rubylight's services.
+$name = (Get-ItemProperty 'HKLM:\SOFTWARE\Clue\ClueHost' -Name ServiceName -ErrorAction SilentlyContinue).ServiceName
+if ($name -ne 'ClueHostBeside') {
     # A lost record: Rubylight's own service still says what it is.
-    $own = Get-CimInstance Win32_Service -Filter "Name='RubylightService'"
-    $name = if ($own.PathName -like '*\butterpollo-service.exe*') { 'RubylightService' } else { 'ApolloService' }
+    $own = Get-CimInstance Win32_Service -Filter "Name='ClueHostBeside'"
+    $name = if ($own.PathName -like '*\butterpollo-service.exe*') { 'ClueHostBeside' } else { 'ClueHost' }
 }
 $executable = Join-Path $PSScriptRoot 'butterpollo-service.exe'
-$config = Join-Path $env:PROGRAMDATA 'Butterpollo\config'
+$config = Join-Path $env:PROGRAMDATA 'ClueHost\config'
 $service = Get-CimInstance Win32_Service -Filter "Name='$name'"
 if ($Action -eq 'Status') {
     if ($service) { $service | Select-Object Name, State, PathName } else { Write-Output 'Rust service is not installed' }
