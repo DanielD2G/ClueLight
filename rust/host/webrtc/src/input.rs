@@ -86,12 +86,20 @@ const CURSOR_CACHE_ENTRIES: usize = 32;
 const STOP_POLL: Duration = Duration::from_millis(100);
 /// A failed injector is made again no sooner than this.
 const RETRY: Duration = Duration::from_millis(500);
-/// Silence on an input or gamepad channel after which what it holds is let go: the browser
-/// pages send gamepad state every 250 ms (`KEEPALIVE_MS` in `gamepad.ts`) and input on every
-/// event, so a second without either means the page stalled, crashed or froze mid-hold. The
-/// watchdog neutralizes pads and releases keys through the same paths a channel close uses;
-/// the next real message resumes control.
+/// Silence on one channel after which what it holds may be let go: the browser pages send
+/// gamepad state every 250 ms (`KEEPALIVE_MS` in `gamepad.ts`) and input on every event, so
+/// a second without a channel's own messages means that channel stalled. It is necessary but
+/// not sufficient on its own (see [`OVERALL_STALE_AFTER`]): a stationary mouse hold or aim
+/// generates no `input` events while the gamepad keepalives on the other channel prove the
+/// page alive.
 const STALE_AFTER: Duration = Duration::from_millis(1000);
+/// Silence on every channel of one page after which what it holds is let go: the watchdog
+/// releases held keys and neutralizes pads only when the page's newest message on either
+/// channel is this old, so a page with live gamepad keepalives (250 ms) never has a
+/// stationary mouse hold released under it, while a page wedged on every channel still has
+/// its holds released (freeze protection) through the same paths a channel close uses; the
+/// next real message resumes control.
+const OVERALL_STALE_AFTER: Duration = Duration::from_millis(2000);
 
 /// Wraps a `rubylight_protocol::cursor_shape` payload with its 2-byte little-endian message type
 /// (`0x5541` shape or `0x5542` position) for binary transmission on the WebRTC `control` channel.
@@ -739,8 +747,12 @@ impl Core {
         } else {
             None
         };
-        // The staleness watchdog's deadline: held input must be let go even when no other
-        // timer runs (busy already polls at STOP_POLL; this keeps the wake exact).
+        // The staleness watchdog's deadlines: held input must be let go even when no other
+        // timer runs (busy already polls at STOP_POLL; this keeps the wake exact). A page's
+        // holds are released only once every channel is stale ([`OVERALL_STALE_AFTER`]), so
+        // that deadline (the page's newest message on either channel, plus the overall
+        // window) governs alongside each channel's own.
+        let latest = |a: Option<Instant>, b: Option<Instant>| a.max(b);
         let stale_due = [self.last_owner_input, self.last_owner_gamepad]
             .into_iter()
             .flatten()
@@ -750,6 +762,17 @@ impl Core {
                     .flat_map(|g| [g.last_input_at, g.last_gamepad_at].into_iter().flatten()),
             )
             .map(|at| at + STALE_AFTER)
+            .chain(
+                [latest(self.last_owner_input, self.last_owner_gamepad)]
+                    .into_iter()
+                    .flatten()
+                    .chain(
+                        self.guests
+                            .values()
+                            .filter_map(|g| latest(g.last_input_at, g.last_gamepad_at)),
+                    )
+                    .map(|at| at + OVERALL_STALE_AFTER),
+            )
             .min();
         let deadlines = [
             self.pads.next_tick(),
@@ -766,26 +789,40 @@ impl Core {
             .map(|at| at.saturating_duration_since(now))
     }
 
-    /// Let go of what a silent channel still holds ([`STALE_AFTER`]): held keys and buttons are
-    /// released as on an `input` channel close, and pads are neutralized (not unplugged, so the
-    /// next state message resumes them) through the gamepad machine's own release. The shared
-    /// pad release momentarily neutralizes the other side's pads too; their next keepalive
-    /// (250 ms) restores them, while a key left held forever is the worse failure.
+    /// Let go of what a silent page still holds ([`STALE_AFTER`] on its own channel and
+    /// [`OVERALL_STALE_AFTER`] on every channel): held keys and buttons are released as on an
+    /// `input` channel close, and pads are neutralized (not unplugged, so the next state
+    /// message resumes them) through the gamepad machine's own release. A stationary mouse
+    /// hold generates no `input` events, so one channel's silence alone never releases while
+    /// the page's gamepad keepalives (250 ms) prove it alive; a page wedged on every channel
+    /// still has its holds released, slightly later. The shared pad release momentarily
+    /// neutralizes the other side's pads too; their next keepalive (250 ms) restores them,
+    /// while a key left held forever is the worse failure.
     fn stale_watchdog(&mut self, now: Instant) {
         fn stale(at: Option<Instant>, now: Instant) -> bool {
             at.is_some_and(|at| now.saturating_duration_since(at) >= STALE_AFTER)
         }
-        if !self.channel.held().is_empty() && stale(self.last_owner_input, now) {
+        fn overall_stale(a: Option<Instant>, b: Option<Instant>, now: Instant) -> bool {
+            a.max(b)
+                .is_some_and(|at| now.saturating_duration_since(at) >= OVERALL_STALE_AFTER)
+        }
+        if !self.channel.held().is_empty()
+            && stale(self.last_owner_input, now)
+            && overall_stale(self.last_owner_input, self.last_owner_gamepad, now)
+        {
             tracing::warn!(
-                "WebRTC input: no input message for over a second; releasing held keys and buttons"
+                "WebRTC input: no input or gamepad message for over two seconds; releasing held keys and buttons"
             );
             self.last_owner_input = None;
             self.release_held(now);
         }
         let mut neutralize_pads = false;
-        if self.pads.active_mask() != 0 && stale(self.last_owner_gamepad, now) {
+        if self.pads.active_mask() != 0
+            && stale(self.last_owner_gamepad, now)
+            && overall_stale(self.last_owner_gamepad, self.last_owner_input, now)
+        {
             tracing::warn!(
-                "WebRTC input: no gamepad message for over a second; neutralizing held pads"
+                "WebRTC input: no gamepad or input message for over two seconds; neutralizing held pads"
             );
             self.last_owner_gamepad = None;
             neutralize_pads = true;
@@ -795,15 +832,18 @@ impl Core {
             let (tag, input_stale, gamepad_stale) = match self.guests.get(&id) {
                 Some(guest) => (
                     guest.tag,
-                    !guest.channel.held().is_empty() && stale(guest.last_input_at, now),
-                    stale(guest.last_gamepad_at, now),
+                    !guest.channel.held().is_empty()
+                        && stale(guest.last_input_at, now)
+                        && overall_stale(guest.last_input_at, guest.last_gamepad_at, now),
+                    stale(guest.last_gamepad_at, now)
+                        && overall_stale(guest.last_gamepad_at, guest.last_input_at, now),
                 ),
                 None => continue,
             };
             if input_stale {
                 tracing::warn!(
                     guest = id,
-                    "WebRTC input: a guest sent no input for over a second; releasing what it holds"
+                    "WebRTC input: a guest sent no input or gamepad message for over two seconds; releasing what it holds"
                 );
                 if let Some(guest) = self.guests.get_mut(&id) {
                     guest.last_input_at = None;
@@ -818,7 +858,7 @@ impl Core {
             if gamepad_stale && has_pads {
                 tracing::warn!(
                     guest = id,
-                    "WebRTC input: a guest sent no gamepad message for over a second; neutralizing its pads"
+                    "WebRTC input: a guest sent no gamepad or input message for over two seconds; neutralizing its pads"
                 );
                 if let Some(guest) = self.guests.get_mut(&id) {
                     guest.last_gamepad_at = None;

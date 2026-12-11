@@ -71,19 +71,45 @@ impl RestartPolicy {
     }
 }
 
-/// Why restarting stopped, recorded for the tray/console to surface: the
-/// marker file in the profile directory says how often the host failed.
-/// (Surfacing it is the tray's, outside this crate's remit here.)
+/// The restart-limit marker's path in the profile directory
+/// (`crate::installed_profile()`, the host's `--config-dir`): the host reads
+/// and deletes this same file at startup to surface the give-up once (see
+/// `surface_service_restart_limit` in the host's `server.rs`).
+fn restart_limit_marker(config: &std::path::Path) -> std::path::PathBuf {
+    config.join("service-restart-limit.json")
+}
+
+/// Why restarting stopped, recorded for the host to surface at its next
+/// start: the marker file in the profile directory says how often the host
+/// failed. The give-up breaks the supervision loop, so nothing here revives
+/// hosting on its own (no session-change listener remains): only restarting
+/// the service itself (or Windows) starts the host again.
 fn record_restart_limit(config: &std::path::Path, failures: usize, cause: &str) {
     tracing::error!(
         failures,
         cause,
-        "the service host kept failing; the service stops restarting it until the service restarts or the console session changes"
+        "the service host kept failing; the service stops restarting it. Restart the Rubylight service (or Windows) to host again"
     );
-    let marker = config.join("service-restart-limit.json");
+    let marker = restart_limit_marker(config);
     let body = format!("{{\"failures\":{failures},\"cause\":{cause:?},\"restarted\":false}}\n");
     if let Err(error) = std::fs::write(&marker, body) {
         tracing::error!(%error, "the restart-limit marker could not be written");
+    }
+}
+
+/// A host that now starts cleanly ends the previous give-up episode: its
+/// stale marker (if the host itself did not already surface and delete it)
+/// is cleared here, on spawn success only — never on the give-up itself,
+/// which is what writes it.
+fn clear_restart_limit(config: &std::path::Path) {
+    match std::fs::remove_file(restart_limit_marker(config)) {
+        Ok(()) => {
+            tracing::info!("the stale restart-limit marker was cleared; the host started again")
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            tracing::warn!(%error, "the stale restart-limit marker could not be removed")
+        }
     }
 }
 
@@ -450,6 +476,7 @@ fn supervise() -> Result<()> {
                     child = Some(process);
                     heartbeat.restarted();
                     due.launched();
+                    clear_restart_limit(&config);
                 }
                 Err(e) => {
                     tracing::warn!(error=%e,"service host launch failed");
@@ -662,5 +689,29 @@ mod tests {
         // No journal at all: nothing to watch.
         assert!(!suspended.stale(None, false, beat, started));
         assert!(!suspended.stale(Some(0), true, beat, started));
+    }
+    #[test]
+    fn the_restart_limit_marker_is_recorded_and_cleared_on_a_clean_start() {
+        let dir = std::env::temp_dir().join(format!(
+            "rubylight-restart-limit-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos())
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = restart_limit_marker(&dir);
+        assert_eq!(marker, dir.join("service-restart-limit.json"));
+        assert!(!marker.exists());
+        // Clearing nothing is not an error.
+        clear_restart_limit(&dir);
+        record_restart_limit(&dir, 5, "host exit");
+        let body = std::fs::read_to_string(&marker).unwrap();
+        assert!(body.contains("\"failures\":5"), "{body}");
+        assert!(body.contains("\"restarted\":false"), "{body}");
+        // A successful spawn clears the stale marker from the last episode.
+        clear_restart_limit(&dir);
+        assert!(!marker.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

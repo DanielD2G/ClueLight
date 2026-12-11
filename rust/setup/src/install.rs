@@ -67,6 +67,58 @@ pub struct Outcome {
     pub side_by_side: bool,
     pub restart_needed: bool,
     pub notes: Vec<String>,
+    /// Prominent warnings beside the notes (rendered by `main.rs`'s finished
+    /// dialog after the notes): a security-relevant failure the cosmetic
+    /// notes must not bury, currently only an unrestrictible profile folder.
+    pub warnings: Vec<String>,
+}
+/// The prominent warning for a profile folder whose permissions could not be
+/// restricted (credentials and pairing data live there).
+fn secure_profile_warning(profile: &Path, error: &anyhow::Error) -> String {
+    format!(
+        "Security warning: the permissions of {} could not be restricted to Administrators and the service account, even after retrying: {error:#}. Other local accounts may be able to read the credentials and pairing data stored there. Restrict that folder in its Properties > Security tab, or run setup again.",
+        profile.display()
+    )
+}
+/// Restrict the profile, retrying once (a folder the just-started host is
+/// still creating can refuse the first attempt); a second failure becomes a
+/// prominent [`Outcome::warnings`] entry, not a cosmetic note.
+fn secure_profile_retried(profile: &Path, warnings: &mut Vec<String>) {
+    secure_profile_retry_with(profile, warnings, |folder| secure_profile(folder));
+}
+fn secure_profile_retry_with(
+    profile: &Path,
+    warnings: &mut Vec<String>,
+    mut secure: impl FnMut(&Path) -> Result<()>,
+) {
+    if let Err(first) = secure(profile) {
+        match secure(profile) {
+            Ok(()) => line(format!(
+                "note: the permissions of {} were restricted on retry (first attempt: {first:#})",
+                profile.display()
+            )),
+            Err(error) => {
+                let warning = secure_profile_warning(profile, &error);
+                line(format!("warning: {warning} (first attempt: {first:#})"));
+                warnings.push(warning);
+            }
+        }
+    }
+}
+/// The one retry of an earlier [`secure_profile`] failure, run after the
+/// service started (the host may have created the folders since).
+fn secure_profile_deferred_retry(profile: &Path, first: anyhow::Error, warnings: &mut Vec<String>) {
+    match secure_profile(profile) {
+        Ok(()) => line(format!(
+            "note: the permissions of {} were restricted after the service started (first attempt: {first:#})",
+            profile.display()
+        )),
+        Err(error) => {
+            let warning = secure_profile_warning(profile, &error);
+            line(format!("warning: {warning} (first attempt: {first:#})"));
+            warnings.push(warning);
+        }
+    }
 }
 /// Rubylight's own processes.
 pub const OWN_PROCESSES: [&str; 4] = [
@@ -228,6 +280,7 @@ fn install_with(
     // folder is gone and setup installs in full.
     *set_aside = prepare_profile(&profile, found.service_install.is_some())?;
     let mut notes = Vec::new();
+    let mut warnings = Vec::new();
     if let Some(aside) = set_aside {
         notes.push(format!(
             "An earlier Rubylight settings folder could be changed by accounts other than Administrators, so setup moved it to {} and Rubylight starts with new settings. You can delete that folder.",
@@ -283,12 +336,9 @@ fn install_with(
                 install.display()
             ));
         }
-        if let Err(error) = secure_profile(&profile) {
-            notes.push(format!(
-                "The permissions of {} could not be restricted: {error:#}",
-                profile.display()
-            ));
-        }
+        // The update already started the service; a failure retries once,
+        // then warns prominently rather than as a cosmetic note.
+        secure_profile_retried(&profile, &mut warnings);
         refresh_entries(&install, &mut notes);
         return Ok(Outcome {
             web_port: web_port(&profile),
@@ -296,6 +346,7 @@ fn install_with(
             install,
             restart_needed,
             notes,
+            warnings,
         });
     }
     if let Target::Move(old) = &target {
@@ -308,6 +359,7 @@ fn install_with(
             &mut payload,
             progress,
             notes,
+            warnings,
         );
     }
 
@@ -461,12 +513,10 @@ fn install_with(
     for rule in plan.firewall_rules {
         system::firewall_remove(rule);
     }
-    if let Err(error) = secure_profile(&profile) {
-        notes.push(format!(
-            "The permissions of {} could not be restricted: {error:#}",
-            profile.display()
-        ));
-    }
+    // Security-relevant, unlike the firewall/register notes around it: a
+    // failure retries once after the service starts (below); still failing
+    // then warns prominently instead of sitting among the cosmetic notes.
+    let mut profile_permissions = secure_profile(&profile).err();
 
     remember_driver_choice(&profile, options.display_driver, options.gamepad_driver);
     restart_needed |= install_drivers(
@@ -537,6 +587,9 @@ fn install_with(
             )),
         }
     }
+    if let Some(first) = profile_permissions.take() {
+        secure_profile_deferred_retry(&profile, first, &mut warnings);
+    }
     restart.services.clear();
     crate::update::record_installed(&profile);
     drop(staging);
@@ -546,6 +599,7 @@ fn install_with(
         side_by_side,
         restart_needed,
         notes,
+        warnings,
     })
 }
 /// Uninstall the hosts `found` lists. A failure to remove one is a note; only
@@ -674,6 +728,7 @@ fn move_install(
     payload: &mut Payload,
     progress: &Progress,
     mut notes: Vec<String>,
+    mut warnings: Vec<String>,
 ) -> Result<Outcome> {
     line(format!(
         "moving Rubylight from {} to {}",
@@ -763,12 +818,9 @@ fn move_install(
     if let Err(error) = register(install, &entries) {
         notes.push(format!("Rubylight could not be listed in Apps: {error:#}"));
     }
-    if let Err(error) = secure_profile(profile) {
-        notes.push(format!(
-            "The permissions of {} could not be restricted: {error:#}",
-            profile.display()
-        ));
-    }
+    // The service started from the new folder above; retry once, then warn
+    // prominently rather than as a cosmetic note.
+    secure_profile_retried(profile, &mut warnings);
     refresh_entries(install, &mut notes);
     remember_driver_choice(profile, options.display_driver, options.gamepad_driver);
     if let Err(error) = crate::usbip::remember(profile, options.usbip_driver) {
@@ -788,6 +840,7 @@ fn move_install(
         side_by_side: service == host_service::SIDE_BY_SIDE,
         restart_needed,
         notes,
+        warnings,
     })
 }
 
@@ -808,3 +861,42 @@ use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod secure_profile_retry_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn a_profile_restriction_failure_retries_once_and_then_warns_prominently() {
+        let profile = Path::new("profile");
+        // Fails first, succeeds on the retry: no warning.
+        let attempts = Cell::new(0);
+        let mut warnings = Vec::new();
+        secure_profile_retry_with(profile, &mut warnings, |_| {
+            attempts.set(attempts.get() + 1);
+            if attempts.get() == 1 {
+                Err(anyhow!("denied"))
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(attempts.get(), 2);
+        assert!(warnings.is_empty(), "{warnings:?}");
+
+        // Fails both attempts: one prominent security warning naming the folder.
+        let attempts = Cell::new(0);
+        secure_profile_retry_with(profile, &mut warnings, |_| {
+            attempts.set(attempts.get() + 1);
+            Err(anyhow!("denied"))
+        });
+        assert_eq!(attempts.get(), 2);
+        assert_eq!(warnings.len(), 1);
+        assert!(
+            warnings[0].starts_with("Security warning:"),
+            "{}",
+            warnings[0]
+        );
+        assert!(warnings[0].contains("profile"), "{}", warnings[0]);
+    }
+}

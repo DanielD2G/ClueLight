@@ -412,6 +412,10 @@ pub struct Encoder {
     last_converted: Option<CachedConversion>,
     /// Pre-encode RTX HDR / RTX Video pool texture transition tracker.
     rtx_pool: format_444_rtx::RtxPoolTransition,
+    /// Whether the current D3D12 output-event arming failure was already
+    /// warned about, so a failing arm warns once per episode, not per frame
+    /// (reset when arming succeeds again).
+    output_event_warned: std::cell::Cell<bool>,
     /// `nvenc_output_event`: D3D12 output fence event or D3D11/CUDA async slot
     /// completion event. Declared last: it outlives the fence that may set it.
     output_event: OutputEvent,

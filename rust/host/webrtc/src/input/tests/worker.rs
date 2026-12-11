@@ -34,7 +34,7 @@ fn the_queue_delay_is_measured_from_receipt_to_the_injector() {
 }
 
 #[test]
-fn silence_past_a_second_releases_held_keys_and_neutralizes_pads_without_unplugging() {
+fn silence_on_every_channel_releases_held_keys_and_neutralizes_pads_without_unplugging() {
     let mut r = rig(u32::MAX);
     r.pad(0, 0);
     r.state(0, 1, A, 0., 10);
@@ -46,9 +46,21 @@ fn silence_past_a_second_releases_held_keys_and_neutralizes_pads_without_unplugg
     assert!(r.core.poll(r.at(500)));
     assert!(r.events().is_empty(), "still fresh: {:?}", r.events());
 
-    // Past it: the key is released and the pad neutralized, but the pad stays plugged in,
-    // so the client's next keepalive resumes it instead of needing a re-announcement.
+    // Past the one-second channel silence but inside the overall window (the newest
+    // message on either channel is 1.49 s old): still nothing is let go.
     assert!(r.core.poll(r.at(1500)));
+    assert!(
+        r.events().is_empty(),
+        "overall liveness still fresh: {:?}",
+        r.events()
+    );
+    assert!(!r.core.channel.held().is_empty());
+
+    // Past two seconds with no message on any channel: the key is released and the pad
+    // neutralized, but the pad stays plugged in, so the client's next keepalive resumes
+    // it instead of needing a re-announcement.
+    r.rec.clear();
+    assert!(r.core.poll(r.at(2500)));
     let events = r.events();
     assert!(events.contains(&key_up(0x57)), "key released: {events:?}");
     assert!(
@@ -69,6 +81,49 @@ fn silence_past_a_second_releases_held_keys_and_neutralizes_pads_without_unplugg
     r.rec.clear();
     assert!(r.core.poll(r.at(3000)));
     assert!(r.events().is_empty(), "no second release: {:?}", r.events());
+}
+
+#[test]
+fn input_silence_with_gamepad_keepalives_retains_held_keys_and_pads() {
+    let mut r = rig(u32::MAX);
+    r.pad(0, 0);
+    r.state(0, 1, A, 0., 10);
+    // A held key with no further input events, as a stationary mouse hold or aim while
+    // the page stays alive on its gamepad keepalives (250 ms).
+    r.input(r#"{"v":1,"type":"key","code":"KeyW","down":true}"#);
+    assert!(!r.core.channel.held().is_empty());
+    r.rec.clear();
+
+    // Gamepad keepalives keep flowing while the input channel stays silent past a
+    // second: the hold and the pad's buttons are retained, not released.
+    r.state(0, 2, A, 0., 1000);
+    r.state(0, 3, A, 0., 1500);
+    r.rec.clear();
+    assert!(r.core.poll(r.at(1500)));
+    let events = r.events();
+    assert!(
+        !events.contains(&key_up(0x57)),
+        "held key retained while keepalives flow: {events:?}"
+    );
+    assert!(!r.core.channel.held().is_empty());
+    assert_eq!(r.core.pads.active_mask(), 1, "pad untouched");
+
+    r.state(0, 4, A, 0., 2000);
+    r.rec.clear();
+    assert!(r.core.poll(r.at(2500)));
+    assert!(
+        !r.events().contains(&key_up(0x57)),
+        "still retained: {:?}",
+        r.events()
+    );
+    assert!(!r.core.channel.held().is_empty());
+
+    // The keepalives stop too: past two seconds on every channel, the hold is released.
+    r.rec.clear();
+    assert!(r.core.poll(r.at(4500)));
+    let events = r.events();
+    assert!(events.contains(&key_up(0x57)), "key released: {events:?}");
+    assert!(r.core.channel.held().is_empty());
 }
 
 #[test]

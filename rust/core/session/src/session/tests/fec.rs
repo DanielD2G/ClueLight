@@ -110,6 +110,27 @@ fn pyrowave_fec_keeps_configured_percentage_up_to_255() {
     }
 }
 #[test]
+fn conventional_fec_stops_at_the_budgeted_eighty_percent() {
+    // The bitrate budget reserves at most 80% FEC share (`stream_policy`), so a
+    // hand-edited `fec_percentage` of 90 packetizes at 80, not 90 (PyroWave
+    // above keeps 255).
+    for configured in [81, 90, 100, 200] {
+        let s = Session::new(
+            launch("conventional-fec", Role::Stream),
+            Negotiated::default(),
+        );
+        assert_eq!(s.configure_fec(configured), 80, "configured {configured}");
+        assert_eq!(s.fec_percent(), 80);
+        assert_eq!(s.fec_ceiling(), 80);
+    }
+    let s = Session::new(
+        launch("conventional-fec", Role::Stream),
+        Negotiated::default(),
+    );
+    assert_eq!(s.configure_fec(80), 80);
+    assert_eq!(s.configure_fec(20), 20);
+}
+#[test]
 fn a_client_fec_share_splits_the_encoder_budget_at_a_fence_or_a_report() {
     use butterpollo_media_policy::extensions::FecChoice;
     use butterpollo_media_policy::statistical_fec::FecReport;

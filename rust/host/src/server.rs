@@ -146,6 +146,55 @@ fn install_panic_hook(log: SharedLogFile) {
     }));
 }
 
+/// Host warning code for a service give-up episode
+/// (`butterpollo_stream::host_warnings` codes live alongside this pattern).
+const SERVICE_RESTART_LIMIT: &str = "service_restart_limit";
+/// The supervisor's restart-limit marker file in the profile directory; the
+/// name must match `restart_limit_marker` in the service's `supervisor.rs`
+/// exactly (the service writes it in this host's `--config-dir`).
+const SERVICE_RESTART_LIMIT_MARKER: &str = "service-restart-limit.json";
+
+/// The restart-limit marker at startup, if the service gave up restarting
+/// this host in an earlier episode: its path and body, still on disk. The
+/// caller surfaces it first and deletes it after (see
+/// [`surface_service_restart_limit`]), so it shows once per episode. An
+/// unreadable marker still surfaces, with an empty body.
+fn read_restart_limit_marker(directory: &std::path::Path) -> Option<(PathBuf, String)> {
+    let marker = directory.join(SERVICE_RESTART_LIMIT_MARKER);
+    if !marker.is_file() {
+        return None;
+    }
+    let body = std::fs::read_to_string(&marker).unwrap_or_default();
+    Some((marker, body))
+}
+
+fn delete_restart_limit_marker(marker: &std::path::Path) {
+    if let Err(error) = std::fs::remove_file(marker) {
+        // It surfaces again at the next start; say why in the log.
+        tracing::warn!(%error, "the restart-limit marker could not be deleted; it will be shown again at the next start");
+    }
+}
+
+/// Surface a previous service give-up episode (the marker the supervisor
+/// wrote when it stopped restarting the host) as a host warning, then
+/// delete the marker so it shows once. Only restarting the service (or
+/// Windows) revives hosting after a give-up.
+fn surface_service_restart_limit(h: &state::Shared) {
+    let Some((marker, body)) = read_restart_limit_marker(&h.directory) else {
+        return;
+    };
+    tracing::error!(
+        marker = %marker.display(),
+        marker_body = %body.trim(),
+        "the service gave up restarting the host after repeated failures; hosting stopped until the service is restarted"
+    );
+    h.warnings.set(
+        SERVICE_RESTART_LIMIT,
+        "Rubylight stopped hosting: the service gave up restarting the host after repeated failures. Restart the Rubylight service in Windows Services (or restart Windows) to host again; the host log has the details.",
+    );
+    delete_restart_limit_marker(&marker);
+}
+
 enum ExitAction {
     Return,
     Exit(i32),
@@ -277,6 +326,8 @@ async fn run_logged(
             "display settings from an interrupted stream were not all restored"
         );
     }
+    // A service give-up episode from an earlier run shows once here.
+    surface_service_restart_limit(&h);
     // Games a host that stopped mid-suspend left frozen run again first.
     crate::suspend_recovery::at_start(&h.directory);
     // Once logging runs: an unreadable file says so.
@@ -794,6 +845,29 @@ mod shutdown_tests {
         assert!(!slow);
         assert!(started.elapsed() < Duration::from_secs(2));
         assert!(within(Duration::from_secs(5), "quick step", || {}).await);
+    }
+
+    #[test]
+    fn the_restart_limit_marker_is_read_then_deleted_so_it_surfaces_once() {
+        let dir = std::env::temp_dir().join(format!(
+            "butterpollo-restart-limit-test-{}",
+            uuid::Uuid::new_v4()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(
+            read_restart_limit_marker(&dir).is_none(),
+            "no marker, nothing to surface"
+        );
+        let marker = dir.join(SERVICE_RESTART_LIMIT_MARKER);
+        std::fs::write(&marker, "{\"failures\":5,\"cause\":\"host exit\"}\n").unwrap();
+        let (path, body) = read_restart_limit_marker(&dir).expect("the marker is there");
+        assert_eq!(path, marker);
+        assert!(body.contains("\"failures\":5"), "{body}");
+        assert!(marker.exists(), "still on disk until surfaced and deleted");
+        delete_restart_limit_marker(&marker);
+        assert!(!marker.exists());
+        assert!(read_restart_limit_marker(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

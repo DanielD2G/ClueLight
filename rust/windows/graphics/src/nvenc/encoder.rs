@@ -153,6 +153,21 @@ pub(super) fn splice(dynamic: Option<&mut crate::amf::dynamic::Dynamic>, frame: 
     frame.frame_cap_bytes = cap;
 }
 
+/// Whether an arming failure should warn now: once per failure episode. The
+/// latch (`warned`) sets on the first failure and clears only when arming
+/// actually succeeds (`Ok(true)`); no frame pending (`Ok(false)`) neither
+/// warns nor clears it, mirroring PyroWave's output-event latch.
+fn output_event_should_warn(warned: &std::cell::Cell<bool>, armed: &anyhow::Result<bool>) -> bool {
+    match armed {
+        Ok(true) => {
+            warned.set(false);
+            false
+        }
+        Ok(false) => false,
+        Err(_) => !warned.replace(true),
+    }
+}
+
 impl Encoder {
     pub fn new_device_options(config: &Negotiated, gpu: Device, options: &Config) -> Result<Self> {
         Self::new_device_reported(config, gpu, options, &recorded_warnings())
@@ -338,6 +353,7 @@ impl Encoder {
             repeat: false,
             last_converted: None,
             rtx_pool: format_444_rtx::RtxPoolTransition::default(),
+            output_event_warned: std::cell::Cell::new(false),
             output_event: OutputEvent::Off,
         };
         if encoder.session.d3d12.is_some() {
@@ -584,18 +600,23 @@ impl Encoder {
         match &self.output_event {
             OutputEvent::Off => None,
             OutputEvent::Async => self.session.async_output_event(),
-            OutputEvent::D3d12(event) => match self.session.arm_output(event) {
-                Ok(armed) => armed.then_some(event),
-                Err(error) => {
+            OutputEvent::D3d12(event) => {
+                let armed = self.session.arm_output(event);
+                if output_event_should_warn(&self.output_event_warned, &armed)
+                    && let Err(error) = &armed
+                {
                     tracing::warn!(error = %format!("{error:#}"), "NVENC could not arm its output event; polling for output instead");
                     self.warnings.event(
                         "encoder_output_event",
                         "NVENC could not arm its output event; polling for output instead. Report this with the host log.",
                         butterpollo_media_policy::EVENT_PERIOD,
                     );
-                    None
                 }
-            },
+                match armed {
+                    Ok(armed) => armed.then_some(event),
+                    Err(_) => None,
+                }
+            }
         }
     }
     pub fn accepts_gpu_device(&self, image: &GpuImage) -> bool {
@@ -928,6 +949,23 @@ mod repeat_dynamic_tests {
                 .filter(|r| r.conversion > newer_than))
         }
         fn stop(&mut self) {}
+    }
+
+    #[test]
+    fn an_output_event_arming_failure_warns_once_until_arming_succeeds_again() {
+        let warned = std::cell::Cell::new(false);
+        let failed: anyhow::Result<bool> = Err(anyhow::anyhow!("no event"));
+        assert!(super::output_event_should_warn(&warned, &failed));
+        assert!(
+            !super::output_event_should_warn(&warned, &failed),
+            "latched: no warning per frame"
+        );
+        // Nothing pending neither warns nor clears the latch.
+        assert!(!super::output_event_should_warn(&warned, &Ok(false)));
+        assert!(!super::output_event_should_warn(&warned, &failed));
+        // A successful arm clears it, so a later failure warns again.
+        assert!(!super::output_event_should_warn(&warned, &Ok(true)));
+        assert!(super::output_event_should_warn(&warned, &failed));
     }
 
     #[test]

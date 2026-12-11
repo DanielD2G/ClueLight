@@ -578,13 +578,16 @@ pub(in crate::stream) fn restart_roamed_session(h: &Shared, s: &Session) {
 /// own), unless the client chose its own with `rlFecPercentage`.
 fn configure_video_fec(s: &Session, c: &Config) -> Result<()> {
     let requested_fec = c.integer("fec_percentage", 20);
-    if requested_fec != requested_fec.clamp(0, 100) {
-        s.launch.warnings.set("network_fec_config", format!("FEC percentage {requested_fec} is outside 0-100; using {}%. Correct fec_percentage in Video settings.", requested_fec.clamp(0, 100)));
+    // A conventional codec's FEC stops at 80, the share the bitrate budget
+    // reserves (`stream_policy`): a hand-edited `fec_percentage` above it
+    // streams at 80, said here as there. PyroWave keeps its own share (255).
+    if s.config.codec != 3 && requested_fec != requested_fec.clamp(0, 80) {
+        s.launch.warnings.set("network_fec_config", format!("FEC percentage {requested_fec} is outside 0-80; using {}%. Correct fec_percentage in Video settings.", requested_fec.clamp(0, 80)));
     }
     let fec_ceiling = if s.config.codec == 3 {
         c.pyrowave_fec_percentage().clamp(0, 255) as usize
     } else {
-        requested_fec.clamp(0, 100) as usize
+        requested_fec.clamp(0, 80) as usize
     };
     // A client's `rlFecPercentage` was checked at /launch.
     let choice = butterpollo_media_policy::extensions::fec_choice(&s.launch.options)?;

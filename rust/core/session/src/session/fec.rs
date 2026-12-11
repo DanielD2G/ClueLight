@@ -82,9 +82,10 @@ impl<P, A> Session<P, A> {
         }
     }
     /// Starts the stream's FEC at the configured percentage (`fec_percentage`,
-    /// 0-100, or up to 255 for PyroWave). Returns it.
+    /// 0-80 for conventional codecs — the share `stream_policy` budgets and
+    /// clamps a hand-edited file to — or up to 255 for PyroWave). Returns it.
     pub fn configure_fec(&self, configured: usize) -> usize {
-        let cap = if self.config.codec == 3 { 255 } else { 100 };
+        let cap = if self.config.codec == 3 { 255 } else { 80 };
         let percent = configured.min(cap);
         self.fec_ceiling.store(percent as u32, Ordering::Release);
         self.fec_percent.store(percent as u32, Ordering::Release);
@@ -114,7 +115,9 @@ impl<P, A> Session<P, A> {
             drop(client);
             return self.configure_fec(configured);
         }
-        let fallback = configured.min(255) as u8;
+        // PyroWave returned above; a conventional codec's fallback share stops
+        // at the budgeted 80, as [`Self::configure_fec`] caps it.
+        let fallback = configured.min(80) as u8;
         let percent = match choice {
             FecChoice::Fixed(percent) => percent.min(maximum),
             _ => {
