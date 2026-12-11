@@ -154,21 +154,26 @@ impl DroppedFrames {
     }
 }
 /// Wire rate to send a frame of `packets` within one frame period.
+/// `wire_overhead` is the peer's tunnel-aware overhead
+/// ([`crate::video_send::peer_wire_overhead`]), sealing included.
 fn demand_bps(
     packets: usize,
     packet_size: usize,
     encrypted: bool,
-    ipv6: bool,
+    wire_overhead: usize,
     fps_millihz: u32,
 ) -> u64 {
     let packet_bytes = packet_size + 16 + if encrypted { 32 } else { 0 };
-    let wire_bytes =
-        packets * (packet_bytes + butterpollo_media_policy::network_pacing::overhead(ipv6));
+    let wire_bytes = packets * (packet_bytes + wire_overhead);
     (wire_bytes as u64).saturating_mul(u64::from(fps_millihz)) / 1000 * 8
 }
 /// Calibration and live traffic share the same one-millisecond wire batches.
-fn batch_limit(bps: u64, packet: usize, ipv6: bool) -> usize {
-    butterpollo_media_policy::network_pacing::pyrowave_batch_limit(bps, packet, ipv6)
+fn batch_limit(bps: u64, packet: usize, wire_overhead: usize) -> usize {
+    butterpollo_media_policy::network_pacing::pyrowave_batch_limit_with_overhead(
+        bps,
+        packet,
+        wire_overhead,
+    )
 }
 struct Slot {
     pending: Mutex<Option<Frame>>,
@@ -392,7 +397,7 @@ impl Sender {
                     };
                     let Some((packets, blocks)) = dropped.prepared(prepared, wire_len, now, &current.launch.warnings) else { continue };
                     let blocks = blocks.map(|item| item.map(|slab| SentBlock { slab }));
-                    let demand = demand_bps(packets, current.config.packet_size, current.config.encryption & 2 != 0, peer.ip().to_canonical().is_ipv6(), current.config.fps_millihz());
+                    let demand = demand_bps(packets, current.config.packet_size, current.config.encryption & 2 != 0, crate::video_send::peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer), current.config.fps_millihz());
                     let details = |blocks, streamed| Prepared { blocks, peer, claimed, processing, latency: micros(latency),
                         age: micros(claimed.saturating_duration_since(captured)), wire_frame, demand, kbps,
                         claim, polled, packetized, prepared: Instant::now(), timestamp, streamed };
@@ -429,7 +434,7 @@ impl Sender {
                     fec_reported = Some(Instant::now());
                     current.launch.warnings.event("pyrowave_fec_frame", "PyroWave error correction was reduced or omitted because the frame and its parity cannot fit the supported wire blocks. Recovery protection is reduced; lower bitrate/resolution or use HEVC/AV1 on a lossy link.", butterpollo_session::session::EVENT_PERIOD);
                 }
-                let demand = demand_bps(packets, current.config.packet_size, current.config.encryption & 2 != 0, peer.ip().to_canonical().is_ipv6(), current.config.fps_millihz());
+                let demand = demand_bps(packets, current.config.packet_size, current.config.encryption & 2 != 0, crate::video_send::peer_wire_overhead(peer.ip().to_canonical().is_ipv6(), peer), current.config.fps_millihz());
                 let details = |blocks, streamed| Prepared { blocks, peer, claimed, processing, latency: micros(latency),
                     age: micros(claimed.saturating_duration_since(captured)), wire_frame, demand, kbps,
                     claim, polled, packetized, prepared: Instant::now(), timestamp, streamed };
