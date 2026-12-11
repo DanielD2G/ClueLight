@@ -545,6 +545,9 @@ impl ControlSeqMemory {
 }
 /// The first video ping from the path a client roamed to: the client needs a keyframe,
 /// and what the link-rate controller learned about the old path no longer holds.
+/// The FEC share is re-evaluated too (before the link-rate rebuild reads it):
+/// the wired-LAN default was taken from a link hint that described the path
+/// just left, so it lapses back to the configured share on the new path.
 fn restart_on_new_path(s: &Session, c: &Config) {
     s.new_network_path();
     let remote_unknown = !crate::network::local_network(s.client_ip()) && s.client_link_mbps() == 0;
@@ -553,6 +556,17 @@ fn restart_on_new_path(s: &Session, c: &Config) {
     s.configure_automatic_pacing(c.adaptive_packet_pacing(s.config.codec, wireless));
     s.configure_adaptive_pacing_on_loss(c.adaptive_pacing_after_loss(s.config.codec, wireless));
     s.configure_keyframe_loss(c.keyframe_loss_pacing(s.config.codec, wireless));
+    // Re-running the start-of-stream FEC configuration on the new path: the
+    // link hint is gone after a roam (`client_link_mbps` is 0), so the
+    // wired-LAN default no longer applies and ordinary frames return to the
+    // configured share, while an explicit `fec_percentage` or a client's own
+    // `rlFecPercentage` comes out unchanged. Host-adaptive FEC is re-based on
+    // the restored share, exactly as at stream start.
+    if let Err(error) = configure_video_fec(s, c) {
+        tracing::warn!(client = %s.launch.client.name, error = %format!("{error:#}"), "video fec re-evaluation after roam failed; keeping the previous share");
+    } else {
+        s.configure_host_adaptive_fec(c.link_rate_adaptation());
+    }
     s.request_host_keyframe();
     let mut stream = s.config.clone();
     s.requested_mode()
@@ -1117,6 +1131,59 @@ mod roam_pacing_tests {
         restart_on_new_path(&s, &config);
         assert!(!s.automatic_pacing_enabled());
         assert!(s.keyframe_loss.lock().unwrap().enabled());
+    }
+
+    #[test]
+    fn restart_on_new_path_restores_the_configured_fec_share_after_roam() {
+        let f = Fixture::new();
+        let client = f.client(u32::MAX);
+        let wired_session = |link_mbps| {
+            Session::new(
+                f.launch(client.clone(), Role::Stream),
+                butterpollo_media_policy::rtsp::Negotiated {
+                    codec: 1,
+                    pyrowave_client_link_mbps: link_mbps,
+                    ..Default::default()
+                },
+            )
+        };
+
+        // A measured wired client with no explicit `fec_percentage` starts
+        // at the wired-LAN default: 10 % ordinary frames, 20 % recovery
+        // floor (the configured default share).
+        let config = Config::default();
+        let s = wired_session(1000);
+        configure_video_fec(&s, &config).unwrap();
+        assert_eq!(s.client_link_mbps(), 1000);
+        assert_eq!(s.fec_percent(), 10);
+        assert_eq!(s.fec_ceiling(), 20);
+        assert_eq!(s.frame_fec_percent(false), 10);
+        assert_eq!(s.frame_fec_percent(true), 20);
+
+        // Roaming invalidates the hint (`client_link_mbps` is 0 after a
+        // roam): the lowered share must lapse back to the configured one on
+        // the new path, not ride along until the next stream.
+        s.roamed("203.0.113.10".parse().unwrap(), Instant::now());
+        assert_eq!(s.client_link_mbps(), 0);
+        restart_on_new_path(&s, &config);
+        assert_eq!(s.fec_percent(), 20);
+        assert_eq!(s.frame_fec_percent(false), 20);
+        assert_eq!(s.frame_fec_percent(true), 20);
+
+        // An explicit `fec_percentage` is a user setting, not the wired
+        // default: it stands before and after the roam.
+        let mut explicit = Config::default();
+        explicit
+            .values
+            .insert("fec_percentage".into(), "30".into());
+        let s = wired_session(1000);
+        configure_video_fec(&s, &explicit).unwrap();
+        assert_eq!(s.fec_percent(), 30);
+        assert_eq!(s.fec_ceiling(), 30);
+        s.roamed("203.0.113.10".parse().unwrap(), Instant::now());
+        restart_on_new_path(&s, &explicit);
+        assert_eq!(s.fec_percent(), 30);
+        assert_eq!(s.frame_fec_percent(false), 30);
     }
 
     #[test]
