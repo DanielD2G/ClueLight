@@ -140,12 +140,7 @@ impl Host {
         // the settle, party-audio teardown or session teardown below: those
         // belong to the new launch. Peek first; the take below rechecks.
         if let ExpectedApp::Identity(want) = &expected {
-            let current = self
-                .current_app
-                .lock()
-                .unwrap()
-                .as_ref()
-                .map(app_identity);
+            let current = self.current_app.lock().unwrap().as_ref().map(app_identity);
             if current.as_ref() != want.as_ref() {
                 tracing::warn!(
                     reason = why.reason(),
