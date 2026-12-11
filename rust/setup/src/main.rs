@@ -27,6 +27,8 @@ mod gpu;
 mod cluehost_identity;
 // ClueHost: the drivers stay as an installed stock Rubylight set them up.
 mod cluehost_drivers;
+// ClueHost: a full installation replaces the C++ ClueHost.
+mod cluehost_migration;
 // ClueHost: what the setup may stop, end or delete; never stock Rubylight's.
 mod cluehost_owner;
 #[path = "../../core/session/src/host_service.rs"]

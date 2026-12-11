@@ -183,6 +183,8 @@ mod tests {
         assert_eq!(stop[0], host_service::DEFAULT);
         assert!(!stop.contains(&"ApolloService"), "{stop:?}");
         assert!(stop.contains(&"SunshineService"), "{stop:?}");
+        // The C++ ClueHost's service is a previous host's (crate::cluehost_migration).
+        assert!(stop.contains(&"ClueHostService"), "{stop:?}");
         let side = services_to_stop(
             &[host_service::SIDE_BY_SIDE],
             host_service::SIDE_BY_SIDE,
@@ -209,6 +211,7 @@ mod tests {
         assert!(!delete.contains(&"ApolloService"), "{delete:?}");
         assert!(!delete.contains(&host_service::DEFAULT));
         assert!(delete.contains(&"SunshineService"));
+        assert!(delete.contains(&"ClueHostService"));
     }
 
     #[test]

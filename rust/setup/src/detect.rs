@@ -11,12 +11,14 @@ use windows::Win32::System::Registry::{
 
 pub const UNINSTALL: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 /// Services the previous hosts registered.
-pub const OLD_SERVICES: [&str; 5] = [
+// ClueHost: and the C++ ClueHost's (crate::cluehost_migration).
+pub const OLD_SERVICES: [&str; 6] = [
     "ApolloService",
     "SunshineService",
     "VibeshineService",
     "sunshinesvc",
     "ApolloSvc",
+    crate::cluehost_migration::SERVICE,
 ];
 pub use host_service::our_service;
 /// The service this PC's Rubylight runs as.
@@ -341,6 +343,12 @@ pub(crate) fn classify_product(found: &mut Found, key: &str, mut product: Produc
         && product.root == HKEY_LOCAL_MACHINE
     {
         found.butterpollo = Some(product);
+        return;
+    }
+    // ClueHost: the C++ ClueHost is a previous host to replace (crate::cluehost_migration).
+    if crate::cluehost_migration::is_cpp_cluehost(key, &product) {
+        product.name = crate::cluehost_migration::DISPLAY_NAME.into();
+        found.legacy.push(product);
         return;
     }
     if !matches!(

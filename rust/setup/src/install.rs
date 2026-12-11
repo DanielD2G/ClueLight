@@ -109,7 +109,8 @@ pub fn legacy_start_menu_link() -> PathBuf {
 pub fn refresh_entries(install: &Path, notes: &mut Vec<String>) {
     system::prune_pending_renames(install);
     match system::firewall_allow(FIREWALL_RULE, &install.join("butterpollo.exe")) {
-        Ok(()) => system::firewall_remove(LEGACY_FIREWALL_RULE),
+        // ClueHost: the C++ ClueHost's rules, unless it is still installed.
+        Ok(()) => crate::cluehost_migration::remove_firewall_rules(),
         Err(error) => notes.push(format!(
             "The Windows Firewall rule could not be updated: {error:#}"
         )),
@@ -152,7 +153,8 @@ fn takeover(side_by_side: bool) -> Takeover {
             stop: &[host_service::SIDE_BY_SIDE],
             end: &OWN_PROCESSES,
             remove_hosts: false,
-            firewall_rules: &[LEGACY_FIREWALL_RULE],
+            // ClueHost: side by side, the C++ ClueHost and its rules stay.
+            firewall_rules: &[],
         }
     } else {
         Takeover {
@@ -160,7 +162,9 @@ fn takeover(side_by_side: bool) -> Takeover {
             end: &HOST_PROCESSES,
             remove_hosts: true,
             firewall_rules: &[
+                // ClueHost: the C++ ClueHost's two (crate::cluehost_migration).
                 LEGACY_FIREWALL_RULE,
+                "ClueHost WGC helper",
                 "Vibepollo",
                 "Vibepollo Service",
                 "Apollo",
@@ -630,7 +634,13 @@ fn remove_hosts(
             continue;
         }
         progress.set(&format!("Removing {} {}…", legacy.name, legacy.version));
-        if let Err(error) = remove_legacy(legacy) {
+        // ClueHost: the C++ ClueHost's uninstaller runs in place (crate::cluehost_migration).
+        let removal = if crate::cluehost_migration::is_replaced(legacy) {
+            crate::cluehost_migration::remove(legacy).map(|restart| restart_needed |= restart)
+        } else {
+            remove_legacy(legacy)
+        };
+        if let Err(error) = removal {
             notes.push(format!("{} could not be removed: {error:#}", legacy.name));
         }
     }

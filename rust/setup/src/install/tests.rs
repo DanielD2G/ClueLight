@@ -100,9 +100,10 @@ fn replacing_stays_as_it_was_and_side_by_side_touches_only_rubylight() {
     assert!(replacing.remove_hosts);
     assert_eq!(
         replacing.firewall_rules,
-        // ClueHost: the earlier rule is the C++ ClueHost's.
+        // ClueHost: the earlier rules are the C++ ClueHost's.
         [
             LEGACY_FIREWALL_RULE,
+            "ClueHost WGC helper",
             "Vibepollo",
             "Vibepollo Service",
             "Apollo"
@@ -112,8 +113,8 @@ fn replacing_stays_as_it_was_and_side_by_side_touches_only_rubylight() {
     assert_eq!(keeping.stop, [host_service::SIDE_BY_SIDE]);
     assert_eq!(keeping.end, OWN_PROCESSES);
     assert!(!keeping.remove_hosts);
-    // ClueHost: the earlier rule is the C++ ClueHost's.
-    assert_eq!(keeping.firewall_rules, [LEGACY_FIREWALL_RULE]);
+    // ClueHost: side by side, the C++ ClueHost's rules stay.
+    assert!(keeping.firewall_rules.is_empty());
     for service in OLD_SERVICES {
         assert!(!keeping.stop.contains(&service), "{service}");
     }

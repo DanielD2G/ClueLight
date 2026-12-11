@@ -7,11 +7,11 @@ pub(crate) use files::{remove_earlier_folder, remove_layers, remove_stale_layers
 
 use crate::{
     detect::{self, UNINSTALL},
-    install::{
-        FIREWALL_RULE, LEGACY_FIREWALL_RULE, legacy_start_menu_link, profile, start_menu_link,
-    },
+    // ClueHost: the earlier firewall rules go through crate::cluehost_migration.
+    install::{FIREWALL_RULE, legacy_start_menu_link, profile, start_menu_link},
     log::line,
-    payload, system,
+    payload,
+    system,
     ui::Progress,
 };
 use anyhow::{Context, Result, bail};
@@ -107,7 +107,8 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
         system::delete_service(service)?;
     }
     system::firewall_remove(FIREWALL_RULE);
-    system::firewall_remove(LEGACY_FIREWALL_RULE);
+    // ClueHost: the C++ ClueHost's rules, unless it is still installed.
+    crate::cluehost_migration::remove_firewall_rules();
     crate::install::untrust_console();
     remove_layers(&install);
     remove_earlier_folder(&install);
