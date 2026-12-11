@@ -480,7 +480,7 @@ fn prioritize_ipv6(candidates: impl IntoIterator<Item = (String, Ipv6Addr)>) -> 
 /// tunnel, Teredo and 6to4 addresses excluded by [`publishable_ipv6`].
 fn ipv6_addresses(config: &Config) -> Vec<String> {
     if !matches!(
-        config.get("address_family", "ipv4").as_str(),
+        config.get("address_family", "ipv4"),
         "both" | "ipv6"
     ) {
         return Vec::new();
@@ -634,7 +634,7 @@ pub(crate) fn ensure(h: &Shared) {
         // Listening everywhere: one dual-stack socket when the host listens on IPv6 too
         // (`address_family = both` or `ipv6`), else the IPv4 socket it always had.
         _ if matches!(
-            config.get("address_family", "ipv4").as_str(),
+            config.get("address_family", "ipv4"),
             "both" | "ipv6"
         ) =>
         {
