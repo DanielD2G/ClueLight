@@ -1,12 +1,15 @@
 [profile.default]
 slow-timeout = { period = "15s", terminate-after = 4 }
 
-# Unoptimized CPU rasterization / full-window layout sweeps that take 45-65s under load:
-# the frame-warp mesh sweep, every_option_is_reachable_with_the_keyboard, and the
-# cards_and_hover full-window layout tests (arrow-keys focus, tabs vs search button).
+# Unoptimized CPU rasterization / full-window layout sweeps: the frame-warp mesh
+# sweep, every_option_is_reachable_with_the_keyboard, and the cards_and_hover
+# full-window layout tests (arrow-keys focus, tabs vs search button). Measured
+# roughly 90s on a fast Windows desktop and over 120s on a slower Linux runner,
+# so the bound is 30s x 8 = 240s (this override also replaces profile.ci's
+# 30s x 6, since custom profiles inherit default overrides).
 [[profile.default.overrides]]
 filter = 'test(=stream::frame_warp::tests::the_mesh_turns_a_picture_through_a_lens_as_the_shaders_do) | test(=ui::tests::layout_and_dialog_tests::every_option_is_reachable_with_the_keyboard) | test(=ui::tests::cards_and_hover_tests::the_arrow_keys_keep_the_focus_clear_of_the_chrome_on_every_long_page) | test(=ui::tests::cards_and_hover_tests::the_tabs_never_run_under_the_search_button_in_a_narrow_window)'
-slow-timeout = { period = "30s", terminate-after = 4 }
+slow-timeout = { period = "30s", terminate-after = 8 }
 
 # Stack-overflow crash-dump test: spawns a child that overflows and writes a minidump;
 # can exceed the default 60s when the gate stages run in parallel on a loaded machine.
