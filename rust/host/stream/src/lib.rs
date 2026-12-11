@@ -1,8 +1,8 @@
 //! Rubylight host stream runtime: Moonlight HTTP/RTSP/ENet servers, session lifecycle,
 //! capture/encode/audio/input workers, and hardware/process orchestration.
 pub mod auto_lock;
-// ClueHost: a ClueHost build never checks upstream Rubylight releases for updates.
-pub mod cluehost_updates;
+// ClueLight: a ClueHost build never checks upstream Rubylight releases for updates.
+pub mod cluelight_updates;
 pub mod continue_here;
 pub mod controller_sessions;
 pub mod couch_menu;
@@ -19,7 +19,7 @@ pub mod internet_play;
 pub mod invites;
 pub mod launch_curtain;
 pub mod launch_focus;
-// ClueHost: Desktop, Second screen, Mirror and Xbox mode as built-in apps.
+// ClueLight: Desktop, Second screen, Mirror and Xbox mode as built-in apps.
 pub mod launch_modes;
 pub mod launcher_watch;
 pub mod library;
@@ -37,8 +37,8 @@ pub mod nvhttp;
 pub mod nvidia_component;
 pub mod nvidia_enhance;
 pub mod pairing_approvals;
-// ClueHost: enter a pairing PIN from this PC with cluehostctl, without the console.
-pub mod cluehost_pairing;
+// ClueLight: enter a pairing PIN from this PC with cluehostctl, without the console.
+pub mod cluelight_pairing;
 pub mod playnite;
 pub mod power_action;
 pub mod privacy_curtain;

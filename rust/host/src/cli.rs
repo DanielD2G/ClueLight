@@ -10,7 +10,7 @@ use std::{
 };
 
 #[derive(Parser)]
-// ClueHost: names the product, which is built on Rubylight.
+// ClueLight: names the product, which is built on Rubylight.
 #[command(
     version,
     about = "ClueHost, the streaming host for Clue, built on Rubylight"

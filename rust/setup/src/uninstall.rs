@@ -1,6 +1,6 @@
 //! Removing Rubylight. Settings and drivers stay unless asked otherwise,
 //! except Rubylight's own display driver.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 mod files;
 
 use files::{profile_note, remove_leftover_folders, remove_package_with, remove_profile};
@@ -8,7 +8,7 @@ pub(crate) use files::{remove_earlier_folder, remove_layers, remove_stale_layers
 
 use crate::{
     detect::{self, UNINSTALL},
-    // ClueHost: the earlier firewall rules go through crate::cluehost_migration.
+    // ClueLight: the earlier firewall rules go through crate::cluehost_migration.
     install::{FIREWALL_RULE, legacy_start_menu_link, profile, start_menu_link},
     log::line,
     payload,
@@ -102,20 +102,20 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
         system::stop_service(service)
             .with_context(|| format!("stopping the {service} service before uninstall"))?;
     }
-    // ClueHost: its own processes by folder, never stock Rubylight's by file name.
-    crate::cluehost_owner::end_processes_in(&[install.as_path()]);
+    // ClueLight: its own processes by folder, never stock Rubylight's by file name.
+    crate::cluelight_owner::end_processes_in(&[install.as_path()]);
     if delete {
         system::delete_service(service)?;
     }
     system::firewall_remove(FIREWALL_RULE);
-    // ClueHost: the C++ ClueHost's rules, unless it is still installed.
+    // ClueLight: the C++ ClueHost's rules, unless it is still installed.
     crate::cluehost_migration::remove_firewall_rules();
     crate::install::untrust_console();
     remove_layers(&install);
     remove_earlier_folder(&install);
     let mut notes = Vec::new();
-    // ClueHost: the drivers stay while stock Rubylight uses them (crate::cluehost_drivers).
-    let keep_drivers = !crate::cluehost_drivers::may_remove(&mut notes);
+    // ClueLight: the drivers stay while stock Rubylight uses them (crate::cluelight_drivers).
+    let keep_drivers = !crate::cluelight_drivers::may_remove(&mut notes);
 
     let powershell = format!(
         "{}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
@@ -139,7 +139,7 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
         ),
     ] {
         let script = install.join(script_rel);
-        // ClueHost: see keep_drivers.
+        // ClueLight: see keep_drivers.
         if script.is_file() && !keep_drivers {
             progress.set(progress_label);
             let path = script.display().to_string();
@@ -161,7 +161,7 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
             notes.extend(removal_note(name, &fallback, result));
         }
     }
-    // ClueHost: see keep_drivers; its note is already in `notes`.
+    // ClueLight: see keep_drivers; its note is already in `notes`.
     if options.remove_drivers && keep_drivers {
         line("note: the drivers stay installed for Rubylight");
     } else if options.remove_drivers && side_by_side {
@@ -227,10 +227,10 @@ pub fn uninstall(options: &Options, progress: &Progress) -> Result<Removed> {
     progress.set("Removing files…");
     let _ = std::fs::remove_file(start_menu_link());
     let _ = std::fs::remove_file(legacy_start_menu_link());
-    // ClueHost: its own Apps & features entry.
+    // ClueLight: its own Apps & features entry.
     system::delete_key(
         HKEY_LOCAL_MACHINE,
-        &format!("{UNINSTALL}\\{}", crate::cluehost_identity::UNINSTALL_KEY),
+        &format!("{UNINSTALL}\\{}", crate::cluelight_identity::UNINSTALL_KEY),
     );
     detect::forget_service();
     let self_exe = std::env::current_exe()

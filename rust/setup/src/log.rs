@@ -1,5 +1,5 @@
 //! The setup log in %TEMP%, kept for support whether setup succeeds or not.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use std::{
     io::Write,
     path::PathBuf,

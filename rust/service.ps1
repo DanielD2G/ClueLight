@@ -5,7 +5,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 # The service setup recorded for a side-by-side installation (rust/core/src/host_service.rs).
-# ClueHost: its own record, services and profile (rust/core/session/src/cluehost_identity.rs),
+# ClueLight: its own record, services and profile (rust/core/session/src/cluelight_identity.rs),
 # never stock Rubylight's services.
 $name = (Get-ItemProperty 'HKLM:\SOFTWARE\Clue\ClueHost' -Name ServiceName -ErrorAction SilentlyContinue).ServiceName
 if ($name -ne 'ClueHostBeside') {

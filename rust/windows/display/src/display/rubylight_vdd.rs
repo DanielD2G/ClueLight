@@ -152,7 +152,7 @@ impl Control {
         let info =
             InfoReply::decode(&control.ioctl(proto::IOCTL_GET_INFO, &[], InfoReply::SIZE)?)
                 .map_err(|e| anyhow::anyhow!("Rubylight display driver info: {e}"))?;
-        // ClueHost: the driver is shared with an installed Rubylight, which may have set up
+        // ClueLight: the driver is shared with an installed Rubylight, which may have set up
         // another release's; say so, in the log once and in the console's driver status.
         if !info.compatible() {
             let problem = format!(

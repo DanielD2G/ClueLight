@@ -5,7 +5,7 @@
 use super::Action;
 use butterpollo_session::tray::Icon;
 
-// ClueHost: ClueHost's colours (rust/web/src/styles/cluehost-theme.css), not Rubylight's.
+// ClueLight: ClueHost's colours (rust/web/src/styles/cluelight-theme.css), not Rubylight's.
 /// `--brand`, the navy of the ClueHost mark.
 pub const BRAND: [u8; 3] = [0x0f, 0x17, 0x20];
 /// `--media-ok`.
@@ -318,7 +318,7 @@ pub fn menu_with_bitrate(
     let mut items = vec![
         Item::Header(header(status, app)),
         Item::Separator,
-        // ClueHost: the tray names the product.
+        // ClueLight: the tray names the product.
         entry(Action::Open, "Open ClueHost"),
         entry(Action::PairDevice, "Pair a device"),
         entry(Action::EnterPin, "Enter PIN"),
@@ -352,7 +352,7 @@ pub fn menu_with_bitrate(
             entry(Action::BackupSettings, "Back up settings"),
             entry(Action::RestoreSettings, "Restore settings..."),
             Item::Separator,
-            // ClueHost: the tray names the product.
+            // ClueLight: the tray names the product.
             entry(Action::Restart, "Restart ClueHost"),
             entry(Action::Quit, "Quit ClueHost"),
         ]);

@@ -8,7 +8,7 @@
 //! mints a new one-time PIN, so calling it would write host state. Until the
 //! host offers a legitimate read-only path, the finish screen is the fallback
 //! prompt; the console's Devices page shows the QR code.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use std::{
     net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
     time::{Duration, Instant},

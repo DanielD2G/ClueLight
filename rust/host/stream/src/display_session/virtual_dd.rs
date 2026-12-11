@@ -133,7 +133,7 @@ pub(super) fn select_virtual_mode<'a>(
     {
         launch.warnings.set("display_virtual", format!("Using the physical display because this Windows cannot load the virtual display driver. {reason} Update to Windows 11 23H2 or later to use a virtual display."));
     } else if display_request.requested() && !virtual_mode {
-        // ClueHost: say why in the log too (the driver is shared with Rubylight, whose
+        // ClueLight: say why in the log too (the driver is shared with Rubylight, whose
         // uninstall with --remove-drivers removes it), and name ClueHost's folder.
         let status = display::virtual_display_status();
         tracing::warn!(

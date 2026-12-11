@@ -30,7 +30,7 @@
     </pe-file-set>
     <pe-file-set product-name="Rubylight" product-version="${version}">
       <include path="butterpollo.exe" />
-      <!-- ClueHost: its own launcher. -->
+      <!-- ClueLight: its own launcher. -->
       <include path="Start ClueHost.exe" />
       <include path="butterpollo-setup.exe" />
       <include path="butterpollo-performance.exe" />

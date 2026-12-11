@@ -27,7 +27,7 @@ const POLL_INTERVAL_MS: u32 = 33;
 const WM_DISMISS_POPUP: u32 = WM_APP + 21;
 
 // 7.0 dark media palette (GDI COLORREF is 0x00BBGGRR).
-// ClueHost: ClueHost's Graphite surfaces and blue (rust/web/src/styles/cluehost-theme.css).
+// ClueLight: ClueHost's Graphite surfaces and blue (rust/web/src/styles/cluelight-theme.css).
 const BG_BACKDROP: u32 = 0x000D_0B0A; // #0a0b0d
 const BG_CARD: u32 = 0x0017_1412; // #121417
 const BG_BUTTON: u32 = 0x0022_1D1A; // #1a1d22

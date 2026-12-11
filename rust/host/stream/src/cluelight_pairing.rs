@@ -1,4 +1,4 @@
-//! ClueHost: enter a device's pairing PIN from this PC, without the web console.
+//! ClueLight: enter a device's pairing PIN from this PC, without the web console.
 //!
 //! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
 //! repository. It serves the named pipe `\\.\pipe\ClueHost.Pairing`, which ClueHost's

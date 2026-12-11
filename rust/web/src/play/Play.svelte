@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   // The play page (docs/webrtc.md, "Play in a TV browser"): its own small build under /play/ on
   // the guest port, for TV, console and car browsers. It pairs once with a PIN the PC's console
   // confirms, lists the PC's games for a remote, the arrow keys or a pad, and plays one full

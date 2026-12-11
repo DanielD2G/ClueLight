@@ -13,7 +13,7 @@
 //! - ClueHost's uninstall never removes them.
 //!
 //! Without stock Rubylight, ClueHost's setup handles the drivers as Rubylight's does.
-use crate::{cluehost_owner, detect::UNINSTALL, system};
+use crate::{cluelight_owner, detect::UNINSTALL, system};
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 
 /// Stock Rubylight's Apps & features entry, which both its normal and its side-by-side
@@ -36,7 +36,7 @@ pub fn stock_rubylight() -> Option<String> {
     if version.is_some() || name.is_some() {
         return Some(version.unwrap_or_default());
     }
-    cluehost_owner::stock_rubylight_service(
+    cluelight_owner::stock_rubylight_service(
         STOCK_SERVICE,
         system::service_program(STOCK_SERVICE).as_deref(),
     )
@@ -137,18 +137,18 @@ mod tests {
         let drivers = include_str!("install/drivers.rs").replace("\r\n", "\n");
         let run = drivers.split("pub(super) fn run_drivers(").nth(1).unwrap();
         let run = run.split("restart_needed |= display_step(").next().unwrap();
-        assert!(run.contains("crate::cluehost_drivers::may_install(notes)"));
+        assert!(run.contains("crate::cluelight_drivers::may_install(notes)"));
         let repair = include_str!("install/driver_repair.rs").replace("\r\n", "\n");
         let repair = repair
             .split("pub(crate) fn repair_drivers_in(")
             .nth(1)
             .unwrap();
         let repair = repair.split("run_repair_steps(").next().unwrap();
-        assert!(repair.contains("crate::cluehost_drivers::may_install("));
+        assert!(repair.contains("crate::cluelight_drivers::may_install("));
         let uninstall = include_str!("uninstall.rs").replace("\r\n", "\n");
         let uninstall = uninstall.split("pub fn uninstall(").nth(1).unwrap();
         let ask = uninstall
-            .find("crate::cluehost_drivers::may_remove(")
+            .find("crate::cluelight_drivers::may_remove(")
             .unwrap();
         let first_removal = uninstall.find("RUBYLIGHT_DISPLAY_SCRIPT").unwrap();
         assert!(ask < first_removal);

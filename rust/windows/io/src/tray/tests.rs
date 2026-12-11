@@ -126,7 +126,7 @@ fn a_failed_launch_shows_while_its_app_still_runs() {
 
 #[test]
 fn idle_tooltip_says_ready_and_custom_summaries_win() {
-    // ClueHost: the tray names the product.
+    // ClueLight: the tray names the product.
     assert_eq!(tooltip_text(None, Status::Idle, None), "ClueHost — Ready");
     assert_eq!(
         tooltip_text(None, Status::Streaming, None),

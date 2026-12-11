@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../../lib/cluelight';
   import { onDestroy, onMount, type Snippet } from 'svelte';
   import Badge from '../Badge.svelte';
   import Button from '../Button.svelte';
@@ -90,7 +90,7 @@
     {:else if latest && !updates?.check_failed}<Badge tone="ok">Up to date</Badge>{/if}
   {/snippet}
   {#if settings}<div class="settings">{@render settings()}</div>{/if}
-  <!-- ClueHost: a build without a release source says so, with no check or install to offer (cluehost_updates.rs). -->
+  <!-- ClueLight: a build without a release source says so, with no check or install to offer (cluelight_updates.rs). -->
   {#if updates?.updates_unavailable}
     <div class="stack">
       <dl class="facts">

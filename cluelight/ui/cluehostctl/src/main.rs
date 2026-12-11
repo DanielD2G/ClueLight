@@ -1,7 +1,7 @@
 //! `cluehostctl`: commands for the ClueHost host running on this PC.
 //!
 //! `cluehostctl pin <PIN>` enters the PIN a Moonlight client (Clue) shows into the host, through
-//! the host's local pipe `\\.\pipe\ClueHost.Pairing` (`cluehost_pairing.rs` in the host), so that
+//! the host's local pipe `\\.\pipe\ClueHost.Pairing` (`cluelight_pairing.rs` in the host), so that
 //! a person or a test agent on this PC can pair a device without the web console's password.
 //! The pipe only accepts callers on this PC.
 

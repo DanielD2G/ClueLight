@@ -1,5 +1,5 @@
 //! Installation targeting, profile trust repair, migration checks and console CA trust.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use super::{moved_aside, secure_install};
 use crate::{detect, host_service, log::line, payload, system};
 use anyhow::{Context, Result, anyhow, bail};
@@ -166,7 +166,7 @@ pub(super) fn outside_other_hosts(found: &detect::Found, install: &Path) -> Resu
 pub(super) fn refuse_foreign_service(program: Option<&Path>) -> Result<()> {
     match program {
         Some(program) if !detect::our_service(program) => bail!(
-            // ClueHost: names the product it installs.
+            // ClueLight: names the product it installs.
             "A service named {} already exists and runs {}, which is not ClueHost. Setup does not stop or change it, and ClueHost needs that name to install side by side. Remove that service, then run setup again. Nothing has been changed.",
             host_service::SIDE_BY_SIDE,
             program.display()
@@ -415,7 +415,7 @@ pub(super) fn secure_profile_with(
 /// The name of the root the host makes for the console's certificate
 /// (`butterpollo_crypto::crypto::CONSOLE_ROOT_NAME`). certutil's `-delstore`
 /// by this name also removes the roots whose name adds a host's own unit.
-// ClueHost: its own name, so neither product's uninstall removes the other's trusted root.
+// ClueLight: its own name, so neither product's uninstall removes the other's trusted root.
 pub(super) const CONSOLE_ROOT_NAME: &str = "ClueHost local console";
 /// Browsers open the console without a warning once its root is trusted
 /// (see `ConsoleCertificate`). Roots of an earlier console certificate go.

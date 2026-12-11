@@ -1,6 +1,6 @@
 // Pure helpers, storage, scroll-spy and dialog guards for the All settings page.
-// ClueHost: the product name (lib/cluehost.ts).
-import { PRODUCT } from '../../lib/cluehost';
+// ClueLight: the product name (lib/cluelight.ts).
+import { PRODUCT } from '../../lib/cluelight';
 import type { Config, ConfigValue, Metadata } from '../../lib/api';
 import { confirm } from '../../lib/feedback.svelte';
 import { guardNavigation } from '../../lib/router.svelte';

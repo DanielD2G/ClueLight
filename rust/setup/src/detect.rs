@@ -1,6 +1,6 @@
 //! What is installed: Rubylight itself, Vibepollo-family MSI packages
 //! (Vibepollo, Rubylight C++, Apollo, Sunshine) and legacy NSIS installs.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use crate::{
     host_service,
     system::{self, registry_dword, registry_string_view, service_program, subkeys},
@@ -12,7 +12,7 @@ use windows::Win32::System::Registry::{
 
 pub const UNINSTALL: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
 /// Services the previous hosts registered.
-// ClueHost: and the C++ ClueHost's (crate::cluehost_migration).
+// ClueLight: and the C++ ClueHost's (crate::cluehost_migration).
 pub const OLD_SERVICES: [&str; 6] = [
     "ApolloService",
     "SunshineService",
@@ -339,14 +339,14 @@ pub(crate) fn classify_product(found: &mut Found, key: &str, mut product: Produc
         product.quiet_uninstall = None;
     }
     let name = product.name.to_ascii_lowercase();
-    // ClueHost: its own Apps & features entry; stock Rubylight's is another product.
-    if key.eq_ignore_ascii_case(crate::cluehost_identity::UNINSTALL_KEY)
+    // ClueLight: its own Apps & features entry; stock Rubylight's is another product.
+    if key.eq_ignore_ascii_case(crate::cluelight_identity::UNINSTALL_KEY)
         && product.root == HKEY_LOCAL_MACHINE
     {
         found.butterpollo = Some(product);
         return;
     }
-    // ClueHost: the C++ ClueHost is a previous host to replace (crate::cluehost_migration).
+    // ClueLight: the C++ ClueHost is a previous host to replace (crate::cluehost_migration).
     if crate::cluehost_migration::is_cpp_cluehost(key, &product) {
         product.name = crate::cluehost_migration::DISPLAY_NAME.into();
         found.legacy.push(product);
@@ -443,8 +443,8 @@ pub fn scan() -> Found {
 }
 /// Where a new installation goes.
 pub fn default_folder() -> PathBuf {
-    // ClueHost: its own folder.
-    crate::system::program_files().join(crate::cluehost_identity::INSTALL_FOLDER)
+    // ClueLight: its own folder.
+    crate::system::program_files().join(crate::cluelight_identity::INSTALL_FOLDER)
 }
 /// Where Rubylight is or will be installed.
 pub fn install_dir(found: &Found, requested: Option<PathBuf>) -> PathBuf {
@@ -482,8 +482,8 @@ pub fn chosen_folder(picked: &std::path::Path) -> PathBuf {
     if usable {
         picked.to_path_buf()
     } else {
-        // ClueHost: its own folder.
-        picked.join(crate::cluehost_identity::INSTALL_FOLDER)
+        // ClueLight: its own folder.
+        picked.join(crate::cluelight_identity::INSTALL_FOLDER)
     }
 }
 /// Names for a sentence: "A", "A and B", "A, B and C".

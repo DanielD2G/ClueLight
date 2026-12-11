@@ -16,10 +16,10 @@ fn main() {
     let icon = format!("1 ICON \"{path}\"\n");
     // The service is a crate of its own, rust/service.
     for (bin, file, description) in [
-        // ClueHost: its own product name.
+        // ClueLight: its own product name.
         ("butterpollo", "butterpollo.exe", "ClueHost host"),
         // rust/build.ps1 packages it under this name.
-        // ClueHost: its own launcher (core/session/src/cluehost_identity.rs, START_EXE).
+        // ClueLight: its own launcher (core/session/src/cluelight_identity.rs, START_EXE).
         ("butterpollo-start", "Start ClueHost.exe", "Start ClueHost"),
     ] {
         let rc = write_resource(bin, Some(file), &icon, description, false);

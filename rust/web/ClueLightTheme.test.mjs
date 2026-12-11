@@ -1,4 +1,4 @@
-// ClueHost: checks ClueHost's colours (src/styles/cluehost-theme.css) as they land over
+// ClueLight: checks ClueHost's colours (src/styles/cluelight-theme.css) as they land over
 // Rubylight's tokens (src/styles/tokens.css): the contrast pairs Tokens.test.mjs checks, the two
 // dark blocks kept equal, only colour tokens set, and no Rubylight accent left in either theme.
 import assert from 'node:assert/strict';
@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const read = (name) =>
   readFileSync(new URL(`./src/styles/${name}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 const tokensCss = read('tokens.css');
-const themeCss = read('cluehost-theme.css');
+const themeCss = read('cluelight-theme.css');
 
 function block(css, selector, from = 0) {
   const start = css.indexOf(selector + ' {', from);

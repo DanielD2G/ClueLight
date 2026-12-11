@@ -131,7 +131,7 @@ mod tests {
         assert!(is_cpp_cluehost("cluehost", &cpp));
         // This ClueHost's own entry and the C++ host's test installations.
         assert!(!is_cpp_cluehost(
-            crate::cluehost_identity::UNINSTALL_KEY,
+            crate::cluelight_identity::UNINSTALL_KEY,
             &cpp
         ));
         assert!(!is_cpp_cluehost(
@@ -161,8 +161,8 @@ mod tests {
         assert!(!is_replaced(&cpp));
         // This ClueHost's own entry, shown as "ClueHost" too.
         let mut found = Found::default();
-        cpp.key = crate::cluehost_identity::UNINSTALL_KEY.into();
-        classify_product(&mut found, crate::cluehost_identity::UNINSTALL_KEY, cpp);
+        cpp.key = crate::cluelight_identity::UNINSTALL_KEY.into();
+        classify_product(&mut found, crate::cluelight_identity::UNINSTALL_KEY, cpp);
         assert!(found.butterpollo.is_some());
         assert!(found.legacy.is_empty());
     }
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn none_of_its_names_is_this_hosts() {
-        use crate::cluehost_identity as ours;
+        use crate::cluelight_identity as ours;
         // Each name against this host's names of the same kind: the C++ host's uninstall
         // entry "ClueHost" is also this host's service name, which is no clash.
         assert!(!SERVICE.eq_ignore_ascii_case(ours::SERVICE));

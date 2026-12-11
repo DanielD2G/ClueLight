@@ -1,7 +1,7 @@
 //! The setup dialog dump: shows setup's real task dialogs one by one, captures each
 //! with PrintWindow and closes it. `RUBYLIGHT_SETUP_DUMP_DIR=<folder>` turns it on;
 //! it needs an interactive desktop.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use super::*;
 use windows::Win32::{
     Foundation::RECT,

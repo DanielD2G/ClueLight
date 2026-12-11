@@ -64,7 +64,7 @@ fn redactor(h: &Host) -> Redactor {
     for client in &h.paired.read().unwrap().clients {
         redactor.device(&client.name);
     }
-    // ClueHost: the built-in launch modes' names are no game titles (crate::launch_modes).
+    // ClueLight: the built-in launch modes' names are no game titles (crate::launch_modes).
     for app in h.apps.read().unwrap().iter() {
         if crate::launch_modes::of(app).is_some() {
             continue;

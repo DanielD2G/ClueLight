@@ -1,4 +1,4 @@
-//! ClueHost: setup's user-facing text names the product ClueHost. "Rubylight" stays only where
+//! ClueLight: setup's user-facing text names the product ClueHost. "Rubylight" stays only where
 //! it means stock Rubylight, its shared drivers or the upstream project. This test reads
 //! setup's sources and fails on any other "Rubylight" in a string, so a string an upstream
 //! release adds is caught at the merge.
@@ -6,7 +6,7 @@
 use std::path::Path;
 
 /// Files whose every "Rubylight" means stock Rubylight.
-const STOCK_FILES: [&str; 2] = ["cluehost_drivers.rs", "cluehost_owner.rs"];
+const STOCK_FILES: [&str; 2] = ["cluelight_drivers.rs", "cluelight_owner.rs"];
 
 /// Lines (by file and a piece of their text) whose "Rubylight" means stock Rubylight, its
 /// drivers or the upstream project.
@@ -24,7 +24,7 @@ const KEPT: [(&str, &str); 8] = [
         "Rubylight's own display and virtual gamepad drivers",
     ),
     ("uninstall.rs", "the drivers stay installed for Rubylight"),
-    ("cluehost_branding.rs", ""),
+    ("cluelight_branding.rs", ""),
 ];
 
 /// Whether `literal` names the product: "Rubylight" as a word, not a part of a name such as
@@ -113,10 +113,10 @@ fn setup_names_the_product_cluehost() {
     );
     assert!(
         found.is_empty(),
-        "these strings name the product Rubylight; say ClueHost (crate::cluehost_identity::PRODUCT), or add them to KEPT if they mean stock Rubylight:\n{}",
+        "these strings name the product Rubylight; say ClueHost (crate::cluelight_identity::PRODUCT), or add them to KEPT if they mean stock Rubylight:\n{}",
         found.join("\n")
     );
-    assert_eq!(crate::cluehost_identity::PRODUCT, "ClueHost");
+    assert_eq!(crate::cluelight_identity::PRODUCT, "ClueHost");
 }
 
 /// The host's tray notices: they name the product too, so an upstream merge that brings

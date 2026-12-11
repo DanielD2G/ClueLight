@@ -2,8 +2,8 @@
 // dist/guest, which the host serves under /guest/ with a CSP of its own.
 import { mount } from 'svelte';
 import '../styles/tokens.css';
-// ClueHost: ClueHost's colours over Rubylight's tokens.
-import '../styles/cluehost-theme.css';
+// ClueLight: ClueHost's colours over Rubylight's tokens.
+import '../styles/cluelight-theme.css';
 import '../styles/base.css';
 import '../styles/forms.css';
 import '../styles/media-plane.css';

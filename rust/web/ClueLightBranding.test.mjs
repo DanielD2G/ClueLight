@@ -1,6 +1,6 @@
-// ClueHost: the places a user sees on every visit (the page title, the header, sign-in,
+// ClueLight: the places a user sees on every visit (the page title, the header, sign-in,
 // first-run setup, browser play, and the restart, quit and update prompts) name the product
-// from src/lib/cluehost.ts. An upstream merge that brings "Rubylight" back to one of them fails
+// from src/lib/cluelight.ts. An upstream merge that brings "Rubylight" back to one of them fails
 // here. Other console text still says "Rubylight" on purpose (docs/rubylight-base.md).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -10,25 +10,25 @@ const read = (name) => readFile(new URL(`./${name}`, import.meta.url), 'utf8');
 
 /** The covered files, each with the module path it imports PRODUCT from. */
 const COVERED = {
-  'src/App.svelte': './lib/cluehost',
-  'src/components/AuthLayout.svelte': '../lib/cluehost',
-  'src/pages/Login.svelte': '../lib/cluehost',
-  'src/pages/Setup.svelte': '../lib/cluehost',
-  'src/guest/GuestJoinCard.svelte': '../lib/cluehost',
-  'src/play/Play.svelte': '../lib/cluehost',
-  'src/play/PlayLaunchCurtain.svelte': '../lib/cluehost',
-  'src/play/PlayLibrary.svelte': '../lib/cluehost',
-  'src/play/PlayPairCard.svelte': '../lib/cluehost',
-  'src/components/maintenance/host.ts': '../../lib/cluehost',
-  'src/components/maintenance/HostPanel.svelte': '../../lib/cluehost',
-  'src/components/maintenance/UpdatesPanel.svelte': '../../lib/cluehost',
-  'src/components/settings/settings-page.ts': '../../lib/cluehost',
-  'src/components/settings/SaveBar.svelte': '../../lib/cluehost',
-  'src/pages/Settings.svelte': '../lib/cluehost',
-  'src/pages/SettingsHome.svelte': '../lib/cluehost',
-  'src/components/QuickSwitcher.svelte': '../lib/cluehost',
-  'src/lib/quick-switch.ts': './cluehost',
-  'src/pages/Troubleshoot.svelte': '../lib/cluehost',
+  'src/App.svelte': './lib/cluelight',
+  'src/components/AuthLayout.svelte': '../lib/cluelight',
+  'src/pages/Login.svelte': '../lib/cluelight',
+  'src/pages/Setup.svelte': '../lib/cluelight',
+  'src/guest/GuestJoinCard.svelte': '../lib/cluelight',
+  'src/play/Play.svelte': '../lib/cluelight',
+  'src/play/PlayLaunchCurtain.svelte': '../lib/cluelight',
+  'src/play/PlayLibrary.svelte': '../lib/cluelight',
+  'src/play/PlayPairCard.svelte': '../lib/cluelight',
+  'src/components/maintenance/host.ts': '../../lib/cluelight',
+  'src/components/maintenance/HostPanel.svelte': '../../lib/cluelight',
+  'src/components/maintenance/UpdatesPanel.svelte': '../../lib/cluelight',
+  'src/components/settings/settings-page.ts': '../../lib/cluelight',
+  'src/components/settings/SaveBar.svelte': '../../lib/cluelight',
+  'src/pages/Settings.svelte': '../lib/cluelight',
+  'src/pages/SettingsHome.svelte': '../lib/cluelight',
+  'src/components/QuickSwitcher.svelte': '../lib/cluelight',
+  'src/lib/quick-switch.ts': './cluelight',
+  'src/pages/Troubleshoot.svelte': '../lib/cluelight',
 };
 
 /** The code of a file without its comments, which may still speak of the upstream project. */
@@ -42,7 +42,7 @@ function code(text) {
 }
 
 test('the product name is ClueHost', async () => {
-  const source = await read('src/lib/cluehost.ts');
+  const source = await read('src/lib/cluelight.ts');
   assert.equal(/export const PRODUCT = '([^']+)';/.exec(source)?.[1], 'ClueHost');
 });
 
@@ -52,7 +52,7 @@ test('the page title names ClueHost', async () => {
   assert.doesNotMatch(code(html), /Rubylight/);
 });
 
-test('the places a user sees on every visit name the product from cluehost.ts', async () => {
+test('the places a user sees on every visit name the product from cluelight.ts', async () => {
   for (const [name, module] of Object.entries(COVERED)) {
     const text = await read(name);
     assert.ok(text.includes(`import { PRODUCT } from '${module}';`), `${name} imports PRODUCT`);

@@ -10,7 +10,7 @@
 //! where setups before the gamepad driver had one wrote and read it; the
 //! gamepad driver's is under `gamepad`. The service reads `declined`; keep
 //! the two in step.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use super::{
     drivers::{DriverStepOutcome, display_step_outcome, driver_lock, gamepad_step_outcome},
     probe, profile,
@@ -23,7 +23,7 @@ use std::{path::Path, time::Duration};
 
 pub(super) const REPAIR_RECORD: &str = "driver-repair.json";
 /// What the log tells a person when the service's repair was held back.
-pub(super) const REPAIR_BY_HAND: &str = "To try again now, run \"butterpollo-setup.exe --repair-drivers --now\" from the ClueHost folder in an administrator shell."; // ClueHost: its folder
+pub(super) const REPAIR_BY_HAND: &str = "To try again now, run \"butterpollo-setup.exe --repair-drivers --now\" from the ClueHost folder in an administrator shell."; // ClueLight: its folder
 
 /// A driver setup sets up again, as the service names it (`--driver`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -314,8 +314,8 @@ pub(crate) fn repair_drivers_in(
     if due.is_empty() {
         return Ok(DriverRepair::default());
     }
-    // ClueHost: never another release's drivers over stock Rubylight's (crate::cluehost_drivers).
-    if !crate::cluehost_drivers::may_install(&mut Vec::new()) {
+    // ClueLight: never another release's drivers over stock Rubylight's (crate::cluelight_drivers).
+    if !crate::cluelight_drivers::may_install(&mut Vec::new()) {
         return Ok(DriverRepair::default());
     }
     // Setup or an update that is installing the drivers right now restarts

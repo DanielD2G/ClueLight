@@ -93,7 +93,7 @@ pub(super) fn problem_text(error: &anyhow::Error, recorded: Option<String>) -> S
     let code = error
         .downcast_ref::<windows::core::Error>()
         .map(|e| e.code());
-    // ClueHost: its own product and folder; the driver is shared with an installed Rubylight,
+    // ClueLight: its own product and folder; the driver is shared with an installed Rubylight,
     // whose uninstall with --remove-drivers takes it away (docs/rubylight-base.md, 6.3).
     if code == Some(ERROR_NO_MORE_ITEMS.to_hresult()) {
         "The virtual display driver is not installed, or Windows must restart to finish installing it. ClueHost shares this driver with Rubylight, so uninstalling Rubylight with --remove-drivers removes it too. The ClueHost service sets it up again a minute after it finds it missing, unless a stream is running; to do it now, run \"butterpollo-setup.exe --repair-drivers --now\" from the ClueHost folder in an administrator shell.".into()

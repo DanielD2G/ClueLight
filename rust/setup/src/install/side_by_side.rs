@@ -1,5 +1,5 @@
 //! Side-by-side port allocation, profile creation and host health probing.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use super::profile::profile_empty;
 use crate::{detect, host_service, log::line};
 use anyhow::{Context, Result, bail};
@@ -359,7 +359,7 @@ pub fn side_by_side_result(web_port: u16, address: &str, hosts: &[String]) -> St
         format!(" beside {}", detect::in_words(hosts))
     };
     format!(
-        // ClueHost: names the product it installs, and Clue first among the clients.
+        // ClueLight: names the product it installs, and Clue first among the clients.
         "ClueHost runs{beside} as the {} service, with its own settings. In Clue or another Moonlight client, add this PC as {address}:{}: without the port, a client reaches whatever host uses the default one.",
         host_service::SIDE_BY_SIDE,
         web_port - 1

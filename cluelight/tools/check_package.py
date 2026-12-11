@@ -2,7 +2,7 @@
 
 ClueHost (ClueLight's product) is built from Rubylight's tree and keeps Rubylight's executable names, so
 what keeps an installed stock Rubylight safe is that the setup and the binaries carry ClueHost's
-identity (rust/core/session/src/cluehost_identity.rs) and none of stock's. CI runs this
+identity (rust/core/session/src/cluelight_identity.rs) and none of stock's. CI runs this
 on the package that rust/build.ps1 -Package makes:
 
     python cluelight/tools/check_package.py <target>/butterpollo-rust-release
@@ -21,7 +21,7 @@ PROGRAMS = ('butterpollo.exe', 'butterpollo-service.exe', 'Start ClueHost.exe', 
 SETUP = 'butterpollo-setup.exe'
 # What only stock Rubylight calls its own. ApolloService is not here: Apollo and Vibepollo use it
 # too, and the setup replaces them; it acts on that service only when it does not run stock's
-# program (rust/setup/src/cluehost_owner.rs).
+# program (rust/setup/src/cluelight_owner.rs).
 STOCK = (
     'RubylightService',
     'SOFTWARE\\Rubylight',

@@ -1,7 +1,7 @@
 import { mount } from 'svelte';
 import './styles/tokens.css';
-// ClueHost: ClueHost's colours over Rubylight's tokens.
-import './styles/cluehost-theme.css';
+// ClueLight: ClueHost's colours over Rubylight's tokens.
+import './styles/cluelight-theme.css';
 import './styles/base.css';
 import './styles/forms.css';
 import App from './App.svelte';

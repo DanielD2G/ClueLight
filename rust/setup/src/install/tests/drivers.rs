@@ -1,5 +1,5 @@
 //! Tests for virtual display, gamepad and USBip driver setup and repair.
-// ClueHost: expects the user-facing text that names ClueHost (cluehost_branding.rs).
+// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
 use super::super::*;
 
 #[test]

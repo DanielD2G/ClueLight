@@ -644,7 +644,7 @@ class PreviousService(unittest.TestCase):
         stderr = io.StringIO()
         with mock.patch.object(self.tool, 'fetch_releases', fetch), mock.patch.object(self.tool, 'download', download), \
                 contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(stderr):
-            # ClueHost: previous_service.py has no default repository (see its REPOSITORY).
+            # ClueLight: previous_service.py has no default repository (see its REPOSITORY).
             code = self.tool.main(['--exe', str(exe), '--cache', str(self.root / 'cache'), '--service-version', '1.0.0',
                                    '--release', '3.3.0', '--repository', 'owner/repo', *extra])
         return code, exe.read_bytes(), stderr.getvalue()
@@ -682,7 +682,7 @@ class PreviousService(unittest.TestCase):
         self.assertLess(workflow.index('- name: List releases'), workflow.index('- name: Build and package Rust'))
 
     def test_without_a_repository_the_fresh_build_ships(self):
-        # ClueHost: never stock Rubylight's service, whose releases are not ClueHost's.
+        # ClueLight: never stock Rubylight's service, whose releases are not ClueHost's.
         exe = self.root / 'butterpollo-service.exe'
         exe.write_bytes(version_resource('1.0.0', b'fresh'))
         def fetch(repository):
@@ -948,10 +948,10 @@ class Signing(unittest.TestCase):
         # A side-by-side installation's service is not ApolloService, which may
         # be another host's there. The scripts read setup's record, whose
         # names live in one place; the service itself names nobody.
-        # ClueHost: its own record and services, from its identity module.
+        # ClueLight: its own record and services, from its identity module.
         names = (ROOT / 'rust/core/session/src/host_service.rs').read_text(encoding='utf-8')
         self.assertIn('VALUE: &str = "ServiceName"', names)
-        identity = (ROOT / 'rust/core/session/src/cluehost_identity.rs').read_text(encoding='utf-8')
+        identity = (ROOT / 'rust/core/session/src/cluelight_identity.rs').read_text(encoding='utf-8')
         self.assertIn(r'REGISTRY_KEY: &str = "SOFTWARE\\Clue\\ClueHost"', identity)
         self.assertIn('SERVICE: &str = "ClueHost"', identity)
         self.assertIn('SIDE_BY_SIDE_SERVICE: &str = "ClueHostBeside"', identity)

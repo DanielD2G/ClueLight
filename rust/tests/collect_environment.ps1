@@ -46,7 +46,7 @@ if (Test-Path -LiteralPath $binary -PathType Leaf) {
 } else { $report.errors += 'Rubylight executable not found in the selected installation directory' }
 try {
     # The service setup recorded for a side-by-side installation (rust/core/src/host_service.rs).
-    # ClueHost: its own record and services (rust/core/session/src/cluehost_identity.rs).
+    # ClueLight: its own record and services (rust/core/session/src/cluelight_identity.rs).
     $serviceName = (Get-ItemProperty 'HKLM:\SOFTWARE\Clue\ClueHost' -Name ServiceName -ErrorAction SilentlyContinue).ServiceName
     if ($serviceName -ne 'ClueHostBeside') { $serviceName = 'ClueHost' }
     $service = Get-Service -Name $serviceName -ErrorAction Stop

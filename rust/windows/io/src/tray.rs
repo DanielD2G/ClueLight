@@ -113,7 +113,7 @@ fn enable_dark_menus(flush: bool) {
 
 fn tooltip_text(summary: Option<&str>, status: Status, app: Option<&str>) -> String {
     match summary {
-        // ClueHost: the tray names the product.
+        // ClueLight: the tray names the product.
         Some(summary) => format!("ClueHost — {summary}"),
         None => format!("ClueHost — {}", status::header(status, app)),
     }

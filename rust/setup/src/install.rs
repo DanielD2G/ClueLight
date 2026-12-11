@@ -1,5 +1,5 @@
 //! Installing, upgrading and replacing a previous Vibepollo-family host.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 mod driver_repair;
 mod drivers;
 mod profile;
@@ -68,12 +68,12 @@ pub struct Outcome {
     pub notes: Vec<String>,
 }
 /// Rubylight's own processes.
-// ClueHost: none by name; its own processes are ended by folder instead
-// (crate::cluehost_owner::end_processes_in), so that stock Rubylight's, which have the same
+// ClueLight: none by name; its own processes are ended by folder instead
+// (crate::cluelight_owner::end_processes_in), so that stock Rubylight's, which have the same
 // file names, are never ended.
 pub const OWN_PROCESSES: [&str; 0] = [];
 /// Processes of Rubylight and of the hosts it replaces.
-// ClueHost: only the replaced hosts', as OWN_PROCESSES is empty.
+// ClueLight: only the replaced hosts', as OWN_PROCESSES is empty.
 pub const HOST_PROCESSES: [&str; 6] = [
     "sunshine.exe",
     "sunshinesvc.exe",
@@ -82,35 +82,35 @@ pub const HOST_PROCESSES: [&str; 6] = [
     "playnite-launcher.exe",
     "playnite_launcher.exe",
 ];
-// ClueHost: the service's name and description, and the folders and entries below.
-const SERVICE_DISPLAY_NAME: &str = crate::cluehost_identity::PRODUCT;
-const SERVICE_DESCRIPTION: &str = crate::cluehost_identity::SERVICE_DESCRIPTION;
+// ClueLight: the service's name and description, and the folders and entries below.
+const SERVICE_DISPLAY_NAME: &str = crate::cluelight_identity::PRODUCT;
+const SERVICE_DESCRIPTION: &str = crate::cluelight_identity::SERVICE_DESCRIPTION;
 pub fn profile() -> PathBuf {
     system::program_data()
-        .join(crate::cluehost_identity::DATA_FOLDER)
+        .join(crate::cluelight_identity::DATA_FOLDER)
         .join("config")
 }
 /// The product was called Butterpollo before rc.30. Its firewall rule and
 /// Start menu entry carry the name, so setup replaces the old ones; the
 /// service, folders and file names keep theirs so upgrades stay in place.
-pub const FIREWALL_RULE: &str = crate::cluehost_identity::FIREWALL_RULE;
-pub const LEGACY_FIREWALL_RULE: &str = crate::cluehost_identity::LEGACY_FIREWALL_RULE;
+pub const FIREWALL_RULE: &str = crate::cluelight_identity::FIREWALL_RULE;
+pub const LEGACY_FIREWALL_RULE: &str = crate::cluelight_identity::LEGACY_FIREWALL_RULE;
 pub fn start_menu_link() -> PathBuf {
     system::program_data()
         .join("Microsoft\\Windows\\Start Menu\\Programs")
-        .join(crate::cluehost_identity::START_MENU_LINK)
+        .join(crate::cluelight_identity::START_MENU_LINK)
 }
 pub fn legacy_start_menu_link() -> PathBuf {
     system::program_data()
         .join("Microsoft\\Windows\\Start Menu\\Programs")
-        .join(crate::cluehost_identity::LEGACY_START_MENU_LINK)
+        .join(crate::cluelight_identity::LEGACY_START_MENU_LINK)
 }
 /// After an in-place update: the firewall rule and Start menu entry under
 /// the current name, replacing Butterpollo's once the new one exists.
 pub fn refresh_entries(install: &Path, notes: &mut Vec<String>) {
     system::prune_pending_renames(install);
     match system::firewall_allow(FIREWALL_RULE, &install.join("butterpollo.exe")) {
-        // ClueHost: the C++ ClueHost's rules, unless it is still installed.
+        // ClueLight: the C++ ClueHost's rules, unless it is still installed.
         Ok(()) => crate::cluehost_migration::remove_firewall_rules(),
         Err(error) => notes.push(format!(
             "The Windows Firewall rule could not be updated: {error:#}"
@@ -118,7 +118,7 @@ pub fn refresh_entries(install: &Path, notes: &mut Vec<String>) {
     }
     match system::shortcut(
         &start_menu_link(),
-        &install.join(crate::cluehost_identity::START_EXE),
+        &install.join(crate::cluelight_identity::START_EXE),
         "Open the ClueHost console",
     ) {
         Ok(()) => {
@@ -154,7 +154,7 @@ fn takeover(side_by_side: bool) -> Takeover {
             stop: &[host_service::SIDE_BY_SIDE],
             end: &OWN_PROCESSES,
             remove_hosts: false,
-            // ClueHost: side by side, the C++ ClueHost and its rules stay.
+            // ClueLight: side by side, the C++ ClueHost and its rules stay.
             firewall_rules: &[],
         }
     } else {
@@ -163,7 +163,7 @@ fn takeover(side_by_side: bool) -> Takeover {
             end: &HOST_PROCESSES,
             remove_hosts: true,
             firewall_rules: &[
-                // ClueHost: the C++ ClueHost's two (crate::cluehost_migration).
+                // ClueLight: the C++ ClueHost's two (crate::cluehost_migration).
                 LEGACY_FIREWALL_RULE,
                 "ClueHost WGC helper",
                 "Vibepollo",
@@ -339,8 +339,9 @@ fn install_with(
     progress.set("Stopping the streaming host…");
     // Until the previous host is removed, a failure starts again exactly the
     // services that were running.
-    // ClueHost: its own service too, and never stock Rubylight's (crate::cluehost_owner).
-    let stop = crate::cluehost_owner::services_to_stop(plan.stop, service, system::service_program);
+    // ClueLight: its own service too, and never stock Rubylight's (crate::cluelight_owner).
+    let stop =
+        crate::cluelight_owner::services_to_stop(plan.stop, service, system::service_program);
     let mut restart = stop_running(
         &stop,
         system::service_running,
@@ -348,11 +349,11 @@ fn install_with(
         system::start_service,
     )?;
     system::kill(plan.end);
-    // ClueHost: its own processes by folder, never by file name.
+    // ClueLight: its own processes by folder, never by file name.
     let own_folders: Vec<&Path> = std::iter::once(install.as_path())
         .chain(found.current())
         .collect();
-    crate::cluehost_owner::end_processes_in(&own_folders);
+    crate::cluelight_owner::end_processes_in(&own_folders);
     // An update that did not finish is rolled back first; its record would
     // otherwise make the service put that backup over this installation.
     crate::update::recover(&profile)?;
@@ -441,8 +442,8 @@ fn install_with(
     progress.set("Registering the ClueHost service…");
     if plan.remove_hosts {
         // Remaining old services would hold the streaming ports.
-        // ClueHost: never stock Rubylight's (crate::cluehost_owner).
-        let old_services = crate::cluehost_owner::services_to_delete(
+        // ClueLight: never stock Rubylight's (crate::cluelight_owner).
+        let old_services = crate::cluelight_owner::services_to_delete(
             OLD_SERVICES.as_slice(),
             service,
             system::service_program,
@@ -482,7 +483,7 @@ fn install_with(
     progress.set("Adding ClueHost to Start and Apps…");
     match system::shortcut(
         &start_menu_link(),
-        &install.join(crate::cluehost_identity::START_EXE),
+        &install.join(crate::cluelight_identity::START_EXE),
         "Open the ClueHost console",
     ) {
         Ok(()) => {
@@ -635,7 +636,7 @@ fn remove_hosts(
             continue;
         }
         progress.set(&format!("Removing {} {}…", legacy.name, legacy.version));
-        // ClueHost: the C++ ClueHost's uninstaller runs in place (crate::cluehost_migration).
+        // ClueLight: the C++ ClueHost's uninstaller runs in place (crate::cluehost_migration).
         let removal = if crate::cluehost_migration::is_replaced(legacy) {
             crate::cluehost_migration::remove(legacy).map(|restart| restart_needed |= restart)
         } else {

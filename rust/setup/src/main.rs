@@ -12,7 +12,7 @@
 //! rubylight-setup.exe --repair-drivers [--driver display|gamepad]... [--now]
 //!                       (the service runs it without --now)
 //! rubylight-setup.exe --repair [--quiet]
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 #![warn(clippy::undocumented_unsafe_blocks)]
 
 mod detect;
@@ -21,20 +21,20 @@ mod detect;
 mod encoder_gpu;
 mod finish_qr;
 mod gpu;
-// ClueHost: the product identity (names, folders, keys) a ClueHost build owns. Shared with
+// ClueLight: the product identity (names, folders, keys) a ClueHost build owns. Shared with
 // butterpollo-session, which uses the ones setup does not (the portable folder).
 #[allow(dead_code)]
-#[path = "../../core/session/src/cluehost_identity.rs"]
-mod cluehost_identity;
-// ClueHost: the drivers stay as an installed stock Rubylight set them up.
-mod cluehost_drivers;
-// ClueHost: a full installation replaces the C++ ClueHost.
+#[path = "../../core/session/src/cluelight_identity.rs"]
+mod cluelight_identity;
+// ClueLight: the drivers stay as an installed stock Rubylight set them up.
+mod cluelight_drivers;
+// ClueLight: a full installation replaces the C++ ClueHost.
 mod cluehost_migration;
-// ClueHost: what the setup may stop, end or delete; never stock Rubylight's.
-mod cluehost_owner;
-// ClueHost: checks that setup's user-facing text names ClueHost.
+// ClueLight: what the setup may stop, end or delete; never stock Rubylight's.
+mod cluelight_owner;
+// ClueLight: checks that setup's user-facing text names ClueHost.
 #[cfg(test)]
-mod cluehost_branding;
+mod cluelight_branding;
 #[path = "../../core/session/src/host_service.rs"]
 mod host_service;
 mod install;
@@ -176,7 +176,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Arguments, 
     }
     Ok(parsed)
 }
-// ClueHost: the side-by-side paragraph names ClueHost's services, not stock Rubylight's.
+// ClueLight: the side-by-side paragraph names ClueHost's services, not stock Rubylight's.
 const USAGE: &str = "rubylight-setup.exe [--quiet] [--install-dir <folder>] [--no-gamepad-driver] [--no-display-driver] [--usbip-driver | --no-usbip-driver] [--wake-on-lan | --no-wake-on-lan] [--no-start] [--end-streams] [--side-by-side]\n\
 rubylight-setup.exe --uninstall [--quiet] [--factory-reset] [--remove-drivers]\n\
 rubylight-setup.exe --repair-drivers [--driver display|gamepad]... [--now]\n\
@@ -777,7 +777,7 @@ mod tests {
             assert!(error.contains("--side-by-side only applies"), "{error}");
         }
         assert!(USAGE.contains("[--side-by-side]"));
-        // ClueHost: its own side-by-side service.
+        // ClueLight: its own side-by-side service.
         assert!(USAGE.contains("ClueHostBeside"));
         assert!(USAGE.contains("uninstalls Vibepollo"));
     }

@@ -133,7 +133,7 @@ impl Canvas {
         });
     }
     /// A convex polygon, its coverage from 4x4 samples per pixel.
-    // ClueHost: only upstream's "R" badge drew polygons; kept so upstream changes still merge.
+    // ClueLight: only upstream's "R" badge drew polygons; kept so upstream changes still merge.
     #[allow(dead_code)]
     pub fn polygon(&mut self, points: &[[f32; 2]], colour: Rgb) {
         let inside = |x: f32, y: f32| {
@@ -230,7 +230,7 @@ pub(super) fn chevron(canvas: &mut Canvas, [cx, cy]: [f32; 2], u: f32, right: bo
     canvas.capsule([tail, cy + half_h], [tip, cy], stroke, colour);
 }
 
-// ClueHost: ClueHost's mark (its app icon, docs/readme/icons/app.svg) in place of the "R".
+// ClueLight: ClueHost's mark (its app icon, docs/readme/icons/app.svg) in place of the "R".
 /// The ClueHost badge: a navy rounded square of `size` at (`x`, `y`) with ClueHost's blue
 /// window glyph (a frame, a title bar rule and a sidebar rule), on whole pixels so it stays
 /// crisp.

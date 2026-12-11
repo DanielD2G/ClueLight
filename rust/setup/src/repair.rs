@@ -6,7 +6,7 @@
 //! install), and puts back the Windows Firewall rule and the Start menu
 //! shortcut. A step that fails does not stop the next; the result lists what
 //! was done and what failed.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use crate::{
     detect,
     install::{self, Driver, RepairRun},

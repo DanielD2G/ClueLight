@@ -373,7 +373,7 @@ pub const GUEST_POLICY: &str = "default-src 'self'; script-src 'self'; style-src
 pub(super) async fn favicon() -> impl IntoResponse {
     (
         [(header::CONTENT_TYPE, "image/svg+xml")],
-        // ClueHost: ClueHost's mark, as web/src/components/BrandMark.svelte draws it.
+        // ClueLight: ClueHost's mark, as web/src/components/BrandMark.svelte draws it.
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 32 32\"><rect x=\"0.5\" y=\"0.5\" width=\"31\" height=\"31\" rx=\"8\" fill=\"#0f1720\" stroke=\"#1a9fff\" stroke-opacity=\"0.45\"/><g fill=\"none\" stroke=\"#1a9fff\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"6.25\" y=\"8\" width=\"19.5\" height=\"16\" rx=\"2.25\"/><path d=\"M6.25 12h19.5M11.5 12v12\"/></g></svg>",
     )
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // ClueHost: the product name (lib/cluehost.ts).
-  import { PRODUCT } from '../lib/cluehost';
+  // ClueLight: the product name (lib/cluelight.ts).
+  import { PRODUCT } from '../lib/cluelight';
   // The frame for the pages shown before the console: sign in, first-run setup
   // and "cannot connect". The brand above one centred card, on the page colour
   // with a soft ruby glow at the top.

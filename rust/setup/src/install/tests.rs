@@ -1,5 +1,5 @@
 //! Tests for installation planning, side-by-side layout and host probing.
-// ClueHost: expects the user-facing text that names ClueHost (cluehost_branding.rs).
+// ClueLight: expects the user-facing text that names ClueHost (cluelight_branding.rs).
 mod drivers;
 mod profile;
 mod staging;
@@ -101,7 +101,7 @@ fn replacing_stays_as_it_was_and_side_by_side_touches_only_rubylight() {
     assert!(replacing.remove_hosts);
     assert_eq!(
         replacing.firewall_rules,
-        // ClueHost: the earlier rules are the C++ ClueHost's.
+        // ClueLight: the earlier rules are the C++ ClueHost's.
         [
             LEGACY_FIREWALL_RULE,
             "ClueHost WGC helper",
@@ -114,12 +114,12 @@ fn replacing_stays_as_it_was_and_side_by_side_touches_only_rubylight() {
     assert_eq!(keeping.stop, [host_service::SIDE_BY_SIDE]);
     assert_eq!(keeping.end, OWN_PROCESSES);
     assert!(!keeping.remove_hosts);
-    // ClueHost: side by side, the C++ ClueHost's rules stay.
+    // ClueLight: side by side, the C++ ClueHost's rules stay.
     assert!(keeping.firewall_rules.is_empty());
     for service in OLD_SERVICES {
         assert!(!keeping.stop.contains(&service), "{service}");
     }
-    // ClueHost: its own processes are ended by folder, none by name.
+    // ClueLight: its own processes are ended by folder, none by name.
     assert!(OWN_PROCESSES.is_empty());
     for other in &HOST_PROCESSES {
         assert!(!keeping.end.contains(other), "{other}");
@@ -143,7 +143,7 @@ fn a_full_installation_gates_each_removal_on_the_plan() {
         "if plan.remove_hosts {\n        crate::uninstall::remove_stale_layers();",
         "for rule in plan.firewall_rules {",
         "system::kill(plan.end);",
-        // ClueHost: the planned services pass through crate::cluehost_owner.
+        // ClueLight: the planned services pass through crate::cluelight_owner.
         "services_to_stop(plan.stop,",
     ] {
         assert!(code.contains(gated), "{gated}");
@@ -207,7 +207,7 @@ fn another_programs_rubylight_service_is_refused() {
         "{:#}",
         refuse_foreign_service(Some(Path::new(r"C:\Other\other.exe"))).unwrap_err()
     );
-    // ClueHost: its side-by-side service and product name.
+    // ClueLight: its side-by-side service and product name.
     assert!(
         refused.contains(crate::host_service::SIDE_BY_SIDE),
         "{refused}"
@@ -235,7 +235,7 @@ fn a_failed_side_by_side_setup_leaves_the_other_hosts_services_alone() -> Result
         },
     )?;
     drop(restart);
-    // ClueHost: its side-by-side service.
+    // ClueLight: its side-by-side service.
     assert_eq!(stopped, [crate::host_service::SIDE_BY_SIDE]);
     assert_eq!(started, [crate::host_service::SIDE_BY_SIDE]);
     Ok(())
@@ -524,7 +524,7 @@ fn a_failed_first_install_removes_the_profile_it_made() -> Result<()> {
 fn the_result_gives_the_address_with_its_port() {
     let text = side_by_side_result(48590, "192.168.4.12", &["Vibepollo".to_owned()]);
     assert!(text.contains("beside Vibepollo"), "{text}");
-    // ClueHost: its side-by-side service and product name.
+    // ClueLight: its side-by-side service and product name.
     assert!(text.contains(crate::host_service::SIDE_BY_SIDE), "{text}");
     assert!(text.contains("add this PC as 192.168.4.12:48589"), "{text}");
     let alone = side_by_side_result(48590, "PC", &[]);

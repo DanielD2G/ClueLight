@@ -1,4 +1,4 @@
-//! ClueHost: where a ClueHost build looks for updates.
+//! ClueLight: where a ClueHost build looks for updates.
 //!
 //! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
 //! repository. Rubylight's updater reads Rubylight's own releases. Installing one would replace

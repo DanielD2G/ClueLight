@@ -1,6 +1,6 @@
 //! Virtual display, gamepad and USBip driver setup; their repair is in
 //! `driver_repair`.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use super::profile;
 use crate::{detect, log::line, system, ui::Progress};
 use std::{
@@ -44,8 +44,8 @@ pub(super) fn run_drivers(
     notes: &mut Vec<String>,
 ) -> bool {
     let mut restart_needed = false;
-    // ClueHost: never another release's drivers over stock Rubylight's (crate::cluehost_drivers).
-    if !crate::cluehost_drivers::may_install(notes) {
+    // ClueLight: never another release's drivers over stock Rubylight's (crate::cluelight_drivers).
+    if !crate::cluelight_drivers::may_install(notes) {
         return restart_needed;
     }
     if display {

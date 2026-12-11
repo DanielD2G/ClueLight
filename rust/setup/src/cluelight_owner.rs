@@ -5,7 +5,7 @@
 //! ClueHost repository. ClueHost keeps Rubylight's executable names (`butterpollo.exe`,
 //! `butterpollo-service.exe`), so a file name says nothing about whose a program is:
 //!
-//! - A service is ClueHost's by its name (`cluehost_identity::SERVICE` or
+//! - A service is ClueHost's by its name (`cluelight_identity::SERVICE` or
 //!   `SIDE_BY_SIDE_SERVICE`). Any other service that runs `butterpollo-service.exe` is stock
 //!   Rubylight's (`ApolloService`, `RubylightService`), and is never stopped or deleted.
 //! - A process is ClueHost's when its program lies in a ClueHost folder. Only those are ended,
@@ -273,11 +273,11 @@ mod tests {
                 assert!(!code.contains(stock), "the setup names {stock}");
             }
         }
-        assert!(install.contains("crate::cluehost_owner::services_to_stop("));
-        assert!(install.contains("crate::cluehost_owner::services_to_delete("));
+        assert!(install.contains("crate::cluelight_owner::services_to_stop("));
+        assert!(install.contains("crate::cluelight_owner::services_to_delete("));
         assert!(!install.contains("for old in OLD_SERVICES"));
-        assert!(install.contains("crate::cluehost_owner::end_processes_in("));
-        assert!(uninstall.contains("crate::cluehost_owner::end_processes_in("));
+        assert!(install.contains("crate::cluelight_owner::end_processes_in("));
+        assert!(uninstall.contains("crate::cluelight_owner::end_processes_in("));
         let earlier = include_str!("uninstall/files.rs");
         assert!(!earlier.contains("join(\"ButterpolloRust\")"));
     }

@@ -87,7 +87,7 @@ fn steam_sync_converts_local_covers_persists_apps_and_is_idempotent() {
         &Config::parse("steam_enabled=true\nsteam_sync_all_installed=true").unwrap(),
     );
     let original = f.host.apps.read().unwrap().len();
-    // ClueHost: the launch modes are in memory only, never in apps.json.
+    // ClueLight: the launch modes are in memory only, never in apps.json.
     let modes = f
         .host
         .apps

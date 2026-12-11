@@ -43,7 +43,7 @@ pub const PORTABLE_FOLDER: &str = "ClueHostPortable";
 pub const INSTALL_FOLDER: &str = "ClueHost";
 /// The launcher in the install folder, which the Start menu shortcut opens. The host and the
 /// service keep Rubylight's file names (`butterpollo.exe`, `butterpollo-service.exe`): what is
-/// ClueHost's is decided by service name and folder (setup/src/cluehost_owner.rs).
+/// ClueHost's is decided by service name and folder (setup/src/cluelight_owner.rs).
 pub const START_EXE: &str = "Start ClueHost.exe";
 /// The Windows Firewall rule that lets the host's program in.
 pub const FIREWALL_RULE: &str = "ClueHost Streaming";

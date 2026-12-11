@@ -1,4 +1,4 @@
-// ClueHost: the console names the product ClueHost (src/lib/cluehost.ts).
+// ClueLight: the console names the product ClueHost (src/lib/cluelight.ts).
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';

@@ -238,7 +238,7 @@ impl Backend {
             || u16::from_le_bytes(out[4..6].try_into().unwrap())
                 != rubylight_vgamepad_proto::protocol::PROTOCOL_VERSION
         {
-            // ClueHost: the driver is shared with an installed Rubylight, which may have set
+            // ClueLight: the driver is shared with an installed Rubylight, which may have set
             // up another release's; say so, in the log once.
             let spoken = out
                 .get(4..6)

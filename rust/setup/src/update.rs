@@ -1,6 +1,6 @@
 //! In-place service updates. The verified package is staged before shutdown;
 //! changed files are backed up and restored if copying or startup fails.
-// ClueHost: the user-facing text names ClueHost, not Rubylight (checked by cluehost_branding.rs).
+// ClueLight: the user-facing text names ClueHost, not Rubylight (checked by cluelight_branding.rs).
 use crate::{detect, install, log::line, payload, system, ui::Progress};
 use anyhow::{Context, Result, bail};
 use serde_json::json;
