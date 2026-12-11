@@ -366,7 +366,7 @@ fn the_wireless_hint_sets_the_route_pace_only_when_no_controller_owns_the_stream
     };
     let needed = network_pacing::video_wire_rate_bps(&packetizer, 40_000, period, false);
     let wifi = network_pacing::rate_bps(0, 40_000, route.bps, true, needed);
-    assert_eq!(wifi, 80_000_000);
+    assert_eq!(wifi, 120_000_000);
     // No controller: the hint paces like a Wi-Fi host, without it 800 Mbps.
     for (settings, codec) in [
         ("wireless_adaptive_pacing=false", 1),
@@ -505,7 +505,7 @@ fn the_first_picture_and_live_loss_use_the_same_pace_as_sending() {
     session.request_recovery_keyframe();
     // Queries while waiting for capture must not consume the decoder's
     // finite keyframe history or count a picture as sent.
-    session.keyframe_loss_bps(fast.bps, 108_000_000, 2, true);
+    session.keyframe_loss_bps(fast.bps, 162_000_000, 2, true);
     for _ in 0..100 {
         assert_eq!(
             preview_pace(&session, &config, &packetizer, period, peer, route).bps,
@@ -514,7 +514,7 @@ fn the_first_picture_and_live_loss_use_the_same_pace_as_sending() {
     }
     session.request_recovery_keyframe();
     let slow = preview_pace(&session, &config, &packetizer, period, peer, route);
-    assert_eq!(slow.bps, 108_000_000);
+    assert_eq!(slow.bps, 162_000_000);
     let cap = |bps| network_pacing::recovery_frame_cap(bps, 54_000, period, 20, 1392, false);
     assert!(cap(slow.bps) < cap(fast.bps));
     session.configure_remembered_keyframe_loss(true, true);
@@ -638,7 +638,7 @@ fn wired_auto_configures_loss_handoff_and_reports_adaptive_loss_reason() {
     );
     assert_eq!(
         pace(&session, &config, &packetizer, period, peer, route).bps,
-        80_000_000
+        120_000_000
     );
 
     // Sustained client-reported loss activates adaptive pacing and its recovery reason.

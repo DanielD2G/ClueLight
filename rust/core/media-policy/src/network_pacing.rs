@@ -89,7 +89,7 @@ pub fn rate_bps_following_client(
             .saturating_mul(1000)
             .max(u64::from(stream_kbps) * 1100)
     } else if wireless {
-        (u64::from(stream_kbps) * 2000)
+        (u64::from(stream_kbps) * 3000)
             .max(needed_bps.saturating_add(needed_bps / 4))
             .clamp(1_000_000, 800_000_000)
     } else {
@@ -605,7 +605,7 @@ pub fn video_frame_wire_rate_bps(
 
 /// Pace used to size and send a recovery picture (an IDR keyframe or
 /// reference-invalidation repair). Confirmed wireless routes cap recovery
-/// bursts to their 2x wireless `safe_bps` allowance unless an explicit
+/// bursts to their 3x wireless `safe_bps` allowance unless an explicit
 /// `configured_kbps` override is set, keeping clean-link P-frame headroom
 /// (up to 4x on unknown-link Wi-Fi) from inflating keyframes and flooding
 /// access-point queues.

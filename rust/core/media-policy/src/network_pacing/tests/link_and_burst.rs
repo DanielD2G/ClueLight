@@ -99,12 +99,12 @@ fn a_client_that_reports_wifi_gets_wifi_pacing_from_the_first_frame() {
         )
     };
     assert_eq!(start(false, false), 800 * M);
-    assert_eq!(start(false, true), 126 * M);
+    assert_eq!(start(false, true), 189 * M);
     assert_eq!(start(false, true), rate_bps(0, kbps, GBPS, true, needed));
     // A wireless host route still decides alone; the hint adds, never removes.
-    assert_eq!(start(true, false), 126 * M);
-    assert_eq!(start(true, true), 126 * M);
-    // The same clamp as the host's own Wi-Fi route: demand above 2x wins.
+    assert_eq!(start(true, false), 189 * M);
+    assert_eq!(start(true, true), 189 * M);
+    // The same clamp as the host's own Wi-Fi route: demand above 3x wins.
     assert_eq!(
         rate_bps_for_client(0, 63_000, GBPS, route_is_wireless(false, true), 200 * M, 0),
         250 * M
@@ -131,10 +131,10 @@ fn a_client_that_reports_wifi_gets_wifi_pacing_from_the_first_frame() {
     assert_eq!(pyrowave(true), 125 * M);
 
     // Unknown-link Wi-Fi may probe P-frame burst pacing up to 4x, while recovery
-    // keyframes stay bounded to the 2x wireless safe rate unless manually overridden.
+    // keyframes stay bounded to the 3x wireless safe rate unless manually overridden.
     let safe_wifi = rate_bps(0, kbps, GBPS, true, needed);
-    assert_eq!(safe_wifi, 126 * M);
-    assert_eq!(recovery_pace_bps(252 * M, safe_wifi, 0, true), 126 * M);
+    assert_eq!(safe_wifi, 189 * M);
+    assert_eq!(recovery_pace_bps(252 * M, safe_wifi, 0, true), 189 * M);
     assert_eq!(recovery_pace_bps(90 * M, safe_wifi, 0, true), 90 * M);
     assert_eq!(
         recovery_pace_bps(252 * M, safe_wifi, 200_000, true),
@@ -149,7 +149,7 @@ fn only_wireless_starting_rates_follow_bitrate_without_capping_pyrowave_demand()
         for link in [0, 1_000_000_000, 2_500_000_000] {
             assert_eq!(
                 rate_bps(0, kbps, link, true, u64::from(kbps) * 1300),
-                u64::from(kbps) * 2000
+                u64::from(kbps) * 3000
             );
             assert_eq!(
                 rate_bps(0, kbps, link, false, u64::from(kbps) * 1300),
