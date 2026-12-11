@@ -1,6 +1,6 @@
 //! Whole frames sent block by block (`video_send_early_blocks`).
 //!
-//! A frame the encoder returned whole goes to an idle paced sender one FEC
+//! A frame the encoder returned whole goes to the paced sender one FEC
 //! block at a time, each as soon as it is built, so its first packets leave
 //! while the rest still need parity and encryption. 6772d4019 measured it
 //! for PyroWave (first block after 0.2 ms instead of 1.8 at 4K); the sender's

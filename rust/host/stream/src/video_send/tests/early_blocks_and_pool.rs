@@ -64,14 +64,20 @@ fn an_idle_sender_gets_a_whole_frame_block_by_block() {
         );
     }
     assert_eq!(sender.next_wire_frame().unwrap(), 2);
-    // A busy sender gets the next frame whole, which a keyframe can skip.
+    // Block 0 of the next frame enqueues even while the previous frame is
+    // still transmitting; the packetizer waits in the slot for the sender.
     sender.slot.state.lock().unwrap().transmitting = true;
     submit_units(&sender, vec![frame(2)]);
     let whole = take_prepared(&sender);
     assert_eq!(
-        (whole.stream, whole.whole, whole.frame_wire_bytes),
-        (None, true, None)
+        (
+            whole.stream.map(|part| part.first),
+            whole.whole,
+            whole.frame_wire_bytes.is_some()
+        ),
+        (Some(true), true, true)
     );
+    sender.slot.state.lock().unwrap().transmitting = false;
 }
 
 /// Every packet of a frame sent block by block reaches the client in order,
@@ -458,8 +464,8 @@ fn gf16_frame_past_four_blocks_sends_early_blocks_without_panic_and_prerecords_l
         presentation: None,
     };
 
-    // Part 1: packetizer produces 5 early-block parts (first carries `planned_frame`)
-    // and, when busy, a single 5-block whole `Prepared` without squashing blocks.
+    // Part 1: packetizer produces 5 early-block parts (first carries `planned_frame`),
+    // also while the previous frame is still transmitting.
     let mut wire = packetizer(None);
     wire.packet_size = 256;
     let sender = Sender::packetizer_with(
@@ -489,15 +495,26 @@ fn gf16_frame_past_four_blocks_sends_early_blocks_without_panic_and_prerecords_l
     }
     assert_eq!(sender.next_wire_frame().unwrap(), 2);
 
+    // Block 0 enqueues while transmitting; the rest follow block by block.
     sender.slot.state.lock().unwrap().transmitting = true;
     submit_units(&sender, vec![make_picture()]);
-    let whole = take_prepared(&sender);
-    assert_eq!(whole.stream, None);
-    assert_eq!(whole.blocks.len(), 5);
-    assert_eq!(whole.counts.len(), 5);
-    assert_eq!(whole.layout.len(), 5);
-    assert_eq!(whole.planned_frame, Some((total_packets, total_wire)));
-    assert_eq!(whole.frame_wire_bytes, None);
+    for (index, block) in gf_blocks.iter().enumerate() {
+        let part = take_prepared(&sender);
+        assert_eq!(
+            part.stream,
+            Some(Part {
+                first: index == 0,
+                last: index + 1 == gf_blocks.len(),
+            })
+        );
+        assert_eq!(part.blocks.len(), 1);
+        assert_eq!(part.layout, InlineBlocks::one((block.data, block.parity)));
+        assert_eq!(
+            part.planned_frame,
+            (index == 0).then_some((total_packets, total_wire))
+        );
+        assert_eq!(part.frame_wire_bytes, (index == 0).then_some(total_wire));
+    }
     sender.slot.state.lock().unwrap().transmitting = false;
     drop(sender);
 

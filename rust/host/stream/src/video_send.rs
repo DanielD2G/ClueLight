@@ -255,7 +255,7 @@ impl Sender {
                         };
                     let early = early_blocks && {
                         let mut state = shared.state.lock().unwrap();
-                        state.whole_open = state.ready.is_none() && !state.transmitting;
+                        state.whole_open = state.ready.is_none();
                         state.whole_open
                     };
                     if early {
@@ -341,12 +341,13 @@ impl Sender {
                         age: micros(claimed.saturating_duration_since(captured)), claim, timestamp,
                         stream, whole: true, frame_wire_bytes, planned_frame,
                     };
-                // An idle paced sender takes each block as it is built, as before the
-                // sender had its own thread (6772d4019); a busy one gets the whole frame,
-                // which a keyframe can still skip.
+                // Each block goes to the paced sender as it is built, even while
+                // the previous frame is still transmitting: the packetizer
+                // blocks harmlessly in `Slot::enqueue` on its own thread until
+                // the sender takes the block.
                 let early = early_blocks && {
                     let mut state = shared.state.lock().unwrap();
-                    state.whole_open = state.ready.is_none() && !state.transmitting;
+                    state.whole_open = state.ready.is_none();
                     state.whole_open
                 };
                 if early {
