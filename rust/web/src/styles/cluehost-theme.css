@@ -1,0 +1,123 @@
+/* ClueHost: ClueHost's colours over Rubylight's tokens (tokens.css), loaded right after it by
+   each entry (main.ts, guest/main.ts, play/main.ts, design/gallery.ts). Only colour tokens are
+   set here; type, space, shape and motion stay Rubylight's. The dark theme is ClueHost's
+   Graphite palette (docs/cluehost/mockups/cluehost-steam/identity.md) and the brand is its app
+   icon (docs/readme/icons/app.svg): a navy square with a #1A9FFF mark. The light theme keeps
+   Rubylight's neutrals with ClueHost's blue, darkened to keep 4.5:1. ClueHostTheme.test.mjs
+   checks the merged tokens with Tokens.test.mjs's contrast pairs. */
+:root {
+  --accent: #0a6cc0;
+  --accent-strong: #08589e;
+  --accent-ink: #ffffff;
+  --accent-soft: #e3f0fc;
+  --accent-line: #b0d4f5;
+  --accent-text: #0962ad;
+  --brand: #0f1720;
+  --brand-ink: #1a9fff;
+  --focus: #0a6cc0;
+  --shadow-accent: 0 6px 20px rgb(10 108 192 / 24%);
+  --wash-accent: radial-gradient(120% 140% at 0% 0%, #e3f0fc 0%, #ffffff 58%);
+
+  --media-bg: #0a0b0d;
+  --media-panel: #121417;
+  --media-panel-raised: #1a1d22;
+  --media-ink: #f2f4f7;
+  --media-ink-2: #c5cbd4;
+  --media-line: #262a31;
+  --media-line-strong: #343a43;
+  --media-idle: #9aa3af;
+  --media-ok: #4cd37f;
+  --media-warn: #ffb547;
+  --media-danger: #ff8a80;
+  --media-accent: #1a9fff;
+  --media-accent-strong: #1487db;
+  --media-accent-ink: #03111f;
+  --media-accent-text: #59b6ff;
+  --media-focus: #59b6ff;
+  --media-viz-1: #1a9fff;
+  --media-viz-2: #b79bff;
+  --media-viz-3: #ffb547;
+  --media-viz-4: #4cd37f;
+  --media-scrim: rgb(10 11 13 / 72%);
+  --media-wash: linear-gradient(180deg, rgb(10 11 13 / 36%) 0%, rgb(10 11 13 / 78%) 46%, #0a0b0d 100%);
+  --media-wash-side: linear-gradient(90deg, #0a0b0d 0%, rgb(10 11 13 / 86%) 38%, rgb(10 11 13 / 30%) 100%);
+  --media-glow: radial-gradient(90% 120% at 12% 0%, rgb(26 159 255 / 22%) 0%, rgb(10 11 13 / 0%) 62%);
+  --media-halo-ok: 0 0 0 4px rgb(76 211 127 / 22%);
+  --media-halo-idle: 0 0 0 4px rgb(154 163 175 / 22%);
+  --media-halo-warn: 0 0 0 4px rgb(255 181 71 / 22%);
+  --media-halo-danger: 0 0 0 4px rgb(255 138 128 / 22%);
+}
+
+:root[data-theme='dark'] {
+  --bg: #0a0b0d;
+  --panel: #121417;
+  --panel-raised: #1a1d22;
+  --sunken: #0e1013;
+  --field: #0e1013;
+  --ink: #f2f4f7;
+  --ink-2: #c5cbd4;
+  --muted: #9aa3af;
+  --line: #262a31;
+  --line-strong: #343a43;
+  --accent: #1a9fff;
+  --accent-strong: #1487db;
+  --accent-ink: #03111f;
+  --accent-soft: #132837;
+  --accent-line: #1d4566;
+  --accent-text: #59b6ff;
+  --brand: #0f1720;
+  --brand-ink: #1a9fff;
+  --focus: #59b6ff;
+  --ok: #4cd37f;
+  --ok-soft: #1a2f26;
+  --ok-line: #234d36;
+  --warn: #ffb547;
+  --warn-soft: #332b1e;
+  --warn-line: #594425;
+  --danger: #ff8a80;
+  --danger-soft: #332526;
+  --danger-line: #593736;
+  --live: #4cd37f;
+  --skeleton: #1d2026;
+  --shadow-accent: 0 6px 22px rgb(26 159 255 / 30%);
+  --wash: linear-gradient(180deg, #16191d 0%, #121417 100%);
+  --wash-accent: radial-gradient(120% 140% at 0% 0%, #132837 0%, #121417 58%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --bg: #0a0b0d;
+    --panel: #121417;
+    --panel-raised: #1a1d22;
+    --sunken: #0e1013;
+    --field: #0e1013;
+    --ink: #f2f4f7;
+    --ink-2: #c5cbd4;
+    --muted: #9aa3af;
+    --line: #262a31;
+    --line-strong: #343a43;
+    --accent: #1a9fff;
+    --accent-strong: #1487db;
+    --accent-ink: #03111f;
+    --accent-soft: #132837;
+    --accent-line: #1d4566;
+    --accent-text: #59b6ff;
+    --brand: #0f1720;
+    --brand-ink: #1a9fff;
+    --focus: #59b6ff;
+    --ok: #4cd37f;
+    --ok-soft: #1a2f26;
+    --ok-line: #234d36;
+    --warn: #ffb547;
+    --warn-soft: #332b1e;
+    --warn-line: #594425;
+    --danger: #ff8a80;
+    --danger-soft: #332526;
+    --danger-line: #593736;
+    --live: #4cd37f;
+    --skeleton: #1d2026;
+    --shadow-accent: 0 6px 22px rgb(26 159 255 / 30%);
+    --wash: linear-gradient(180deg, #16191d 0%, #121417 100%);
+    --wash-accent: radial-gradient(120% 140% at 0% 0%, #132837 0%, #121417 58%);
+  }
+}
