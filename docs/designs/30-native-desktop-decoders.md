@@ -1,6 +1,6 @@
 # Item 30: Native FFmpeg-Free Desktop Decoders (Windows & Linux) and Hot-Path Optimizations
 
-Status: engineering design (Track A hot-path optimizations + Track B phased FFmpeg exit), rebased onto `main` after [`21-desktop-perf-and-nvenc.md`](21-desktop-perf-and-nvenc.md).
+Status: implemented env-gated on `research-low-latency-smoothness-2` (not yet default): Track A landed (`c2d8028aaf`); macOS VT-direct was already wired and gained 4:4:4 + HDR10+/DV extraction; Phase 1 bitstream layer (`native_decode/`, cros-codecs H.264/HEVC/AV1 parsers + POC + 0-reorder DPB + HDR extraction); Phase 2 native Vulkan Video sessions (H.264/HEVC/AV1, shared SDL device pool, Linux in-place plane sampling presenter, 8/10-bit 4:2:0) behind `NIGHTJAR_NATIVE_DECODER=1` with sticky FFmpeg fallback; Windows D3D12VA H.264 session + shared-handle presenter copy branch; Linux V4L2 session + dmabuf/EGL presenter rung. Full host test suites pass on Windows (1623) and Linux/NUC (1590), but **no GPU decode execution has been verified** — the `#[ignore]`d hash gates have never run (HOMEPC's AMD Windows Vulkan driver crashes the host; NUC Iris 655 exposes no Vulkan video). Run those gates on a suitable machine before any default enablement or FFmpeg removal.
 
 ## 1. Motivation & Audit Findings
 
