@@ -86,6 +86,10 @@ pub fn trigger_update(h: &Shared, tell: bool) {
     let h = h.clone();
     tokio::spawn(async move {
         let result = async {
+            // ClueHost: no release source yet, so the check asks nobody (crate::cluehost_updates).
+            if crate::cluehost_updates::release_repository().is_none() {
+                return Ok(Vec::new());
+            }
             let client = crate::updater::client(Duration::from_secs(35))?;
             let mut response = crate::updater::releases(&client).await?;
             let mut bytes = Vec::new();
@@ -101,8 +105,6 @@ pub fn trigger_update(h: &Shared, tell: bool) {
                 releases
                     .into_iter()
                     .filter(|r| compatible_release(r, &h.config.read().unwrap()))
-                    // ClueHost: only releases a ClueHost build may install (crate::cluehost_updates).
-                    .filter(|r| crate::cluehost_updates::offers(r))
                     .map(release_metadata)
                     .collect::<Vec<_>>(),
             )

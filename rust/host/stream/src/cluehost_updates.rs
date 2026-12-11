@@ -1,37 +1,25 @@
-//! ClueHost: which releases a ClueHost build may offer as an update.
+//! ClueHost: where a ClueHost build looks for updates.
 //!
 //! ClueHost addition to Rubylight (2026-12-11); see `docs/rubylight-base.md` in the ClueHost
 //! repository. Rubylight's updater reads Rubylight's own releases. Installing one would replace
 //! ClueHost with stock Rubylight and drop ClueHost's changes (the launch modes, Xbox mode), so a
-//! ClueHost build never offers one. ClueHost publishes no releases of this host yet; until it does,
-//! no release is offered, and "Check for updates" finds nothing newer.
+//! ClueHost build never asks Rubylight's repository. ClueHost publishes no releases of this host
+//! yet: until it does, the release check contacts nobody and finds nothing newer, so no installer
+//! can be offered or downloaded.
 
-use serde_json::Value;
-
-/// Whether this build may offer `release`, one of the releases the updater found.
-pub fn offers(release: &Value) -> bool {
-    // Every release the updater can see today is upstream Rubylight's.
-    let _ = release;
-    false
+/// The GitHub repository ClueHost publishes this host's releases in; `None` while there is none.
+pub fn release_repository() -> Option<&'static str> {
+    None
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-    use serde_json::json;
-
     #[test]
-    fn upstream_releases_are_never_offered() {
-        let release = json!({
-            "tag_name": "7.8.6",
-            "draft": false,
-            "prerelease": false,
-            "assets": [{
-                "name": "rubylight-setup-7.8.6.exe",
-                "browser_download_url":
-                    "https://github.com/RamazanKara/Rubylight/releases/download/7.8.6/rubylight-setup-7.8.6.exe",
-            }],
-        });
-        assert!(!offers(&release));
+    fn no_release_source_until_cluehost_publishes_one() {
+        // Never Rubylight's repository, whose installer would replace ClueHost.
+        assert!(
+            super::release_repository()
+                .is_none_or(|repository| !repository.starts_with("RamazanKara/"))
+        );
     }
 }
