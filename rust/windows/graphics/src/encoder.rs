@@ -9,6 +9,10 @@ use crate::capture::{GpuImage, Image};
 use anyhow::{Context, Result};
 use butterpollo_media_policy::{WarningSink, encoder_focus, recorded_warnings, rtsp::Negotiated};
 
+// ClueLight: load the optional session encoder outside the upstream tree.
+#[path = "../../../../cluelight/vibecodec.rs"]
+pub mod vibecodec;
+
 mod types;
 #[cfg(test)]
 use types::require_encoding_among;

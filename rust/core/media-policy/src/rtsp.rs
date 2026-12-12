@@ -56,6 +56,9 @@ pub struct Negotiated {
     #[serde(default)]
     pub csc_mode: u8,
     pub codec: u8,
+    // ClueLight: VBC2 v1 uses the opaque whole-picture framing of AV1.
+    #[serde(default)]
+    pub clue_vbc2: bool,
     pub hdr: bool,
     #[serde(default)]
     pub sdr_10bit: bool,
@@ -188,6 +191,7 @@ impl Default for Negotiated {
             launch_fec: default_launch_fec(),
             csc_mode: 2,
             codec: 0,
+            clue_vbc2: false, // ClueLight: opt in with ANNOUNCE only.
             hdr: false,
             sdr_10bit: false,
             yuv444: false,
@@ -437,6 +441,12 @@ impl Negotiated {
         n.configured_bitrate_kbps = get("x-ml-video.configuredBitrateKbps", 0)?;
         n.csc_mode = u8::try_from(get("x-nv-video[0].encoderCscMode", 0)?)?;
         n.codec = u8::try_from(get("x-nv-vqos[0].bitStreamFormat", 0)?)?;
+        // ClueLight: reject an unknown extension instead of sending stock AV1.
+        if let Some(version) = attrs.get("x-clue-vbc2") {
+            anyhow::ensure!(*version == "1", "unknown VBC2 version");
+            n.clue_vbc2 = true;
+            n.whole_frames = true;
+        }
         n.hdr = get("x-nv-video[0].dynamicRangeMode", 0)? != 0;
         n.yuv444 = get("x-ss-video[0].chromaSamplingType", 0)? != 0;
         // Stock moonlight-common-c sends an 8-bit slice count (1..=255); clamp above 16 so
@@ -562,6 +572,21 @@ impl Negotiated {
         Ok(n)
     }
     pub fn validate(&self) -> Result<()> {
+        // ClueLight: check the effective profile again after host overrides.
+        if self.clue_vbc2 {
+            anyhow::ensure!(
+                self.codec == 2
+                    && self.width == 3040
+                    && self.height == 1904
+                    && self.fps == 165
+                    && self.configured_bitrate_kbps == 300_000
+                    && !self.hdr
+                    && !self.sdr_10bit
+                    && !self.yuv444
+                    && self.chroma_packing == 0,
+                "unsupported VBC2 profile"
+            );
+        }
         if self.chroma_packing != 0
             && (!rubylight_protocol::packed444::supported(self.chroma_packing)
                 || self.yuv444

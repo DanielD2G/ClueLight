@@ -100,6 +100,11 @@ impl SessionThread<'_> {
             latest,
             consumer: &capture_wake,
         };
+        // ClueLight: keep references local to the video session, including IDR recovery.
+        let mut vbc2 = stream
+            .clue_vbc2
+            .then(butterpollo_win_graphics::encoder::vibecodec::Encoder::open)
+            .transpose()?;
         let mut last_cursor_policy = None;
         sync_cursor_policy(latest, &capture_wake, s, &c, &mut last_cursor_policy);
         // The rate pacing follows, and the period the send path reads.
@@ -699,6 +704,7 @@ impl SessionThread<'_> {
                     latest,
                     &capture_wake,
                     &mut last_cursor_policy,
+                    &mut vbc2, // ClueLight: optional whole-picture encoder.
                     active,
                     &mut stream,
                     resolution_cap,

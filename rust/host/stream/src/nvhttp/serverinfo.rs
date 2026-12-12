@@ -285,6 +285,16 @@ pub fn serverinfo_response(
         .map(|game| game.app.uuid.clone())
         .unwrap_or_default();
     let mut fields = vec![
+        // ClueLight: the VBC2 adapter is optional and local to this host.
+        (
+            "ClueVbc2Version",
+            u8::from(
+                paired
+                    && h.codecs.load(std::sync::atomic::Ordering::Acquire) & 0x10000 != 0
+                    && butterpollo_win_graphics::encoder::vibecodec::available(),
+            )
+            .to_string(),
+        ),
         (
             "NetworkPathVersion",
             u8::from(permission & VIEW != 0).to_string(),

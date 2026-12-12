@@ -1,6 +1,28 @@
 use super::WebRtcCodec as Codec;
 use super::*;
 
+// ClueLight: explicit VBC2 opt-in and fail-closed profile checks.
+#[test]
+fn clue_vbc2_announcement() {
+    let stock = "a=x-nv-vqos[0].bitStreamFormat:2\r\na=x-nv-video[0].clientViewportWd:3040\r\n\
+                 a=x-nv-video[0].clientViewportHt:1904\r\na=x-nv-video[0].maxFPS:165\r\n\
+                 a=x-ml-video.configuredBitrateKbps:300000\r\n";
+    assert!(!Negotiated::from_sdp(stock.as_bytes()).unwrap().clue_vbc2);
+    let sdp = format!("{stock}a=x-clue-vbc2:1\r\n");
+    let stream = Negotiated::from_sdp(sdp.as_bytes()).unwrap();
+    assert!(stream.clue_vbc2 && stream.whole_frames);
+    for bad in [
+        sdp.replace("vbc2:1", "vbc2:2"),
+        sdp.replace("3040", "1920"),
+        sdp.replace("165", "120"),
+        sdp.replace("300000", "150000"),
+        sdp.replace("bitStreamFormat:2", "bitStreamFormat:1"),
+        format!("{sdp}a=x-nv-video[0].dynamicRangeMode:1\r\n"),
+    ] {
+        assert!(Negotiated::from_sdp(bad.as_bytes()).is_err());
+    }
+}
+
 #[test]
 fn webrtc_negotiation_has_no_fec_one_slice_and_5_ms_opus() {
     for (codec, number) in [(Codec::H264, 0), (Codec::Hevc, 1), (Codec::Av1, 2)] {

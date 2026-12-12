@@ -158,6 +158,14 @@ Only tags with a GitHub release that is not a pre-release should be merged (`gh 
 
 ## 5. Upstream files ClueLight changes
 
+The [VBC2 experiment](vibecodec.md) uses the shared encoder in `cluelight/vibecodec.rs`.
+The changes to upstream files are limited to the following integration points.
+
+- `rust/core/media-policy/src/rtsp.rs` and `rust/core/media-policy/src/rtsp/tests.rs` parse and test the whole-picture profile.
+- `rust/host/stream/src/nvhttp/serverinfo.rs` and `rust/host/stream/src/rtsp_server.rs` advertise and check the installed adapter.
+- `rust/windows/graphics/src/encoder.rs` imports the optional encoder.
+- `rust/host/stream/src/stream/video/run.rs` and `rust/host/stream/src/stream/video/run/encode.rs` own one encoder per session and submit the captured texture.
+
 Every edit to a file that upstream also has. ClueLight's new files in upstream's tree are listed with the port that added them (section 6).
 
 | Upstream file | What ClueLight changes | Port | Date |
