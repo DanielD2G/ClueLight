@@ -99,6 +99,8 @@ pub(super) fn encode_frame(
     latest: &Source,
     capture_wake: &Arc<Consumer>,
     last_cursor_policy: &mut Option<CursorPolicy>,
+    // ClueLight: borrowed only on the owning video thread.
+    vbc2: &mut Option<butterpollo_win_graphics::encoder::vibecodec::Encoder>,
     active: &mut Encoder,
     stream: &mut butterpollo_media_policy::rtsp::Negotiated,
     resolution_cap: Option<(u32, u32)>,
@@ -394,6 +396,10 @@ pub(super) fn encode_frame(
         crate::soak_fault::check("encoder failure")?;
         #[cfg(debug_assertions)]
         crate::soak_fault::check("DXGI_ERROR_DEVICE_REMOVED")?;
+        // ClueLight: keep the stock capture, pacing, FEC and encrypted RTP sender.
+        if let Some(codec) = vbc2 {
+            return codec.encode(presented_image, keyframe || idr || rebuilt);
+        }
         active.encode_gpu(presented_image, keyframe, bitrate)
     })();
     if let Some(at) = encode_trace_started {
@@ -416,6 +422,8 @@ pub(super) fn encode_frame(
         );
     }
     match encoded {
+        // No picture was submitted on a temporary VBC2 readback timeout.
+        Ok(output) if vbc2.is_some() && output.is_empty() => Ok(EncodeStep::Continue),
         Ok(output) => Ok(EncodeStep::Encoded {
             output: recovery.output(output, Instant::now)?,
             begin,

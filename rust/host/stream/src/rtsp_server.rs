@@ -388,6 +388,13 @@ async fn connection(
                 }
                 "ANNOUNCE" => {
                     let mut negotiated = Negotiated::from_sdp(&req.body)?;
+                    // ClueLight: never accept a stale VBC2 capability after removal.
+                    if negotiated.clue_vbc2 {
+                        anyhow::ensure!(
+                            butterpollo_win_graphics::encoder::vibecodec::available(),
+                            "VBC2 adapter unavailable"
+                        );
+                    }
                     butterpollo_media_policy::audio_passthrough::apply_announce_audio(
                         &mut negotiated,
                         dolby,

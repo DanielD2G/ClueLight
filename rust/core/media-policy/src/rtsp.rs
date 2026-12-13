@@ -56,6 +56,9 @@ pub struct Negotiated {
     #[serde(default)]
     pub csc_mode: u8,
     pub codec: u8,
+    // ClueLight: VBC2 v3 uses the opaque whole-picture framing of AV1.
+    #[serde(default)]
+    pub clue_vbc2: bool,
     pub hdr: bool,
     #[serde(default)]
     pub sdr_10bit: bool,
@@ -188,6 +191,7 @@ impl Default for Negotiated {
             launch_fec: default_launch_fec(),
             csc_mode: 2,
             codec: 0,
+            clue_vbc2: false, // ClueLight: opt in with ANNOUNCE only.
             hdr: false,
             sdr_10bit: false,
             yuv444: false,
@@ -414,7 +418,7 @@ impl Negotiated {
         n.chroma_packing = u8::try_from(get(rubylight_protocol::packed444::REQUEST_ATTRIBUTE, 0)?)?;
         n.width = get("x-nv-video[0].clientViewportWd", n.width)?;
         n.height = get("x-nv-video[0].clientViewportHt", n.height)?;
-        if n.chroma_packing == 0 {
+        if n.chroma_packing == 0 && !attrs.contains_key("x-clue-vbc2") {
             n.width &= !1;
             n.height &= !1;
         }
@@ -437,6 +441,12 @@ impl Negotiated {
         n.configured_bitrate_kbps = get("x-ml-video.configuredBitrateKbps", 0)?;
         n.csc_mode = u8::try_from(get("x-nv-video[0].encoderCscMode", 0)?)?;
         n.codec = u8::try_from(get("x-nv-vqos[0].bitStreamFormat", 0)?)?;
+        // ClueLight: reject an unknown extension instead of sending stock AV1.
+        if let Some(version) = attrs.get("x-clue-vbc2") {
+            anyhow::ensure!(*version == "3", "unknown VBC2 version");
+            n.clue_vbc2 = true;
+            n.whole_frames = true;
+        }
         n.hdr = get("x-nv-video[0].dynamicRangeMode", 0)? != 0;
         n.yuv444 = get("x-ss-video[0].chromaSamplingType", 0)? != 0;
         // Stock moonlight-common-c sends an 8-bit slice count (1..=255); clamp above 16 so
@@ -561,7 +571,36 @@ impl Negotiated {
         n.validate()?;
         Ok(n)
     }
+    // Keep this in sync with VibeCodec Profile::make. Reserve one extra
+    // frame of burst credit and enough space for an independent picture.
+    fn valid_vbc2_profile(&self) -> bool {
+        if !(320..=4096).contains(&self.width)
+            || !(180..=4096).contains(&self.height)
+            || (self.width | self.height) & 1 != 0
+            || !(24..=240).contains(&self.fps)
+            || !(10_000..=300_000).contains(&self.configured_bitrate_kbps)
+        {
+            return false;
+        }
+        let tiles = self.width.div_ceil(32) * self.height.div_ceil(32);
+        let shards = (36 + 8 * tiles + 8).div_ceil(1384);
+        let wire = 1534 * (shards + shards.div_ceil(5).max(2));
+        tiles <= 8192 && wire <= (self.configured_bitrate_kbps - 1500) * 125 / (self.fps + 1)
+    }
+
     pub fn validate(&self) -> Result<()> {
+        // ClueLight: check the effective profile again after host overrides.
+        if self.clue_vbc2 {
+            anyhow::ensure!(
+                self.codec == 2
+                    && self.valid_vbc2_profile()
+                    && !self.hdr
+                    && !self.sdr_10bit
+                    && !self.yuv444
+                    && self.chroma_packing == 0,
+                "unsupported VBC2 profile"
+            );
+        }
         if self.chroma_packing != 0
             && (!rubylight_protocol::packed444::supported(self.chroma_packing)
                 || self.yuv444
