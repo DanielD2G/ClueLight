@@ -288,11 +288,14 @@ pub fn serverinfo_response(
         // ClueLight: the VBC2 adapter is optional and local to this host.
         (
             "ClueVbc2Version",
-            u8::from(
-                paired
-                    && h.codecs.load(std::sync::atomic::Ordering::Acquire) & 0x10000 != 0
-                    && butterpollo_win_graphics::encoder::vibecodec::available(),
-            )
+            if paired
+                && h.codecs.load(std::sync::atomic::Ordering::Acquire) & 0x10000 != 0
+                && butterpollo_win_graphics::encoder::vibecodec::available()
+            {
+                "2"
+            } else {
+                "0"
+            }
             .to_string(),
         ),
         (

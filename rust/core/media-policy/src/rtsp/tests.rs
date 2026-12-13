@@ -8,14 +8,22 @@ fn clue_vbc2_announcement() {
                  a=x-nv-video[0].clientViewportHt:1904\r\na=x-nv-video[0].maxFPS:165\r\n\
                  a=x-ml-video.configuredBitrateKbps:300000\r\n";
     assert!(!Negotiated::from_sdp(stock.as_bytes()).unwrap().clue_vbc2);
-    let sdp = format!("{stock}a=x-clue-vbc2:1\r\n");
+    let sdp = format!("{stock}a=x-clue-vbc2:2\r\n");
     let stream = Negotiated::from_sdp(sdp.as_bytes()).unwrap();
     assert!(stream.clue_vbc2 && stream.whole_frames);
+    let hd = sdp
+        .replace("3040", "1920")
+        .replace("1904", "1080")
+        .replace("165", "60")
+        .replace("300000", "50000");
+    let hd = Negotiated::from_sdp(hd.as_bytes()).unwrap();
+    assert_eq!((hd.width, hd.height, hd.fps), (1920, 1080, 60));
+    assert_eq!(hd.configured_bitrate_kbps, 50_000);
     for bad in [
-        sdp.replace("vbc2:1", "vbc2:2"),
-        sdp.replace("3040", "1920"),
-        sdp.replace("165", "120"),
-        sdp.replace("300000", "150000"),
+        sdp.replace("vbc2:2", "vbc2:1"),
+        sdp.replace("3040", "3041"),
+        sdp.replace("165", "241"),
+        sdp.replace("300000", "10000"),
         sdp.replace("bitStreamFormat:2", "bitStreamFormat:1"),
         format!("{sdp}a=x-nv-video[0].dynamicRangeMode:1\r\n"),
     ] {

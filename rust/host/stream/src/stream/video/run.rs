@@ -103,7 +103,14 @@ impl SessionThread<'_> {
         // ClueLight: keep references local to the video session, including IDR recovery.
         let mut vbc2 = stream
             .clue_vbc2
-            .then(butterpollo_win_graphics::encoder::vibecodec::Encoder::open)
+            .then(|| {
+                butterpollo_win_graphics::encoder::vibecodec::Encoder::open(
+                    stream.width,
+                    stream.height,
+                    stream.fps,
+                    stream.configured_bitrate_kbps,
+                )
+            })
             .transpose()?;
         let mut last_cursor_policy = None;
         sync_cursor_policy(latest, &capture_wake, s, &c, &mut last_cursor_policy);

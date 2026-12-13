@@ -12,7 +12,7 @@ use std::sync::OnceLock;
 use std::time::Instant;
 use windows::core::Interface;
 
-type Open = unsafe extern "C" fn(*const u16) -> *mut c_void;
+type Open = unsafe extern "C" fn(*const u16, u32, u32, u32, u32) -> *mut c_void;
 type Encode = unsafe extern "C" fn(*mut c_void, *mut c_void, i32, *mut u8, u32) -> i32;
 type Close = unsafe extern "C" fn(*mut c_void);
 
@@ -58,9 +58,9 @@ impl Api {
         unsafe {
             let lib = Library::load_with_flags(dir.join("vbc2host.dll"), 0x100 | 0x800)?;
             Ok(Self {
-                open: *lib.get::<Open>(b"vbc2_open_v1\0")?,
-                encode: *lib.get::<Encode>(b"vbc2_encode_v1\0")?,
-                close: *lib.get::<Close>(b"vbc2_close_v1\0")?,
+                open: *lib.get::<Open>(b"vbc2_open_v2\0")?,
+                encode: *lib.get::<Encode>(b"vbc2_encode_v2\0")?,
+                close: *lib.get::<Close>(b"vbc2_close_v2\0")?,
                 _library: lib,
             })
         }
@@ -78,7 +78,7 @@ pub struct Encoder {
 }
 
 impl Encoder {
-    pub fn open() -> Result<Self> {
+    pub fn open(width: u32, height: u32, fps: u32, kbps: u32) -> Result<Self> {
         let api = Api::load()?;
         let shaders: Vec<u16> = directory()?
             .join("shaders")
@@ -87,9 +87,9 @@ impl Encoder {
             .chain(Some(0))
             .collect();
         // SAFETY: open reads the terminated string only during the call.
-        let state = unsafe { (api.open)(shaders.as_ptr()) };
+        let state = unsafe { (api.open)(shaders.as_ptr(), width, height, fps, kbps) };
         ensure!(!state.is_null(), "failed to create the VBC2 Vulkan encoder");
-        tracing::info!("VBC2 encoder active");
+        tracing::info!(width, height, fps, kbps, "VBC2 encoder active");
         Ok(Self { api, state })
     }
 
@@ -113,7 +113,7 @@ impl Encoder {
         };
         ensure!((17..=360_016).contains(&size), "VBC2 encode failed");
         bytes.truncate(size as usize);
-        let idr = matches!(bytes[8], 4 | 5);
+        let idr = bytes[8] == 5;
         ensure!(!refresh || idr, "VBC2 recovery picture missing");
         Ok(vec![Encoded {
             bytes,
