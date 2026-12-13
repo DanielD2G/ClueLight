@@ -58,9 +58,9 @@ impl Api {
         unsafe {
             let lib = Library::load_with_flags(dir.join("vbc2host.dll"), 0x100 | 0x800)?;
             Ok(Self {
-                open: *lib.get::<Open>(b"vbc2_open_v2\0")?,
-                encode: *lib.get::<Encode>(b"vbc2_encode_v2\0")?,
-                close: *lib.get::<Close>(b"vbc2_close_v2\0")?,
+                open: *lib.get::<Open>(b"vbc2_open_v3\0")?,
+                encode: *lib.get::<Encode>(b"vbc2_encode_v3\0")?,
+                close: *lib.get::<Close>(b"vbc2_close_v3\0")?,
                 _library: lib,
             })
         }
@@ -111,6 +111,10 @@ impl Encoder {
                 bytes.len() as u32,
             )
         };
+        // The adapter preserves a pending IDR across a late readback.
+        if size == 0 {
+            return Ok(Vec::new());
+        }
         ensure!((17..=360_016).contains(&size), "VBC2 encode failed");
         bytes.truncate(size as usize);
         let idr = bytes[8] == 5;

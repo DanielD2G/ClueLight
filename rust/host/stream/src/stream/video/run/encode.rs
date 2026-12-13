@@ -422,6 +422,8 @@ pub(super) fn encode_frame(
         );
     }
     match encoded {
+        // No picture was submitted on a temporary VBC2 readback timeout.
+        Ok(output) if vbc2.is_some() && output.is_empty() => Ok(EncodeStep::Continue),
         Ok(output) => Ok(EncodeStep::Encoded {
             output: recovery.output(output, Instant::now)?,
             begin,

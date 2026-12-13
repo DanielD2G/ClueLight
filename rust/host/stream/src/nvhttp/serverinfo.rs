@@ -292,7 +292,7 @@ pub fn serverinfo_response(
                 && h.codecs.load(std::sync::atomic::Ordering::Acquire) & 0x10000 != 0
                 && butterpollo_win_graphics::encoder::vibecodec::available()
             {
-                "2"
+                "3"
             } else {
                 "0"
             }

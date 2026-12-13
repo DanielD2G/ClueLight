@@ -56,7 +56,7 @@ pub struct Negotiated {
     #[serde(default)]
     pub csc_mode: u8,
     pub codec: u8,
-    // ClueLight: VBC2 v2 uses the opaque whole-picture framing of AV1.
+    // ClueLight: VBC2 v3 uses the opaque whole-picture framing of AV1.
     #[serde(default)]
     pub clue_vbc2: bool,
     pub hdr: bool,
@@ -443,7 +443,7 @@ impl Negotiated {
         n.codec = u8::try_from(get("x-nv-vqos[0].bitStreamFormat", 0)?)?;
         // ClueLight: reject an unknown extension instead of sending stock AV1.
         if let Some(version) = attrs.get("x-clue-vbc2") {
-            anyhow::ensure!(*version == "2", "unknown VBC2 version");
+            anyhow::ensure!(*version == "3", "unknown VBC2 version");
             n.clue_vbc2 = true;
             n.whole_frames = true;
         }
