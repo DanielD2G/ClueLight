@@ -380,3 +380,28 @@ The Clue threads rely on this section. No field a client reads names the product
 **For clients:**
 - A ClueLight host is told from stock Rubylight only by the launch modes' reserved UUIDs in its library and by `update` never being listed.
 - Clients treat it as a Rubylight-protocol host and gate every feature on what the host announces (capabilities, features, the library), **never on a product name, host name or version**.
+
+---
+
+## 8. Xbox mode on a stock Rubylight
+
+ClueLight publishes Xbox mode itself (section 7). A PC that runs **stock Rubylight** instead can get the same mode from `cluelight-xbox-mode.exe` alone (the `xbox-mode-helper` artifact), without ClueHost or ClueLight:
+
+```powershell
+.\cluelight-xbox-mode.exe install-rubylight
+.\cluelight-xbox-mode.exe uninstall-rubylight
+```
+
+Both commands ask for an administrator (a UAC prompt) when they are not run as one, then print what they did. Neither stops or restarts Rubylight: the host reads `apps.json` again at the next app list or launch.
+
+**`install-rubylight` changes:**
+- Copies the program to `%ProgramFiles%\Clue Xbox Mode\clue-xbox-mode.exe`. No installer or uninstaller of Rubylight, ClueLight or the C++ ClueHost owns that folder, so removing one of them cannot leave the entry pointing at a missing file. That is what happened when the ClueLight install removed `C:\ClueHost\cluehost-xbox-mode.exe` on 2026-12-12.
+- Finds the library the way the host does: the profile `%ProgramData%\Butterpollo\config`, then the `file_apps` setting of its `sunshine.conf` (absolute, or relative to the profile), else `apps.json`.
+- Copies the library to `backups\apps.json.before-clue-xbox-mode-<time>` beside it, then adds the "Xbox mode" entry with Clue's reserved UUID `7fffffe7-0000-4000-8000-00000000c1e0`: Desktop's virtual screen (`virtual-display-layout: exclusive`) and the preparation command `"…\clue-xbox-mode.exe" enter` / `exit`, not elevated. Every other entry and field stays; the file is written as the host writes it.
+- An existing entry with that UUID whose one preparation command runs an Xbox mode helper (`*xbox-mode.exe enter` / `exit`, any folder) is pointed at the new copy. An entry with that UUID that runs anything else is someone's own setup: the command stops and changes nothing.
+- It refuses, changing nothing, when Windows has no Xbox mode (`status`), when no stock Rubylight is installed, or when the library cannot be read as one. When ClueLight is the only host, it says that ClueLight publishes Xbox mode itself and does nothing.
+- Run again, it changes nothing (the copy is refreshed).
+
+**`uninstall-rubylight`** removes only the entry that runs its own copy (backing the library up first), then the copy and its folder. An entry that runs another helper, such as ClueLight's, stays. A copy in use is removed at the next restart.
+
+Differences from ClueLight's own Xbox mode: stock Rubylight does not run the helper's `recover` at start, so after a host crash in the middle of a session, run `clue-xbox-mode.exe recover` (or `exit`) by hand. The helper keeps its saved desktop in `%LOCALAPPDATA%\ClueLight\xbox-mode.json` either way.

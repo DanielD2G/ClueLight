@@ -11,6 +11,8 @@
 
 mod desktop;
 mod fse;
+mod install;
+mod rubylight;
 mod state;
 
 use fse::{Fse, SetError, Status};
@@ -26,9 +28,12 @@ Commands:
   enter    Save the open windows and switch Windows to Xbox mode
   exit     Leave Xbox mode and put the saved windows back
   recover  Undo an Xbox mode session that never ended; does nothing otherwise
+  install-rubylight    Add Xbox mode to a stock Rubylight host (asks for an administrator)
+  uninstall-rubylight  Take that Xbox mode and its helper copy out again
   --help   Show this help
 
-Exit codes: 0 done, 2 bad usage, 3 Xbox mode is not available, 4 Windows refused, 5 timed out.";
+Exit codes: 0 done, 1 install or uninstall failed, 2 bad usage, 3 Xbox mode is not available,
+4 Windows refused, 5 timed out.";
 
 const EXIT_USAGE: u8 = 2;
 const EXIT_UNAVAILABLE: u8 = 3;
@@ -55,7 +60,14 @@ enum Command {
     Enter,
     Exit,
     Recover,
+    Rubylight(install::Action, install::Options),
     Help,
+}
+
+fn rubylight_action(command: &str) -> Option<install::Action> {
+    [install::Action::Install, install::Action::Uninstall]
+        .into_iter()
+        .find(|action| action.command() == command)
 }
 
 fn parse(args: &[String]) -> Result<Command, String> {
@@ -65,9 +77,17 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "enter" => Ok(Command::Enter),
             "exit" => Ok(Command::Exit),
             "recover" => Ok(Command::Recover),
+            command if rubylight_action(command).is_some() => Ok(Command::Rubylight(
+                rubylight_action(command).expect("checked"),
+                install::Options::default(),
+            )),
             "--help" | "-h" => Ok(Command::Help),
             other => Err(format!("unknown command '{other}'")),
         },
+        [command, options @ ..] if rubylight_action(command).is_some() => Ok(Command::Rubylight(
+            rubylight_action(command).expect("checked"),
+            install::Options::parse(options)?,
+        )),
         [] => Err("missing command".to_owned()),
         _ => Err("too many arguments".to_owned()),
     }
@@ -373,8 +393,15 @@ fn main() -> ExitCode {
             return ExitCode::from(EXIT_USAGE);
         }
     };
-    desktop::use_real_pixels();
     let fse = Fse::load();
+    if let Command::Rubylight(action, options) = &command {
+        return ExitCode::from(install::run(
+            *action,
+            options,
+            fse.as_ref().map(Fse::status),
+        ));
+    }
+    desktop::use_real_pixels();
     let store = state::default_path();
     let result = match command {
         Command::Status => {
@@ -384,7 +411,7 @@ fn main() -> ExitCode {
         Command::Enter => enter(fse.as_ref(), &store),
         Command::Exit => exit(fse.as_ref(), &store),
         Command::Recover => recover(fse.as_ref(), &store),
-        Command::Help => Ok(()),
+        Command::Help | Command::Rubylight(..) => Ok(()),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -419,6 +446,20 @@ mod tests {
         assert!(parse(&args(&[])).is_err());
         assert!(parse(&args(&["toggle"])).is_err());
         assert!(parse(&args(&["enter", "now"])).is_err());
+        assert_eq!(
+            parse(&args(&["install-rubylight"])),
+            Ok(Command::Rubylight(
+                install::Action::Install,
+                install::Options::default()
+            ))
+        );
+        assert!(matches!(
+            parse(&args(&["uninstall-rubylight", "--apps-json", "a.json", "--install-dir", "d"])),
+            Ok(Command::Rubylight(install::Action::Uninstall, options))
+                if options.apps_json.is_some() && options.install_dir.is_some()
+        ));
+        assert!(parse(&args(&["install-rubylight", "--bogus"])).is_err());
+        assert!(parse(&args(&["status", "--apps-json", "a.json"])).is_err());
     }
 
     #[test]

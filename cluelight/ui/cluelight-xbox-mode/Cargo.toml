@@ -2,7 +2,7 @@
 name = "cluelight-xbox-mode"
 version = "0.1.0"
 edition = "2021"
-description = "Enters and exits Windows' Xbox mode for ClueLight's Xbox launch mode"
+description = "Enters and exits Windows' Xbox mode for the Xbox launch mode of ClueLight and of stock Rubylight"
 
 [dependencies]
 serde_json = "1.0.154"
@@ -14,6 +14,8 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_Console",
     "Win32_System_LibraryLoader",
     "Win32_System_Threading",
+    "Win32_System_Registry",
     "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
