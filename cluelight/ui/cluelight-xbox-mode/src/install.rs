@@ -408,7 +408,9 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
-/// `%NAME%` as the environment has it; an unknown name stays as written.
+/// `%NAME%` as the environment has it; an unknown name stays as written. Only for comparing
+/// (`is_ours`): nothing this program writes, deletes or runs is a path built from the
+/// environment, which the elevated run inherits from its caller.
 fn expand_variables(text: &str) -> String {
     let mut result = String::new();
     let mut rest = text;
@@ -606,7 +608,8 @@ mod windows {
         RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
     };
     use windows_sys::Win32::UI::Shell::{
-        FOLDERID_ProgramData, FOLDERID_ProgramFiles, SHGetKnownFolderPath, KF_FLAG_DEFAULT,
+        FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_System, SHGetKnownFolderPath,
+        KF_FLAG_DEFAULT,
     };
 
     pub fn wide(text: &OsStr) -> Vec<u16> {
@@ -692,15 +695,15 @@ mod windows {
         use std::os::windows::process::CommandExt;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
-        let system = std::env::var_os("SystemRoot")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+        // From Windows, not `SystemRoot`: the elevated run inherits the caller's environment.
+        let system =
+            known_folder(&FOLDERID_System).unwrap_or_else(|| PathBuf::from(r"C:\Windows\System32"));
         let line = format!(
             "ping 127.0.0.1 -n 4 > nul & del /f /q \"{}\" & rd \"{}\"",
             exe.display(),
             dir.display()
         );
-        std::process::Command::new(system.join("System32").join("cmd.exe"))
+        std::process::Command::new(system.join("cmd.exe"))
             .raw_arg(format!("/D /S /C \"{line}\""))
             .creation_flags(CREATE_NO_WINDOW | DETACHED_PROCESS)
             .spawn()
