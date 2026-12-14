@@ -393,16 +393,16 @@ fn main() -> ExitCode {
             return ExitCode::from(EXIT_USAGE);
         }
     };
-    let fse = Fse::load();
-    if let Command::Rubylight(action, options) = &command {
-        return ExitCode::from(install::run(
-            *action,
-            options,
-            fse.as_ref().map(Fse::status),
-        ));
-    }
     desktop::use_real_pixels();
+    let fse = Fse::load();
     let store = state::default_path();
+    if let Command::Rubylight(action, options) = &command {
+        let context = install::Context {
+            xbox_mode: fse.as_ref().map(Fse::status),
+            saved_session: state::load(&store).is_some(),
+        };
+        return ExitCode::from(install::run(*action, options, context));
+    }
     let result = match command {
         Command::Status => {
             status(fse.as_ref());

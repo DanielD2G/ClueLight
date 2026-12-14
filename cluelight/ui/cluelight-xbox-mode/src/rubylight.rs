@@ -1,5 +1,6 @@
 //! Where a stock Rubylight keeps its app library, and the edit that adds or removes Xbox mode in
-//! it. Everything here is pure: `install.rs` does the reading, writing and elevation.
+//! it. Everything here is pure: `install.rs` does the reading, writing and elevation, and hands
+//! in how to tell whether a path names this tool's copy (`is_ours`), which needs the disk.
 //!
 //! The rules follow the host's own code (ClueLight's tree, which keeps Rubylight's):
 //! - the installed service runs the host with `--config-dir %ProgramData%\Butterpollo\config`
@@ -7,11 +8,15 @@
 //! - the library is the `file_apps` setting of `sunshine.conf` in that folder, absolute or
 //!   relative to it, `apps.json` when unset (`rust/core/session/src/state/profile.rs`,
 //!   `Config::path`);
-//! - `sunshine.conf` is `key = value` lines, `#` starts a comment outside quotes, and the first
-//!   value of a key wins (`rust/core/config/src/config.rs`, `config/text.rs`);
+//! - `sunshine.conf` is UTF-16 with a BOM, UTF-8 (BOM or not) or else Windows-1252; it is
+//!   `key = value` lines, `#` starts a comment outside quotes, and the first value of a key wins
+//!   (`rust/core/config/src/config.rs`, `config/text.rs`);
 //! - the host writes `apps.json` as `serde_json::to_vec_pretty` (`state::write_json`) and reads
 //!   it again when its file stamp changes, at the next app list or launch
-//!   (`rust/host/stream/src/state/auth.rs`), so no restart is needed.
+//!   (`rust/host/stream/src/state/auth.rs`), so no restart is needed;
+//! - an app with `terminate-on-pause` closes when its last streaming device leaves
+//!   (`process/launch.rs`, `process/lifecycle.rs::connection_state`), which runs its
+//!   preparation's undo.
 
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
@@ -20,11 +25,13 @@ use std::path::{Path, PathBuf};
 /// `rust/host/stream/src/launch_modes.rs`).
 pub const XBOX_UUID: &str = "7fffffe7-0000-4000-8000-00000000c1e0";
 pub const XBOX_NAME: &str = "Xbox mode";
+/// Stock Rubylight keeps an app running after its last device disconnects, and Windows would
+/// stay in Xbox mode; ClueLight closes its Xbox mode with the session
+/// (`launch_modes::end_with_session`). This per-app setting is stock's way to do the same.
+pub const TERMINATE_ON_PAUSE: &str = "terminate-on-pause";
 
 /// Stock Rubylight's machine-wide folder under `%ProgramData%`.
 const RUBYLIGHT_DATA_FOLDER: &str = "Butterpollo";
-/// ClueLight's, which publishes Xbox mode itself (`cluelight_identity::DATA_FOLDER`).
-const CLUELIGHT_DATA_FOLDER: &str = "ClueLight";
 const CONFIG_FILE: &str = "sunshine.conf";
 const DEFAULT_APPS_FILE: &str = "apps.json";
 
@@ -33,19 +40,14 @@ pub fn rubylight_profile(program_data: &Path) -> PathBuf {
     program_data.join(RUBYLIGHT_DATA_FOLDER).join("config")
 }
 
-/// The installed ClueLight service's profile.
-pub fn cluelight_profile(program_data: &Path) -> PathBuf {
-    program_data.join(CLUELIGHT_DATA_FOLDER).join("config")
-}
-
 pub fn config_file(profile: &Path) -> PathBuf {
     profile.join(CONFIG_FILE)
 }
 
-/// The app library of the profile, from the text of its `sunshine.conf` (`None`: no file).
-pub fn apps_path(profile: &Path, config: Option<&str>) -> PathBuf {
+/// The app library of the profile, from the bytes of its `sunshine.conf` (`None`: no file).
+pub fn apps_path(profile: &Path, config: Option<&[u8]>) -> PathBuf {
     let value = config
-        .and_then(|text| setting(text, "file_apps"))
+        .and_then(|bytes| setting(&decode_config(bytes), "file_apps"))
         .filter(|value| !value.trim().is_empty())
         .unwrap_or_else(|| DEFAULT_APPS_FILE.to_owned());
     let path = PathBuf::from(value);
@@ -56,9 +58,47 @@ pub fn apps_path(profile: &Path, config: Option<&str>) -> PathBuf {
     }
 }
 
+/// `config/text.rs::decode`: UTF-16 by its BOM, then UTF-8 (BOM dropped), else Windows-1252.
+pub fn decode_config(bytes: &[u8]) -> String {
+    let utf16 = |rest: &[u8], unit: fn([u8; 2]) -> u16| {
+        let units: Vec<u16> = rest
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| unit(pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+    };
+    if let Some(rest) = bytes.strip_prefix(b"\xff\xfe") {
+        return utf16(rest, u16::from_le_bytes);
+    }
+    if let Some(rest) = bytes.strip_prefix(b"\xfe\xff") {
+        return utf16(rest, u16::from_be_bytes);
+    }
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_owned();
+    }
+    bytes.iter().map(|&byte| windows_1252(byte)).collect()
+}
+
+fn windows_1252(byte: u8) -> char {
+    /// 0x80 to 0x9F; the five bytes Windows-1252 leaves undefined read as their C1 controls.
+    const HIGH: [char; 32] = [
+        '\u{20ac}', '\u{81}', '\u{201a}', '\u{192}', '\u{201e}', '\u{2026}', '\u{2020}',
+        '\u{2021}', '\u{2c6}', '\u{2030}', '\u{160}', '\u{2039}', '\u{152}', '\u{8d}', '\u{17d}',
+        '\u{8f}', '\u{90}', '\u{2018}', '\u{2019}', '\u{201c}', '\u{201d}', '\u{2022}', '\u{2013}',
+        '\u{2014}', '\u{2dc}', '\u{2122}', '\u{161}', '\u{203a}', '\u{153}', '\u{9d}', '\u{17e}',
+        '\u{178}',
+    ];
+    match byte {
+        0x80..=0x9f => HIGH[usize::from(byte - 0x80)],
+        _ => char::from(byte),
+    }
+}
+
 /// The first value of `key` in a `sunshine.conf`, as the host reads it (no unquoting).
 fn setting(text: &str, key: &str) -> Option<String> {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     text.lines()
         .filter(|line| !line.contains('\0'))
         .filter_map(|line| {
@@ -109,6 +149,7 @@ pub fn entry(exe: &Path) -> Value {
         "image-path": "",
         "name": XBOX_NAME,
         "prep-cmd": [prep_command(exe)],
+        TERMINATE_ON_PAUSE: true,
         "uuid": XBOX_UUID,
         // Desktop's virtual screen, as ClueLight's own Xbox mode.
         "virtual-display-layout": "exclusive",
@@ -149,6 +190,8 @@ pub enum Installed {
     Repaired {
         was: String,
     },
+    /// The entry ran this helper but lacked `terminate-on-pause`, which was added.
+    Completed,
     AlreadyCorrect,
 }
 
@@ -157,8 +200,12 @@ pub enum Uninstalled {
     Removed,
     NotPresent,
     /// The entry runs a helper this tool did not install (ClueLight's, say): it stays.
-    LeftAlone {
+    OtherHelper {
         runs: String,
+    },
+    /// The entry is someone's own setup, not a helper's: it stays.
+    NotAHelper {
+        why: String,
     },
 }
 
@@ -178,9 +225,13 @@ pub fn install(bytes: &[u8], exe: &Path) -> Result<(Installed, Option<Vec<u8>>),
                 .as_object_mut()
                 .expect("is_xbox_entry matched an object");
             let helper = xbox_helper(app).map_err(EditError::NotOurs)?;
-            if same_path(&helper, exe) && helper_command_is(app, &ours) {
-                Installed::AlreadyCorrect
-            } else {
+            let commands_right = same_path(&helper, exe) && helper_command_is(app, &ours);
+            // Only when missing: a value the user chose stays.
+            let completed = !app.contains_key(TERMINATE_ON_PAUSE);
+            if completed {
+                app.insert(TERMINATE_ON_PAUSE.into(), json!(true));
+            }
+            if !commands_right {
                 let command = app
                     .get_mut("prep-cmd")
                     .and_then(Value::as_array_mut)
@@ -193,6 +244,10 @@ pub fn install(bytes: &[u8], exe: &Path) -> Result<(Installed, Option<Vec<u8>>),
                 Installed::Repaired {
                     was: helper.display().to_string(),
                 }
+            } else if completed {
+                Installed::Completed
+            } else {
+                Installed::AlreadyCorrect
             }
         }
     };
@@ -200,8 +255,12 @@ pub fn install(bytes: &[u8], exe: &Path) -> Result<(Installed, Option<Vec<u8>>),
     Ok((outcome, bytes))
 }
 
-/// The library without the Xbox mode entry that runs the helper at `exe`.
-pub fn uninstall(bytes: &[u8], exe: &Path) -> Result<(Uninstalled, Option<Vec<u8>>), EditError> {
+/// The library without the Xbox mode entry whose helper `is_ours` (a path as written in the
+/// file; `install.rs` compares files, not spellings).
+pub fn uninstall(
+    bytes: &[u8],
+    is_ours: &dyn Fn(&str) -> bool,
+) -> Result<(Uninstalled, Option<Vec<u8>>), EditError> {
     let mut library = Library::parse(bytes)?;
     let apps = library.apps_mut()?;
     let Some(index) = apps.iter().position(is_xbox_entry) else {
@@ -211,18 +270,65 @@ pub fn uninstall(bytes: &[u8], exe: &Path) -> Result<(Uninstalled, Option<Vec<u8
         .as_object()
         .expect("is_xbox_entry matched an object");
     match xbox_helper(app) {
-        Ok(helper) if same_path(&helper, exe) => {
+        Ok(helper) if is_ours(&helper.to_string_lossy()) => {
             apps.remove(index);
             Ok((Uninstalled::Removed, Some(library.to_bytes())))
         }
         Ok(helper) => Ok((
-            Uninstalled::LeftAlone {
+            Uninstalled::OtherHelper {
                 runs: helper.display().to_string(),
             },
             None,
         )),
-        Err(why) => Ok((Uninstalled::LeftAlone { runs: why }, None)),
+        Err(why) => Ok((Uninstalled::NotAHelper { why }, None)),
     }
+}
+
+/// Whether any app of the library still names a program that `is_ours`, in any command or
+/// field, however it is spelled: then the copy must stay.
+pub fn still_runs_ours(bytes: &[u8], is_ours: &dyn Fn(&str) -> bool) -> Result<bool, EditError> {
+    let mut library = Library::parse(bytes)?;
+    let apps = library.apps_mut()?;
+    let mut found = false;
+    for app in apps.iter() {
+        visit_strings(app, &mut |text| {
+            found = found || programs_in(text).iter().any(|program| is_ours(program));
+        });
+    }
+    Ok(found)
+}
+
+fn visit_strings(value: &Value, visit: &mut dyn FnMut(&str)) {
+    match value {
+        Value::String(text) => visit(text),
+        Value::Array(list) => list.iter().for_each(|item| visit_strings(item, visit)),
+        Value::Object(map) => map.values().for_each(|item| visit_strings(item, visit)),
+        _ => {}
+    }
+}
+
+/// Every way a command line could name a `.exe`: each stretch that ends with `.exe` and starts
+/// at the line's start, after a quote or after a space.
+pub fn programs_in(text: &str) -> Vec<String> {
+    let lower = text.to_ascii_lowercase();
+    let starts: Vec<usize> = std::iter::once(0)
+        .chain(
+            text.char_indices()
+                .filter(|(_, c)| *c == '"' || c.is_whitespace())
+                .map(|(i, c)| i + c.len_utf8()),
+        )
+        .collect();
+    let mut programs = Vec::new();
+    for (end, _) in lower.match_indices(".exe") {
+        let end = end + 4;
+        for &start in starts.iter().filter(|&&start| start < end) {
+            let program = text[start..end].trim_matches('"').trim();
+            if !program.is_empty() && !programs.iter().any(|known| known == program) {
+                programs.push(program.to_owned());
+            }
+        }
+    }
+    programs
 }
 
 fn is_xbox_entry(app: &Value) -> bool {
@@ -237,7 +343,7 @@ fn is_xbox_entry(app: &Value) -> bool {
 fn xbox_helper(app: &Map<String, Value>) -> Result<PathBuf, String> {
     let not_ours = |what: &str| {
         format!(
-            "the \"{}\" entry with Xbox mode's UUID {what}; it is left as it is",
+            "the \"{}\" entry with Xbox mode's UUID {what}",
             app.get("name").and_then(Value::as_str).unwrap_or("")
         )
     };
@@ -286,7 +392,7 @@ fn is_helper_name(path: &Path) -> bool {
         .is_some_and(|name| name.to_ascii_lowercase().ends_with("xbox-mode.exe"))
 }
 
-/// Windows paths: case does not matter, nor which slash.
+/// Windows paths as text: case does not matter, nor which slash. `install.rs` compares files.
 pub fn same_path(a: &Path, b: &Path) -> bool {
     let norm = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
     norm(a) == norm(b)
@@ -348,6 +454,11 @@ mod tests {
         PathBuf::from(OURS)
     }
 
+    /// The disk's answer, for tests: ours in any case and with either slash.
+    fn is_ours(path: &str) -> bool {
+        same_path(Path::new(path), &ours())
+    }
+
     fn parse(bytes: &[u8]) -> Value {
         serde_json::from_slice(bytes).unwrap()
     }
@@ -365,6 +476,14 @@ mod tests {
             "uuid": XBOX_UUID,
             "virtual-display-layout": "exclusive",
             "working-dir": ""
+        })
+    }
+
+    fn cluelight_command() -> Value {
+        json!({
+            "do": "\"C:\\Program Files\\ClueLight\\cluelight-xbox-mode.exe\" enter",
+            "elevated": false,
+            "undo": "\"C:\\Program Files\\ClueLight\\cluelight-xbox-mode.exe\" exit"
         })
     }
 
@@ -388,6 +507,36 @@ mod tests {
         assert_eq!(
             after["apps"][1]["prep-cmd"][0]["do"],
             json!(format!("\"{OURS}\" enter"))
+        );
+    }
+
+    #[test]
+    fn the_entry_closes_when_its_last_device_leaves() {
+        assert_eq!(entry(&ours())[TERMINATE_ON_PAUSE], json!(true));
+    }
+
+    #[test]
+    fn repair_adds_terminate_on_pause_only_when_missing() {
+        // This PC's entry has none: it gains it with the new helper.
+        let before = library(json!([xbox_with(cluelight_command())]));
+        let (_, after) = install(&before, &ours()).unwrap();
+        assert_eq!(
+            parse(&after.unwrap())["apps"][0][TERMINATE_ON_PAUSE],
+            json!(true)
+        );
+        // Our helper, but no setting: only the setting is added.
+        let before = library(json!([xbox_with(prep_command(&ours()))]));
+        let (outcome, after) = install(&before, &ours()).unwrap();
+        assert_eq!(outcome, Installed::Completed);
+        let after = parse(&after.unwrap());
+        assert_eq!(after["apps"][0][TERMINATE_ON_PAUSE], json!(true));
+        assert_eq!(after["apps"][0]["prep-cmd"][0], prep_command(&ours()));
+        // A choice the user made stays, and nothing is written.
+        let mut chosen = entry(&ours());
+        chosen[TERMINATE_ON_PAUSE] = json!(false);
+        assert_eq!(
+            install(&library(json!([chosen])), &ours()).unwrap(),
+            (Installed::AlreadyCorrect, None)
         );
     }
 
@@ -420,11 +569,7 @@ mod tests {
 
     #[test]
     fn moves_an_entry_off_cluelights_helper() {
-        let before = library(json!([xbox_with(json!({
-            "do": "\"C:\\Program Files\\ClueLight\\cluelight-xbox-mode.exe\" enter",
-            "elevated": false,
-            "undo": "\"C:\\Program Files\\ClueLight\\cluelight-xbox-mode.exe\" exit"
-        }))]));
+        let before = library(json!([xbox_with(cluelight_command())]));
         let (outcome, _) = install(&before, &ours()).unwrap();
         assert!(matches!(outcome, Installed::Repaired { .. }));
     }
@@ -499,7 +644,11 @@ mod tests {
                 "{bytes:?}"
             );
             assert!(matches!(
-                uninstall(bytes, &ours()),
+                uninstall(bytes, &is_ours),
+                Err(EditError::Malformed(_))
+            ));
+            assert!(matches!(
+                still_runs_ours(bytes, &is_ours),
                 Err(EditError::Malformed(_))
             ));
         }
@@ -529,74 +678,121 @@ mod tests {
     fn a_file_the_host_wrote_changes_only_by_the_entry() {
         let before = library(json!([desktop()]));
         let (_, after) = install(&before, &ours()).unwrap();
-        let (removed, back) = uninstall(&after.unwrap(), &ours()).unwrap();
+        let (removed, back) = uninstall(&after.unwrap(), &is_ours).unwrap();
         assert_eq!(removed, Uninstalled::Removed);
         assert_eq!(back.unwrap(), before);
     }
 
     #[test]
     fn uninstall_leaves_an_entry_it_did_not_install() {
-        let cluelight = xbox_with(json!({
-            "do": "\"C:\\Program Files\\ClueLight\\cluelight-xbox-mode.exe\" enter",
-            "elevated": false,
-            "undo": "\"C:\\Program Files\\ClueLight\\cluelight-xbox-mode.exe\" exit"
-        }));
-        let before = library(json!([cluelight]));
+        let before = library(json!([xbox_with(cluelight_command())]));
         assert_eq!(
-            uninstall(&before, &ours()).unwrap(),
+            uninstall(&before, &is_ours).unwrap(),
             (
-                Uninstalled::LeftAlone {
+                Uninstalled::OtherHelper {
                     runs: r"C:\Program Files\ClueLight\cluelight-xbox-mode.exe".into()
                 },
                 None
             )
         );
         let custom = xbox_with(json!({"do": "C:\\x.exe on", "undo": "C:\\x.exe off"}));
-        assert!(matches!(
-            uninstall(&library(json!([custom])), &ours()).unwrap(),
-            (Uninstalled::LeftAlone { .. }, None)
-        ));
+        let (outcome, edited) = uninstall(&library(json!([custom])), &is_ours).unwrap();
+        assert_eq!(edited, None);
+        let Uninstalled::NotAHelper { why } = outcome else {
+            panic!("{outcome:?}");
+        };
         assert_eq!(
-            uninstall(&library(json!([desktop()])), &ours()).unwrap(),
+            why,
+            "the \"Xbox mode\" entry with Xbox mode's UUID runs other commands than an Xbox mode helper"
+        );
+        assert_eq!(
+            uninstall(&library(json!([desktop()])), &is_ours).unwrap(),
             (Uninstalled::NotPresent, None)
         );
     }
 
     #[test]
+    fn an_entry_left_in_place_that_still_runs_the_copy_keeps_it() {
+        // Two preparation commands: not ours to remove, but it still runs our copy.
+        let mut two = entry(&ours());
+        two["prep-cmd"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"do": "cmd /c echo hi", "undo": ""}));
+        let kept = library(json!([desktop(), two]));
+        assert!(matches!(
+            uninstall(&kept, &is_ours).unwrap(),
+            (Uninstalled::NotAHelper { .. }, None)
+        ));
+        assert!(still_runs_ours(&kept, &is_ours).unwrap());
+        // Another app that starts the copy, unquoted and in other case.
+        let other = library(json!([{
+            "name": "Big screen",
+            "detached": [r"C:\PROGRAM FILES\Clue Xbox Mode\CLUE-XBOX-MODE.EXE enter"]
+        }]));
+        assert!(still_runs_ours(&other, &is_ours).unwrap());
+        // ClueLight's entry does not run our copy.
+        let cluelight = library(json!([xbox_with(cluelight_command())]));
+        assert!(!still_runs_ours(&cluelight, &is_ours).unwrap());
+        assert!(!still_runs_ours(&library(json!([desktop()])), &is_ours).unwrap());
+    }
+
+    #[test]
+    fn programs_are_found_in_command_lines() {
+        let found = programs_in(r#"cmd /c "C:\a b\x.exe" go & C:\y.EXE"#);
+        assert!(found.contains(&r"C:\a b\x.exe".to_owned()), "{found:?}");
+        assert!(found.contains(&r"C:\y.EXE".to_owned()), "{found:?}");
+        let unquoted = programs_in(r"C:\Program Files\Clue Xbox Mode\clue-xbox-mode.exe enter");
+        assert!(unquoted.contains(&OURS.to_owned()), "{unquoted:?}");
+        assert!(programs_in("steam://rungameid/1").is_empty());
+    }
+
+    #[test]
     fn the_library_is_where_sunshine_conf_says() {
         let profile = Path::new(r"C:\ProgramData\Butterpollo\config");
+        let at = |text: &str| apps_path(profile, Some(text.as_bytes()));
         assert_eq!(apps_path(profile, None), profile.join("apps.json"));
+        assert_eq!(at("sunshine_name = Den\n"), profile.join("apps.json"));
         assert_eq!(
-            apps_path(profile, Some("sunshine_name = Den\n")),
-            profile.join("apps.json")
-        );
-        assert_eq!(
-            apps_path(profile, Some("file_apps = library\\games.json # mine\n")),
+            at("file_apps = library\\games.json # mine\n"),
             profile.join(r"library\games.json")
         );
         assert_eq!(
-            apps_path(
-                profile,
-                Some("\u{feff}# file_apps = old.json\r\nfile_apps = D:\\apps.json\r\nfile_apps = second.json\r\n")
-            ),
+            at("\u{feff}# file_apps = old.json\r\nfile_apps = D:\\apps.json\r\nfile_apps = second.json\r\n"),
             PathBuf::from(r"D:\apps.json")
         );
+        assert_eq!(at("file_apps =   \n"), profile.join("apps.json"));
+    }
+
+    #[test]
+    fn sunshine_conf_is_decoded_as_the_host_does() {
+        let profile = Path::new(r"C:\ProgramData\Butterpollo\config");
+        let line = "file_apps = D:\\Spiele\\apps.json\r\n";
+        let mut le = b"\xff\xfe".to_vec();
+        le.extend(line.encode_utf16().flat_map(u16::to_le_bytes));
         assert_eq!(
-            apps_path(profile, Some("file_apps =   \n")),
-            profile.join("apps.json")
+            apps_path(profile, Some(&le)),
+            PathBuf::from(r"D:\Spiele\apps.json")
+        );
+        let mut be = b"\xfe\xff".to_vec();
+        be.extend(line.encode_utf16().flat_map(u16::to_be_bytes));
+        assert_eq!(
+            apps_path(profile, Some(&be)),
+            PathBuf::from(r"D:\Spiele\apps.json")
+        );
+        // Windows-1252: not UTF-8, so read byte by byte.
+        let ansi = b"file_apps = D:\\Jeux\\\xe9t\xe9\x80.json\n";
+        assert_eq!(
+            apps_path(profile, Some(ansi)),
+            PathBuf::from("D:\\Jeux\\\u{e9}t\u{e9}\u{20ac}.json")
         );
     }
 
     #[test]
-    fn profiles_follow_the_hosts_folders() {
-        let data = Path::new(r"C:\ProgramData");
+    fn the_profile_follows_the_hosts_folder() {
         assert_eq!(
-            rubylight_profile(data),
+            rubylight_profile(Path::new(r"C:\ProgramData")),
             PathBuf::from(r"C:\ProgramData\Butterpollo\config")
-        );
-        assert_eq!(
-            cluelight_profile(data),
-            PathBuf::from(r"C:\ProgramData\ClueLight\config")
         );
     }
 
